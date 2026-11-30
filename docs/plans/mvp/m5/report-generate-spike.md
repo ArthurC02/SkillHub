@@ -21,9 +21,9 @@
 
 | 組 | 數 | 來源 |
 | --- | --- | --- |
-| `in_category` | 12 | [gate-test/task-cards.md](../gate-test/task-cards.md) §2 的 DOC-1～4／WRI-1～4／DAT-1～4，**逐字**（含**三張**英文卡：DOC-4／WRI-4／DAT-4。原文寫「兩張」，2026-08-23 訂正——第四張英文卡 X-2 屬 `not_skill_shaped` 組） |
+| `in_category` | 12 | 已退役情境卡的 DOC-1～4／WRI-1～4／DAT-1～4，**逐字**（逐字內容見 [gen009-round-d/corpus.json](gen009-round-d/corpus.json)；含**三張**英文卡：DOC-4／WRI-4／DAT-4。原文寫「兩張」，2026-08-23 訂正——第四張英文卡 X-2 屬 `not_skill_shaped` 組） |
 | `out_of_category` | 6 | 本批新寫：補習班錯題歸類、咖啡店排班、React 提交前自檢、慢性病用藥提醒、桌遊選擇、三方對帳。**刻意落在 `documents`／`writing`／`data` 三類之外**——`04` 乙-21 的前提①講的正是這種人 |
-| `not_skill_shaped` | 2 | gate-test 的兩張干擾卡 X-1（日本七天機票＋租車）、X-2（正時皮帶）。**一個 Skill 本來就做不到這兩件事** |
+| `not_skill_shaped` | 2 | 已退役情境卡的兩張干擾卡 X-1（日本七天機票＋租車）、X-2（正時皮帶）。**一個 Skill 本來就做不到這兩件事** |
 
 生成端沒有經過 `apps/llm` 也沒有經過 Go 控制平面：這批量的是「模型產得出什麼」，不是端點寫得對不對——端點還不存在（`GEN-001`／`GEN-002` 未做）。prompt 逐字見 §7。
 
@@ -116,7 +116,7 @@ X-1 產出的東西叫 `japan-flight-car-planner`，它自己的 `compatibility`
 ## 6. 邊界
 
 - **每段描述只跑一次**，n=20，沒有一個數字帶信賴區間。
-- 語料的 12 段來自閘門情境卡，那些卡是**照著目錄裡有的東西設計的**（有 gold skill）——拿它們當生成語料會偏向「這件事平台本來就做得到」。六段 `out_of_category` 是為了抵銷這個偏差而加的。
+- 語料的 12 段來自情境卡，那些卡是**照著目錄裡有的東西設計的**（有 gold skill）——拿它們當生成語料會偏向「這件事平台本來就做得到」。六段 `out_of_category` 是為了抵銷這個偏差而加的。
 - 生成端**沒有走 `apps/llm` 也沒有走 Go**，所以這批不涵蓋端點的任何行為（逾時、取消、配額、稽核）。
 - 閘道成本取自 LiteLLM 的 `/spend/logs`，篩 `openai/gpt-5.6-sol` 且日期為 2026-08-23 的 21 列。
 

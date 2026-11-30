@@ -11,4 +11,4 @@
 
 - **出處**：M1 的 CONTENT-003／005（原 `m1/`），2026-08-16 依[Repo 結構、CI 與驗證層](../../../adr/README.md#repo-結構ci-與驗證層)歸位至此；`writing-rubrics.md` 為 2026-08-17 的 CONTENT-007 產出，依同一條規則落在本目錄而非 `m3/`。
 - **為什麼不在 `m1/`**：這幾份在 M2 期間仍持續被改（相容欄位、增強重跑、審校追認），下一個里程碑也還會改——依 AGENTS.md「一份文件如果會被下一個里程碑繼續改，它就不屬於 `mX/`」。
-- **相關**：產出這些內容的報告（匯入、重建、審校）留在 [`../m1/`](../m1/)，基準試跑的帳在 [`../m2/content-baseline-report.md`](../m2/content-baseline-report.md)，它們是某一時點的帳；rubric 的消費端設計見 [`../m3/evaluation-design.md`](../m3/evaluation-design.md) §6.4；閘門測試材料見 [`../gate-test/`](../gate-test/)。
+- **相關**：產出這些內容的報告（匯入、重建、審校）留在 [`../m1/`](../m1/)，基準試跑的帳在 [`../m2/content-baseline-report.md`](../m2/content-baseline-report.md)，它們是某一時點的帳；rubric 的消費端設計見 [`../m3/evaluation-design.md`](../m3/evaluation-design.md) §6.4。

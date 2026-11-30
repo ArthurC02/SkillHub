@@ -56,7 +56,7 @@ func tallySubjects() []tallySubject {
 		nearby: []string{"GEN-", "§19", "M5"},
 	}, {
 		prefix:     "RELEASE-",
-		what:       "M4 的封測准入（RELEASE-001～010）",
+		what:       "M4 的發佈檢查（RELEASE-）",
 		satellites: []string{goalsPlanDoc},
 		nearby:     []string{"RELEASE-", "§18"},
 	}, {

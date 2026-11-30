@@ -27,7 +27,7 @@
 - **頁面的錯誤路徑、空清單、重試、離線與焦點回復寫 vitest，不寫 e2e。** 用 [`src/testing/app.tsx`](src/testing/app.tsx) 的 `renderedApp()`：它以真路由與 `src/testing/fixtures/platform` 渲染整個 App，`route()`／`goto()`／`getByRole()`／`eventually()` 的用法對齊 Playwright，`axeViolations()` 在 jsdom 跑 axe（不含要版面的規則）。e2e 只留真瀏覽器才看得到的事：版面溢出、真實捲動、跨分頁、靜態資源與全路由 axe；新增 spec 或 `test()` 會被 `src/guards/e2e-roster.test.ts` 擋下，要加就先證明它只能在真瀏覽器驗證。
 - **react-query 的結果要到下一輪事件迴圈才進畫面。** 它以 `setTimeout(0)` 批次通知訂閱者，所以點擊或送出之後的斷言要包在 `waitFor` 裡，不能緊接著同步斷言——本機常碰巧綠，CI 會紅。同一件事的另一半：hook 層的 `onError` 若回傳 promise，mutation 會停在 pending，直到那個 promise 完成。
 - **整套跑才一串紅、單跑全綠，而且畫面是空的**：多半是前一條測試逾時後還在背景跑，它的 `act()` 卡住後面每一條，不是那一串各自壞了。等待一律用 [`src/testing/poll.ts`](src/testing/poll.ts) 的 `pollUntil`（換了測試它就停），不要自己寫等待迴圈，也不要逐條加長時限——`vite.config.ts` 的 `testTimeout` 只是後盾；lazy 載入的頁面在測試檔頂端直接 import 預載。找機制與證明修好照 `flaky-test` 技能。
-- ⛔ **M5 的生成入口不得對封測使用者出現**；**「也不得變得更顯眼」只約束「旗標開著、且正在量漏斗的部署」**（`05` R-57），Demo 與淨測試模式不受它約束。邊界原文在 [`01` §10](../../docs/plans/01-goals-and-plan.md)，不要憑記憶判斷它是否仍然生效。
+- ⛔ **生成入口預設不曝光**（`GENERATE_SKILL_EXPOSED` 未設＝關）；**開啟的部署也不得讓它比搜尋更顯眼**（`05` R-57），Demo 與淨測試模式不受它約束。曝光開關原文在 [`01` §10.2](../../docs/plans/01-goals-and-plan.md)，不要憑記憶判斷它是否仍然生效。
 - **沒有凍結，也不會有**（根 `AGENTS.md`〈狀態與曝光邊界〉）：不要去 [`01` §10](../../docs/plans/01-goals-and-plan.md) 找「放行紀錄」或「閘門期間」來判斷能不能改；能不能出貨，只看上表那些閘門與 CI。
 
 ## 哪些檔案不屬於單一寫入者

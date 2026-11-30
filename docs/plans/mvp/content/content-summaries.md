@@ -43,15 +43,15 @@
 
 **處理方式：摘要即繁中化呈現層。** 平台**不改寫上游套件內容**（Skill Version 不可變，[資料所有權與核心基礎設施](../../../adr/README.md#資料所有權與核心基礎設施)／鐵律 4），也不維護一份翻譯後的 `SKILL.md`。使用者在搜尋結果與詳情頁讀到的繁體中文，是增強管線以 `language: zh-Hant` 產生的摘要與任務範例句；原始簡體 `SKILL.md` 只在進階模式的原文檢視中出現。**因此「改寫為繁中」在本專案的實作意義就是「產出繁中摘要」**，而不是翻譯原始檔。
 
-**閘門測試會直接檢驗這批的三筆。** [`gate-test/task-cards.md` §3](../gate-test/task-cards.md) 的三張卡以簡中來源的 Skill 為 gold：
+**搜尋評估會直接檢驗這批的三筆。** golden query 以簡中來源的 Skill 為 gold primary：
 
-| 卡 | gold primary | 本文件對應 |
+| 查詢 | gold primary | 本文件對應 |
 | --- | --- | --- |
 | `DOC-4` | `excel-freeze` | §5 C-2 |
 | `DAT-3` | `data-analyst` | §5 C-10 |
 | `DAT-4` | `excel-deduplicate` | §5 C-14 |
 
-若這三張卡在閘門中集中失敗，依 [`gate-test/analysis.md` §3](../gate-test/analysis.md)：先確認實際入庫的增強文字是否就是本文件審核過的版本，再判斷問題是否不在語言而在別處。
+若這三條查詢集中失敗，先確認實際入庫的增強文字是否就是本文件審核過的版本，再判斷問題是否不在語言而在別處。
 
 ---
 
@@ -76,7 +76,7 @@
 > - **精選 15 筆：15/15 為 v2，`limitations` 全數存在。** 02 §DISC-003 的「限制」允收在精選層已滿足。
 > - **已索引 30 筆：8 筆仍為 v1、`limitations` 為 `null`** — `anthropic-sa/docx`、`pdf`、`pptx`、`xlsx`、`yuyy-excel/excel-filter`、`excel-merge`、`wrangler/date-wrangling`、`pii-flag`。
 >
-> **這 8 筆為什麼不重跑。** 它們是 `indexed` 層，不在必審範圍；而**線上目錄不受這裡影響**——重新匯入時 45 筆一律由現行 `apps/llm` 以 v2 重新生成，包含這 8 筆（見 [`catalog-rebuild-report.md`](../m1/catalog-rebuild-report.md)）。也就是說 02 §DISC-003 的「限制」允收在**線上**是全數滿足的；這 8 筆的 `null` 只是**審核紀錄本身**的版本落差，重跑它們對閘門沒有任何影響，只會多花 8 次呼叫。保留 v1 反而有一個好處：它們的文字與 `tools/goldenset/corpus_enriched/` 逐字相同，是 `MaxCosineDistance = 0.75` 推導語料的可讀對照。
+> **這 8 筆為什麼不重跑。** 它們是 `indexed` 層，不在必審範圍；而**線上目錄不受這裡影響**——重新匯入時 45 筆一律由現行 `apps/llm` 以 v2 重新生成，包含這 8 筆（見 [`catalog-rebuild-report.md`](../m1/catalog-rebuild-report.md)）。也就是說 02 §DISC-003 的「限制」允收在**線上**是全數滿足的；這 8 筆的 `null` 只是**審核紀錄本身**的版本落差，重跑它們對線上目錄沒有任何影響，只會多花 8 次呼叫。保留 v1 反而有一個好處：它們的文字與 `tools/goldenset/corpus_enriched/` 逐字相同，是 `MaxCosineDistance = 0.75` 推導語料的可讀對照。
 >
 > **本節講的是 `summaries.json` 的版本分佈，不是線上目錄的。** 兩者的關係見 §2.4。
 
@@ -93,7 +93,7 @@
 - 人工審核實際批准的是**「某個模型＋某個 prompt 版本在某份套件上的產出品質」**，而不是一串固定字串。這是 CONTENT-005 這個工作項的結構性上限，不是本次工序的疏漏。
 - **第二輪重跑替這條上限提供了實測值**：8 筆在同模型、同 prompt 版本下重跑，8/8 的語意涵蓋一致、可理解性一致，漂移落在措辭與 `tags` 粒度（§2.5）。**同版本重跑的品質可複現，逐字內容不可複現**——這正是本節主張的形狀。
 - **線上目錄已依 §7 第 5 項重建完成**，基線與統計見 [`catalog-rebuild-report.md`](../m1/catalog-rebuild-report.md)。線上 45 筆一律為 `enrich-skill/v2`，而本文件的 8 筆已索引項仍為 v1（§2.2）——**兩者不同是預期的**。
-- **判定衝突時以線上為準。** 本文件是審核紀錄，閘門測試打的是線上目錄。審核人若對某筆的線上文字與本文件落差有疑慮，處置是實查該筆詳情頁後重審，而不是改本文件的字。
+- **判定衝突時以線上為準。** 本文件是審核紀錄，使用者看到的是線上目錄。審核人若對某筆的線上文字與本文件落差有疑慮，處置是實查該筆詳情頁後重審，而不是改本文件的字。
 
 ### 2.5 第二輪重跑（8 筆）
 
@@ -175,7 +175,7 @@
 
 **精選 15 筆的預判合計：14 筆預判通過、1 筆待審核人裁定（C-4）、0 筆需修改。**
 
-> **一個正面發現：近義群已自行差異化。** `line-edit` 與 `ai-written-check` 的 `limitations` 明確寫出「這件事屬於 `cringe-check`／`full-review`」，正是 [`gate-test/analysis.md` §3 修正項 C3](../gate-test/analysis.md) 要求的「什麼時候該用我」。這是 v2 新增 `limitations` 的副產品——**第二輪把 7 筆補成 v2 後，這個效果已再現於 C-11**（其限制主動指向 `json-restructure`），對 WRI-3 這張近義群卡有直接好處。
+> **一個正面發現：近義群已自行差異化。** `line-edit` 與 `ai-written-check` 的 `limitations` 明確寫出「這件事屬於 `cringe-check`／`full-review`」，正是「什麼時候該用我」的差異化寫法。這是 v2 新增 `limitations` 的副產品——**第二輪把 7 筆補成 v2 後，這個效果已再現於 C-11**（其限制主動指向 `json-restructure`），對 WRI-3 這個近義群查詢有直接好處。
 
 ---
 
@@ -236,7 +236,7 @@
 - 操作前必須依時間戳命名方式備份檔案。
 - 需要安裝 openpyxl。
 
-> 🎯 **閘門卡 `DOC-4` 的 gold primary**（`gate-test/task-cards.md` §3）。本筆的摘要品質會被閘門直接檢驗。
+> 🎯 **`DOC-4` 的 gold primary**（golden query）。本筆的摘要品質直接影響該查詢。
 
 | 審核狀態 | 審核人 | 審核日期 | 備註 |
 | --- | --- | --- | --- |
@@ -485,7 +485,7 @@
 - 需要安裝 python3 或 python；相關程式碼亦使用 pandas 與 openpyxl。
 - 大型檔案的串流處理範例使用 CSV 輸入與輸出。
 
-> 🎯 **閘門卡 `DAT-3` 的 gold primary**（`gate-test/task-cards.md` §3）。本筆的摘要品質會被閘門直接檢驗。
+> 🎯 **`DAT-3` 的 gold primary**（golden query）。本筆的摘要品質直接影響該查詢。
 
 > **抽查預判：預判通過** — `limitations` 已補齊（v2 重跑）。摘要文字與第一輪同義，涵蓋範圍一致。
 
@@ -615,7 +615,7 @@
 - 關鍵欄位中的多個空值只會保留第一筆。
 - 公式健康檢查僅掃描活頁簿作用中工作表前 49 列、前 9 欄中的 `#REF!`。
 
-> 🎯 **閘門卡 `DAT-4` 的 gold primary**（`gate-test/task-cards.md` §3）。本筆的摘要品質會被閘門直接檢驗。
+> 🎯 **`DAT-4` 的 gold primary**（golden query）。本筆的摘要品質直接影響該查詢。
 
 > **抽查預判：預判通過** — `limitations` 已補齊（v2 重跑）。最後一條「僅掃描前 49 列、前 9 欄」是第一輪完全沒有的具體上限，實查 pin commit 原文的公式健康檢查迴圈確為 `range(1, min(50, ws.max_row + 1))` × `range(1, min(10, ws.max_column + 1))`，即第 1～49 列、第 1～9 欄，屬轉述而非幻覺；對 `DAT-4` 這張卡而言是有價值的「這個工具不會替你做什麼」資訊。
 
@@ -1515,6 +1515,6 @@
 | 8 | ~~**3 筆建議下架待修**~~ **改以 `enrich-skill/v4` 修正** | ✅ **已完成**——負責人採納審校報告 §7 建議，v4 加入三條轉述約束後重跑，**3 筆全數通過、未下架**，`documents` 精選維持 4 筆 | — | — |
 | 9 | **KPI3 判準範圍修正的追認**（只掃 zh-Hant 欄位；英文範例句的簡中原名引用改記為觀察值） | ⏳ **待負責人追認**——影響 `excel-format` 一筆的判定，見 [審校報告 §9 第 2 條](../m1/content-review-report.md) | 該筆判定、⑦、CONTENT-005 勾選 | 負責人 |
 
-> **§7 第 6 項對閘門文件的連帶影響。** [`gate-test/README.md`](../gate-test/README.md) §3.2 與 §4.2 多處以「44 筆索引」描述凍結標的，[`import-report.md`](../m1/import-report.md) §3 同。**實際線上為 45 筆**。本文件不代改閘門套件；請負責人在凍結生效（D 日）時一併更新該處數字，或於分析報告註明。
+> **§7 第 6 項的連帶影響。** [`import-report.md`](../m1/import-report.md) §3 以「44 筆索引」描述目錄；**實際線上為 45 筆**。本文件不代改該報告。
 >
 > ~~**02 沒有 CONTENT-005 的需求 ID。**~~ **已於 commit `b2a7690` 補上**（`02` §4.7，CONTENT-001～009 與 SEC 系列）。本文件 §3 已改為對照該節。

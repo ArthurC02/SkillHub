@@ -1,10 +1,10 @@
-# 線上目錄重建報告（M1 閘門基線）
+# 線上目錄重建報告（M1 目錄基線）
 
 - 日期：**2026-08-16**
 - 基準 commit：**`b2a7690`**（`Add CONTENT and SEC acceptance criteria to the MVP spec`）
-- 目的：為 [M1 驗證閘門使用者測試](../gate-test/README.md)建立**可凍結的線上目錄基線**。前次驗證（[`import-report.md`](import-report.md)）的資料已隨容器銷毀，[`content-summaries.md` §2.4](../content/content-summaries.md) 實查確認線上只剩 2 筆整合測試殘留。
-- 對應：[`content-summaries.md` §7 第 5 項](../content/content-summaries.md)、[`gate-test/README.md` §3.1／§3.2](../gate-test/README.md)、`02` §4.7 CONTENT-005／006、`02` DISC-001～003
-- 狀態：**重建完成，stack 保持運行。**「凍結」尚未生效——**需負責人確認 D 日**（§7）。
+- 目的：為搜尋與內容品質量測建立**可重現的線上目錄基線**。前次驗證（[`import-report.md`](import-report.md)）的資料已隨容器銷毀，[`content-summaries.md` §2.4](../content/content-summaries.md) 實查確認線上只剩 2 筆整合測試殘留。
+- 對應：[`content-summaries.md` §7 第 5 項](../content/content-summaries.md)、`02` §4.7 CONTENT-005／006、`02` DISC-001～003
+- 狀態：**重建完成。** 基線標的與變更規則見 §7。
 
 > **本文件不定案、不修改既有規格。** 未動 `adr/`、`services/`、`apps/`、`db/`、`.github/`、`plans/mvp/02`、`plans/mvp/03`，亦未變更任何工作項目勾選狀態。第 6 節的搜尋數字是 **smoke 級抽樣，不是 PDM-011 正式評測**，不得用來取代 [`tools/goldenset/`](../../../../tools/goldenset/) 的量測。
 
@@ -72,7 +72,7 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 
 套件體積：最小 2.4 KB、中位數 5.3 KB、最大 160 KB（`anthropic-sa/docx`），離 `MaxZipBytes` 32 MiB 極遠。體積較前次略增，因為[打包、授權溯源與散布](../../../adr/README.md#打包授權溯源與散布)的 `LICENSE.repo` 與 provenance 檔會一併打包。
 
-> **`anthropic-sa` 的 4 筆（docx／pdf／pptx／xlsx）在種子檔標記 `redistributable: false`，法務判定未完成。** 與前次相同，本次為驗證仍予匯入，資料只存在於本機 dev DB。**正式目錄在 CONTENT-004 §5.2 結案前不得保存這 4 筆的內容快照，也不得產生 Download Artifact。** 閘門測試同樣不得引導受測者往下載走（`gate-test/README.md` §5 限制 4）。
+> **`anthropic-sa` 的 4 筆（docx／pdf／pptx／xlsx）在種子檔標記 `redistributable: false`。** 與前次相同，本次為驗證仍予匯入，資料只存在於本機 dev DB。**這 4 筆一律不產生 Download Artifact**（授權受限展示，見 `03` CONTENT-004）。
 
 ### 3.1 與前次匯入的逐項對照
 
@@ -152,7 +152,7 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 
 | | [`tools/content/summaries.json`](../../../../tools/content/summaries.json) | 線上目錄（本次基線） |
 | --- | --- | --- |
-| 是什麼 | **人工審核的紀錄本**（[`content-summaries.md`](../content/content-summaries.md) 的機器可讀產出） | 使用者與閘門受測者實際看到的東西 |
+| 是什麼 | **人工審核的紀錄本**（[`content-summaries.md`](../content/content-summaries.md) 的機器可讀產出） | 使用者實際看到的東西 |
 | 怎麼來的 | 部分重用 golden set 既有增強、部分新呼叫 | 匯入時由 `ingest/enrich.go` 全部重新呼叫 |
 | prompt 版本 | 精選 15 筆為 v2；**已索引 30 筆中 8 筆仍為 v1** | **45 筆全部 v2** |
 | 逐字相同嗎 | — | **否** |
@@ -166,7 +166,7 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 > 目前 45 筆審核狀態**全部為 `待審`**，因此本次重建**不造成任何退回**。但它決定了審核該對著什麼看：
 >
 > 1. **審核人應以線上詳情頁為判定對象**，`content-summaries.md` 作為對照與留痕。
-> 2. **審核完成後不得再重新匯入**，否則入庫文字改變、全部判定失效。這與 §7 的凍結聲明是同一條紀律的兩面。
+> 2. **審核完成後不得再重新匯入**，否則入庫文字改變、全部判定失效。這與 §7 的基線聲明是同一條紀律的兩面。
 > 3. `summaries.json` 那 8 筆 v1（皆為 `indexed` 層）在線上都是 v2，因此線上不存在缺 `limitations` 的筆。
 
 ---
@@ -196,7 +196,7 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 
 **唯一的變化是排序品質**：`primary` 為 Top-1 由 5／10 升為 **7／10**（A01、A13 兩條由第 2 名升至第 1 名）。兩條未命中仍是**目錄缺件而非排序問題**，與前次結論相同。
 
-> **這不是評測，讀作量級。** 10 條是分層抽樣，golden set 的正式量測（60 條／31 份語料、recall@5 = 48／48）在 [`golden-query-set.md`](golden-query-set.md)。閘門的量化前置以那份為準，本節只確認**重建後的目錄沒有比前次退步**。
+> **這不是評測，讀作量級。** 10 條是分層抽樣，golden set 的正式量測（60 條／31 份語料、recall@5 = 48／48）在 [`golden-query-set.md`](golden-query-set.md)。檢索品質以那份為準，本節只確認**重建後的目錄沒有比前次退步**。
 
 ### 6.2 篩選器 smoke（DISC-003）
 
@@ -223,9 +223,9 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 | `agent=claude` | `400 filter not available: agent — Agent 相容狀態需要 Sandbox 試跑才有結果(M2)…` |
 | `mcp=no` | `400 filter not available: mcp — 是否需要 MCP 沒有任何來源資料…` |
 
-四個停用維度**全部以 400 拒絕並附上逐項的誠實理由**，不是靜默忽略——這正是 `gate-test/README.md` §1.1 要觀察「停用的篩選器是否被讀成系統壞了」的那個設計。**受測者會看到的就是這些文案。**
+四個停用維度**全部以 400 拒絕並附上逐項的誠實理由**，不是靜默忽略。**使用者看到的就是這些文案。**
 
-> ⚠️ **一個給閘門的提醒**：`tier` 的停用理由寫「全目錄同為『已索引』」，但種子清單其實有 15 筆 `curated`。這是**平台端沒有持久化 tier**（與 `category` 同因，見 CONTENT-003），文案描述的是平台事實而非策展事實。不影響本次凍結，但若受測者追問，主持人不應解釋（屬不可提示清單的性質）。
+> ⚠️ `tier` 的停用理由寫「全目錄同為『已索引』」，但種子清單其實有 15 筆 `curated`。這是**平台端沒有持久化 tier**（與 `category` 同因，見 CONTENT-003），文案描述的是平台事實而非策展事實。
 
 ### 6.3 `match_reason`：前次的 Bug 3 已修，但有一個延遲風險
 
@@ -236,38 +236,34 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 
 ⚠️ **但 `/match-reasons` 會在單頁結果多時逾時**。§6.2 的篩選器 smoke 以 `limit=50` 連打，19 次呼叫中出現 **5 次** `context deadline exceeded`，該頁即整批退回 `template`。一般查詢（`limit` 5～20）實測延遲 **4～9 秒**，未觀察到逾時。
 
-**對閘門的意涵**：受測者用的是預設頁面大小，落在未逾時的區間，風險低；但**若某場次出現樣板句，那一題的「符合原因」品質與其他場次不可比**。記錄員若看到 `match_reason` 突然變成通用句式，應在該題次註記。**本次不修**（屬平台缺陷，只記錄）。
+**意涵**：預設頁面大小落在未逾時的區間，風險低；但若某次回應出現樣板句，該次「符合原因」的品質與其他次不可比。**本次不修**（屬平台缺陷，只記錄）。
 
 ---
 
-## 7. 閘門凍結聲明
+## 7. 基線聲明
 
-### 7.1 凍結標的
+### 7.1 基線標的
 
-自凍結生效起至使用者測試完成，**下列一律不得變更**：
+自本基線建立起，下列標的有任何變更，都要依 §7.2 記錄：
 
 | # | 標的 | 現值／基線 |
 | --- | --- | --- |
-| 1 | **目錄內容** | **45 筆**（非 `import-report.md` 與 `gate-test/README.md` 所寫的 44 筆） |
+| 1 | **目錄內容** | **45 筆**（非 `import-report.md` 所寫的 44 筆） |
 | 2 | **增強版本基線** | ~~`enrich-skill/v2`~~ **`enrich-skill/v2` × 26 ＋ `v3` × 5 ＋ `v4` × 3 ＋ `v5` × 11**、模型 `gpt-5.6-sol`、45／45 `enriched`（2026-08-16 兩次重跑後的現值，見 §7.3） |
-| 3 | **入庫的增強文字** | ~~本次匯入所生成的該版文字~~ **現行線上文字**：本次匯入的 v2 文字，加上 2026-08-16 兩次重跑（審校輪 10 筆、CONTENT-005 修正輪 11 筆，其中 2 筆重疊）改寫過的 **19 筆**。**不得重新匯入、不得重跑增強、不得 reindex** |
+| 3 | **入庫的增強文字** | ~~本次匯入所生成的該版文字~~ **現行線上文字**：本次匯入的 v2 文字，加上 2026-08-16 兩次重跑（審校輪 10 筆、CONTENT-005 修正輪 11 筆，其中 2 筆重疊）改寫過的 **19 筆**。**重新匯入、重跑增強或 reindex 都會改變這份基線** |
 | 4 | `MaxCosineDistance` 門檻 | **0.75** |
 | 5 | 排序管線 | 現行混合檢索與 RRF 設定 |
 | 6 | DISC-002 七欄與逐筆 `match_reason` 文案 | 現行 |
 | 7 | DISC-003 篩選器（含四個停用維度的文案） | §6.2 所列 |
 | 8 | 基準 commit | **`b2a7690`** |
 
-**stack 保持運行中**（`skillhub-postgres-1`、`skillhub-seaweedfs-1`、`skillhub-api`、host 上的 uvicorn）。**不要 `docker compose down`，不要 `down -v`** —— 這是閘門環境本身，銷毀即需整套重建，且重建後的增強文字必然與本基線不同（§5.2）。
+**stack 保持運行中**（`skillhub-postgres-1`、`skillhub-seaweedfs-1`、`skillhub-api`、host 上的 uvicorn）。**不要 `docker compose down`，不要 `down -v`** —— 這是基線環境本身，銷毀即需整套重建，且重建後的增強文字必然與本基線不同（§5.2）。
 
-### 7.2 凍結**尚未**生效
+### 7.2 基線變更規則
 
-> **凍結生效需負責人確認 D 日。** 本報告只建立基線並聲明標的，**不代行宣告凍結開始**。
->
-> 在負責人確認 D 日之前，本目錄仍可修改（例如審核發現需改 prompt 而重跑增強）。**D 日一經確認，§7.1 的八項即凍結，其後任何變更都會使前後場次不可比**（`gate-test/README.md` §3.2）。
->
-> 若不得不改（例如線上事故），依 `gate-test/README.md` §3.2：**變更前後的場次分開統計**，並在分析報告中明列。
+> 基線可以修改。每次變更（例如審核發現需改 prompt 而重跑增強、線上事故）都要在本報告記下變更前後的差異，用 §7.4 的查詢複查，並把變更前後的量測分開統計。
 
-### 7.3 凍結前仍未解除的前置
+### 7.3 基線的前置條件
 
 | 前置 | 狀態 | 依據 |
 | --- | --- | --- |
@@ -286,14 +282,14 @@ DB 落地：`skills = 45`、`skill_versions = 45`、`search_documents = 45`。
 >
 > - 線上 prompt 版本現為 **v2 × 26 ＋ v3 × 5 ＋ v4 × 3 ＋ v5 × 11**；筆數、`enriched` 比例、向量覆蓋仍為 45／45／45。
 > - 審校結果由 45/45 通過變為 **44/45 通過、1 筆 `需修改`**（`docx`，理由與 Python 揭露無關，兩輪重跑未收斂，留給負責人裁定）。
-> - 本次動的是 §7.1 凍結標的第 2、3 項；**執行時 D 日尚未宣告（§7.2 仍成立），故合法**。逐筆結果與入庫文字指紋見 [`content-review-report.md` §11](content-review-report.md)。
+> - 本次動的是 §7.1 基線標的第 2、3 項。逐筆結果與入庫文字指紋見 [`content-review-report.md` §11](content-review-report.md)。
 
-### 7.4 凍結期間的回歸把關
+### 7.4 回歸把關
 
-沿用 `gate-test/README.md` §4.3，兩項照舊：
+兩項照舊：
 
 1. 每次疑似動到語料或索引管線，跑 `python tools/goldenset/evaluate.py --selfcheck`（零成本、零網路）確認**確實沒被動過**。
-2. `golden-query-set.md` §4.4 的門檻過期觸發條件 1（語料成長一個數量級）與 3（查詢改寫上線）仍然有效；測試期間若任一觸發，本次結論作廢。
+2. `golden-query-set.md` §4.4 的門檻過期觸發條件 1（語料成長一個數量級）與 3（查詢改寫上線）仍然有效；任一觸發，本次結論作廢。
 
 額外一項（本次新增，因為目錄實數改變）：
 
@@ -314,7 +310,7 @@ docker exec skillhub-postgres-1 psql -U skillhub -d skillhub \
 ## 8. 重現步驟
 
 ```bash
-# 1. 基礎設施（重建會銷毀現有閘門環境——凍結期間不要執行）
+# 1. 基礎設施（重建會銷毀現有基線環境）
 docker compose -f infra/compose/docker-compose.yml down -v
 docker compose -f infra/compose/docker-compose.yml up -d
 docker cp db/migrations skillhub-postgres-1:/migrations
@@ -350,9 +346,9 @@ docker run --rm --network skillhub_default -v "$PWD:/src" -w /src/services/platf
 
 ## 9. 本次未做、未決的事
 
-1. **人工審核**（§7.3）——唯一實質前置，屬內容負責人。
+1. **CONTENT-005 審核**已由自動化審校完成（§7.3）；`docx` 一筆 `需修改` 留給內容負責人裁定。
 2. **`excel-format` 字型在地化裁定**——見 [`content-summaries.md` C-4](../content/content-summaries.md)。屬審核判斷，不是生成錯誤。
-3. **`anthropic-sa` 4 筆的法務判定**——技術上可匯入且格式合規，但 source-available 條款判定仍是 CONTENT-003／004 的阻塞項（§3 註）。
-4. **`gate-test/` 與 `import-report.md` 的「44 筆」字樣未修**——本報告不代改閘門套件；請負責人於 D 日一併處理（[`content-summaries.md` §7](../content/content-summaries.md) 亦記此項）。
+3. **`anthropic-sa` 4 筆**——技術上可匯入且格式合規；source-available 條款以「授權受限展示、不產生 Download Artifact」處置（`03` CONTENT-004）。
+4. **`import-report.md` 的「44 筆」字樣未修**——本報告不代改。
 5. **`tier` 篩選器停用理由的文案與策展事實不一致**（§6.2 註）——只記錄，不修。
 6. **`/match-reasons` 在單頁 50 筆時會逾時退回樣板句**（§6.3）——只記錄，不修。屬平台缺陷，非本次基線問題。

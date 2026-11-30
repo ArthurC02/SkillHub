@@ -440,9 +440,9 @@ Skill 套件的威脅隨生命週期階段不同，分「匯入 → 掃描 → �
 - 情境：使用者把含金鑰或個資的資料貼進對話或 `sample_input`；抓回的網頁含個資；這些進了快照、事件與匯出。
 - 影響：TRACE-001 的遮罩只覆蓋 Trace 與 Log；會話資料是新的存放處。
 - 現有緩解：保存期限與刪除清冊（R-45、GEN-012）；`model`／`prompt_version` 不進 Web；快照不存網頁內文（只有 sha256 與大小）——但工具觀察裡有。
-- 殘餘風險：會話訊息在寫入與顯示前沒有遮罩證據；同意書的互動創作列未經法務。
-- M0 之後工作：SEC-013（遮罩＋反證測試）；法務（真人）。
-- **2026-09-07 已落地**：`creation.Service.Mask` 注入 `TRACE-005` 的 `Masker.MaskString`，使用者訊息與抓回網頁寫入快照前遮罩，反證測試 `TestCreationMasksCredentialsInTheStoredConversation`（`sk-proj-…` → `[REDACTED]`）。同意書法務仍待真人。
+- 殘餘風險：會話訊息在寫入與顯示前沒有遮罩證據（已於 2026-09-07 補上，見下）；搜尋查詢與創作內容送往供應商一事，由資料保存政策說明。
+- M0 之後工作：SEC-013（遮罩＋反證測試）。
+- **2026-09-07 已落地**：`creation.Service.Mask` 注入 `TRACE-005` 的 `Masker.MaskString`，使用者訊息與抓回網頁寫入快照前遮罩，反證測試 `TestCreationMasksCredentialsInTheStoredConversation`（`sk-proj-…` → `[REDACTED]`）。
 
 ## 3. 威脅模型維護規則
 

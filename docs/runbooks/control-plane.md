@@ -109,8 +109,8 @@ sudo /opt/skillhub/infra/deploy/control-plane/bin/skillhub-enable-timers
 ## 3. 備份與還原演練
 
 - **連續封存**：Postgres 每寫滿一段 WAL，或有寫入後滿 60 秒，就由 `wal-g wal-push` 送到備份 bucket。失敗時 WAL 堆在資料卷上並重試。
-- **完整備份**：`skillhub-backup.timer` 每天 03:00，超過 `WALG_RETAIN_DAYS` 天的備份連同所屬 WAL 一起刪。這個天數寫在同意書的刪除說明裡，改它要重走法務確認。
-- **物件備份**：maintenance 的 `backup-objects` 每天把應用程式 bucket 的每個物件複製到備份 bucket 的 `objects/`；來源不見的物件先在 `tombstones/` 記下時間，滿 35 天連同備份一起刪（與資料庫備份同一個保存期，寫在同意書）。每次跑完確認每個來源物件都在備份裡、大小相同，並逐位元比對一組每天輪換的 20 個物件；任何一項不對 job 就失敗，由 `ScheduledJobFailed` 告警。
+- **完整備份**：`skillhub-backup.timer` 每天 03:00，超過 `WALG_RETAIN_DAYS` 天的備份連同所屬 WAL 一起刪。這個天數是資料保存政策的一部分（`GET /policy/data-retention`），改它要同步改政策值。
+- **物件備份**：maintenance 的 `backup-objects` 每天把應用程式 bucket 的每個物件複製到備份 bucket 的 `objects/`；來源不見的物件先在 `tombstones/` 記下時間，滿 35 天連同備份一起刪（與資料庫備份同一個保存期，見資料保存政策）。每次跑完確認每個來源物件都在備份裡、大小相同，並逐位元比對一組每天輪換的 20 個物件；任何一項不對 job 就失敗，由 `ScheduledJobFailed` 告警。
 - **還原演練**：`skillhub-restore-drill.timer` 每月 7 日 05:00，在一個**沒有掛資料卷**的一次性容器裡抓最新完整備份、重播 WAL 到最新、印出幾張核心表的列數與最後寫入時間，以及從取回到可讀花了幾秒；超過 `DRILL_RTO_SECONDS` 就失敗，由 `ScheduledJobFailed` 告警。不碰正在服務的資料庫。
 
 手動：

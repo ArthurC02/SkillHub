@@ -163,6 +163,9 @@ task preflight     # 檢查未推送 commit 的 CI 相關規則
 
 ## 文件入口
 
+第一次閱讀請先讀 [`AGENTS.md`](AGENTS.md) 最前面的心智模型（約 5 分鐘），再用[文件導覽](docs/README.md)：它說明各類文件能證明什麼、不能證明什麼，並依問題指路。
+
+- [文件導覽](docs/README.md)
 - [產品計畫與目前里程碑狀態](docs/plans/01-goals-and-plan.md)
 - [規格與驗收準則](docs/plans/02-specifications-and-acceptance-criteria.md)
 - [架構決策](docs/adr/README.md)

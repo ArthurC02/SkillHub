@@ -192,7 +192,7 @@ PDM-002 對此方向的風險預判——「作者可辨識性與 License 明確
 
 | # | 風險 | 影響 | 建議緩解 |
 | --- | --- | --- | --- |
-| 1 | **來源品質梯度顯著低於另兩類**:`data` 的 25 個候選中 24 個來自 1–5★ 的個人社群 repo;`documents`／`writing` 則靠 168,872★ 的 `anthropics/skills` | 上游刪除或改寫的機率高得多(INGEST-010／CONTENT-009 的實際觸發率會集中在此類別) | 匯入時保存內容雜湊與 commit SHA(INGEST-004 既有要求);M1 驗證閘門前對 `data` 的白名單做一次重新確認 |
+| 1 | **來源品質梯度顯著低於另兩類**:`data` 的 25 個候選中 24 個來自 1–5★ 的個人社群 repo;`documents`／`writing` 則靠 168,872★ 的 `anthropics/skills` | 上游刪除或改寫的機率高得多(INGEST-010／CONTENT-009 的實際觸發率會集中在此類別) | 匯入時保存內容雜湊與 commit SHA(INGEST-004 既有要求);M1 搜尋品質判讀前對 `data` 的白名單做一次重新確認 |
 | 2 | **人工審查成本集中在 `data`**:精選標準第 4 項(逐行審 Script)與第 5 項(無疑似 Secret)對社群 repo 的成本遠高於官方 repo | CONTENT-003／008 的工時估算若按類別均攤會低估 | 排程時把 `data` 的精選工時單獨估算;優先選 prompt-only 候選(§4.1 #13–25 全部 0 行 Script) |
 | 3 | **`data` 與 `documents` 的類別邊界重疊**:§4.1 #1–12 全為 xlsx 操作。若審查者判定 `excel-*` 應歸 `documents`,`data` 供給從 25 降為 13(來源 repo 從 7 降為 6) | 13 仍 > 8–12 目標,**不會觸發換類別**,但精選池變薄 | 定案時明確寫下歸類原則。建議依「產出 vs 整理」切分:`excel-deduplicate`／`filter`／`validate`／`merge`/`split` 屬**整理**→ `data`;`xlsx` 的建立與格式化屬**產出**→ `documents` |
 | 4 | **PDM-011 完整 golden query set 的多樣性**:§4.1 #1–12 的 12 個 `excel-*` 描述高度同質,#13–24 的 12 個 danielrosehill 描述亦同質 | 若 golden query 全部命中同一叢集,recall@5 仍可能失去鑑別力——這正是 PDM-002 設定 8–12 下限想避免的問題,只是成因從「數量不足」變成「語意過度集中」 | 出 golden query 時**強制跨 repo 抽樣**,每個來源 repo 至多貢獻 20 % 的題目;必要時把 §4.2 的條件候選納入索引層(indexed 不需九項全過)以增加語意分散度 |

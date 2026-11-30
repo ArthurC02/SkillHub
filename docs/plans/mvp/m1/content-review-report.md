@@ -2,11 +2,11 @@
 
 - 日期：**2026-08-16**（v4 閉環後定稿）
 - 審核人記名：**`automated-review v1`（Judge 模型 `gpt-5.6-terra`；負責人 2026-08-16 授權以 Script 與 KPI 審校取代人工審核）**
-- 審校對象：**線上目錄**（`GET /api/skills/{id}`，`localhost:8080`，閘門基線 stack），非 `tools/content/summaries.json`
+- 審校對象：**線上目錄**（`GET /api/skills/{id}`，`localhost:8080`，基線 stack），非 `tools/content/summaries.json`
 - 工具：[`tools/content/review_summaries.py`](../../../../tools/content/review_summaries.py)（`--selftest` 為離線自檢；閾值與設計理由寫死在 code 註解）
 - 機器可讀結果：[`tools/content/review-results.json`](../../../../tools/content/review-results.json)（逐筆 KPI 原始判定、證據引文、餘弦值）
 - 依據：`02` §4.7 CONTENT-005（2026-08-16 修訂版）、[意圖搜尋](../../../adr/README.md#意圖搜尋) §1 白名單、PDM-003 模型分層
-- 相關：[`content-summaries.md`](../content/content-summaries.md)（審核紀錄本體）、[`catalog-rebuild-report.md`](catalog-rebuild-report.md)（線上基線）、[`gate-test/README.md`](../gate-test/README.md) §3.1
+- 相關：[`content-summaries.md`](../content/content-summaries.md)（審核紀錄本體）、[`catalog-rebuild-report.md`](catalog-rebuild-report.md)（線上基線）
 
 > **2026-08-16 追記（§11，追加不改寫）**：CONTENT-007／008 基準試跑（[`m2/content-baseline-report.md` §7.2 #1](../m2/content-baseline-report.md)）查出 11 筆的「限制」欄漏掉套件宣告的 Python 執行依賴。已依 `02` §4.7 `需修改` 流程升 prompt 至 **`enrich-skill/v5`** 並重跑增強、重新索引與重審，結果、線上分布變化與 **1 筆未收斂（`docx`）** 記於 [§11](#11-2026-08-16-修正輪次content-007008-的揭露缺口)。**§1～§10 是當時的紀錄，一字未改；線上現況以 §11 為準。**
 
@@ -16,7 +16,7 @@
 
 **45 筆全量審校，最終 45/45 通過。** 首輪 29 通過，經一次儀器校準、`enrich-skill` v3（簡中專有名詞加註）與 **v4（三條轉述約束）** 的重跑後全數收斂：唯一主判準（可理解性）45/45、忠實性 **890 條事實宣稱 0 條未支持**、語言慣例 45/45 乾淨、白名單 0 筆評價、內部一致性 0 筆矛盾。
 
-**沒有任何一筆被下架**：負責人採納 §7 的建議，改以 v4 修正生成偏差；原本三筆「建議下架待修」（`excel-format`、`internal-comms`、`pptx`，含 2 筆精選、2 筆閘門卡 gold primary）現皆通過。
+**沒有任何一筆被下架**：負責人採納 §7 的建議，改以 v4 修正生成偏差；原本三筆「建議下架待修」（`excel-format`、`internal-comms`、`pptx`，含 2 筆精選、2 筆 golden query 的 gold primary）現皆通過。
 
 **CONTENT-005 達到 `02` §4.7（2026-08-16 修訂版）的允收，工作項可勾選。** 唯一需負責人追認的是 §4 第 5 輪的 **KPI3 範圍修正**（見 §9 第 2 條）。
 
@@ -209,7 +209,7 @@ v4 的措辭是**通用規則，不含這三筆的任何個案字眼**（審校�
 
 ### 7.2 下架路徑沒有被採用，代價因此沒有發生
 
-若照字面下架，`documents` 類精選會由 4 筆掉到 3 筆、**跌破 CONTENT-001 每類 4–6 的下限**；且三筆中 `pptx` 是閘門卡 **DOC-3 的單一 gold primary**、`internal-comms` 是 **WRI-2 的 gold primary**，下架會讓兩張卡失去判定基準。v4 路徑的實際成本為 **4 次生成呼叫 ＋ 10 次 Judge 呼叫，約 $0.7、約 20 分鐘**。
+若照字面下架，`documents` 類精選會由 4 筆掉到 3 筆、**跌破 CONTENT-001 每類 4–6 的下限**；且三筆中 `pptx` 是 golden query **DOC-3 的單一 gold primary**、`internal-comms` 是 **WRI-2 的 gold primary**，下架會讓兩條查詢失去判定基準。v4 路徑的實際成本為 **4 次生成呼叫 ＋ 10 次 Judge 呼叫，約 $0.7、約 20 分鐘**。
 
 ---
 
@@ -242,7 +242,7 @@ v4 的措辭是**通用規則，不含這三筆的任何個案字眼**（審校�
 3. **KPI1 比 `02` 否決 (a) 嚴格。** (a) 講的是「宣稱文件沒寫的**能力**」，KPI1 審的是**所有事實宣稱**（含「使用者必須提供什麼」）。這條讓 v4 的第一條約束成為必要——最終 0 條未支持是在這個較嚴的尺上量出來的。
 4. **簡體掃描是字元集比對，不是 OpenCC 往返。** 命中即證據，未命中不等於保證乾淨；兩義字（里、面、干、后、台…）刻意排除以免誤殺。Judge 讀的是同一份文字，作為第二道。
 5. **在地化詞表是人工整理的有限清單。** 只涵蓋字型名、CN 軟體名與明確的 CN-only IT 用語；`保存`、`程序`、`質量`、`數據`、`用戶` 這類在繁中也成立的詞刻意不列，寧可漏抓不誤殺。
-6. **KPI2 的 persona 不是真的使用者。** 它證明的是「摘要文字裡有答案可引」，不是「真人讀得懂」。這條只有閘門使用者測試能回答——本審校**不取代** `gate-test`，兩者測的不是同一件事。
+6. **KPI2 的 persona 不是真的使用者。** 它證明的是「摘要文字裡有答案可引」，不是「真人讀得懂」；本審校沒有量測真人理解度，也不宣稱量測過。
 7. **KPI6 只比對摘要，未比對範例句與限制。** 摘要是詳情頁的主要文字，也是檢索的主要欄位；擴到全欄位會讓餘弦被 tags 粒度漂移主導，反而失去指示性。
 8. **模型出口沿用離線例外**：`LITELLM_BASE_URL` 直指 OpenAI，未經 LiteLLM 閘道，與 `content-summaries.md` §2.3、`catalog-rebuild-report.md` §2.1 同性質。**產品實作不得比照（鐵律 8）。** 金鑰只以環境變數進入行程，不落檔、不進輸出。
 
@@ -255,7 +255,6 @@ v4 的措辭是**通用規則，不含這三筆的任何個案字眼**（審校�
 | `02` §4.7 CONTENT-005 | 審核方式條文改為自動化審校，原文以刪除線保留並附修訂註記與授權日期 |
 | `content-summaries.md` | 45 筆審核欄位全數填入（狀態／審核人／日期／備註）；§7 待辦更新，三筆改記通過 |
 | `curated-skill-list.md` | 檢查 ⑦ **改記 `pass`**（精選 15/15 通過） |
-| `gate-test/README.md` §3.1 | CONTENT-005 前置**改記已解除**；D 日前置歸零，只剩負責人排程與凍結生效 |
 | `03-work-items.md` | CONTENT-005 **已勾選完成**，行內註記指向本報告 |
 
 ---
@@ -384,8 +383,7 @@ pdf                    fa820905ee07004192ea1dfe01132891
 
 | 文件 | 需要的更新 |
 | --- | --- |
-| [`gate-test/README.md`](../gate-test/README.md) §3.1 | 記載的凍結標的仍寫 **v2 × 35 ＋ v3 × 7 ＋ v4 × 3**，需改為 §11.5 的新分布。**本次動的是凍結標的第 2、3 項，只有在 D 日尚未宣告時才合法——查核當下 D 日確實未宣告（該節仍寫「只等負責人排程與凍結生效」）。此後若再要動任何一筆，同樣必須在 D 日之前。** |
-| [`catalog-rebuild-report.md`](catalog-rebuild-report.md) §7.1／§7.3 | 同上，分布數字需更新 |
+| [`catalog-rebuild-report.md`](catalog-rebuild-report.md) §7.1／§7.3 | 分布數字需更新 |
 | [`content-summaries.md`](../content/content-summaries.md) | 這 11 筆的線上文字已換版；§2.4 的非決定性上限再添一批實例。**審核紀錄本體不得就地改寫**（`02` §4.7），故本節不動它 |
 | [`m2/content-baseline-report.md`](../m2/content-baseline-report.md) §7.2 #1／§11 第 4 項 | 該項揭露缺口已處置完畢，可回填指向本節 |
 | `02` §4.7 CONTENT-005／`03-work-items.md` | **CONTENT-005 目前是 44/45。** 勾選是否維持取決於 `docx` 的裁定（§11.3），由負責人決定；本節不代改勾選狀態 |
@@ -421,19 +419,18 @@ pdf                    fa820905ee07004192ea1dfe01132891
 
 把它從「否決」降為「觀察值」是對的（判準錯位）；把它降為「不存在」則不對。故追認附條件 (a)。
 
-**影響面已核**：只影響 1 筆；`excel-format` 是 DOC-4 的 **acceptable 而非 gold primary**，任何 golden query 的判定基準不受影響（[gate-test/README §3.1](../gate-test/README.md)）；KPI2 主判準全程 45/45 未曾失守，本修正未觸及主判準。
+**影響面已核**：只影響 1 筆；`excel-format` 是 DOC-4 的 **acceptable 而非 gold primary**，任何 golden query 的判定基準不受影響；KPI2 主判準全程 45/45 未曾失守，本修正未觸及主判準。
 
 ### 12.4 追認的三項條件
 
 - **(a) `kpi3.cjk_in_en_examples` 觀察值必須保留**，並記為一個**已知缺陷類**（英文句引用非英文原名的專有名詞），不得因為「不否決」而消失。`review-results.json` 已存有該值。
-- **(b) 不為此觸發重跑。** D 日的凍結標的變動要有更好的理由，而這筆的主判準 3/3、忠實性 0 條未支持。**下次因任何其他理由重跑 `excel-format` 或升 prompt 時，一併加一條通用約束**（英文範例句引用專有名詞使用其英文原名），**不 hardcode 個案**——同 §7.1／§11.1 的紀律。
+- **(b) 不為此觸發重跑。** 基線文字的變動要有更好的理由，而這筆的主判準 3/3、忠實性 0 條未支持。**下次因任何其他理由重跑 `excel-format` 或升 prompt 時，一併加一條通用約束**（英文範例句引用專有名詞使用其英文原名），**不 hardcode 個案**——同 §7.1／§11.1 的紀律。
 - **(c) 判準的事後修正，通則寫下來。** 在看到判定結果**之後**才修改判準，一律要同時滿足三件事才可採用：(i) 修正在方法上獨立成立，與它改變了哪一筆無關；(ii) 明載受影響筆數與受益方；(iii) 保留原判準下的觀察值供覆核。本次三項皆滿足——**追認的是這個做法，不只是這個結果**。
 
 ### 12.5 連帶狀態
 
 - 就 KPI3 這一條而言，`excel-format` 的**通過維持**，`curated-skill-list` 檢查 ⑦ 的 15/15 維持，`03` 的 CONTENT-005 勾選**不因本項退回**。
 - CONTENT-005 現為 **44/45**，唯一未收斂的是 `docx`（§11.3），**與本追認無關**，仍待負責人裁定（[`04` 殘項乙-11](../../04-backlog-and-handoffs.md)）。
-- [gate-test/README §3.1](../gate-test/README.md) 的「一項判準範圍修正待追認」已可改記為已追認。
 
 ---
 
@@ -528,6 +525,4 @@ Judge 費用取自 `review-results.json` 的 `usage` 增量（$1.0626 − $0.960
 **`03-work-items.md` 的 CONTENT-005 勾選維持**，行內註記已補指本節；`04-backlog-and-handoffs.md` 殘項
 **乙-11 關閉**。連帶 CONTENT-003 的檢查 ⑦ 維持 `pass`（15/15，精選未受影響——`docx` 是已索引筆）。
 
-> **對 [`gate-test/README.md`](../gate-test/README.md) §3.1 的影響（本節未代改）**：凍結標的的
-> prompt 版本分布需再更新一次為 §13.5 的數字。**動的仍是凍結標的第 2、3 項，合法性條件同
-> §11.8——只有在 D 日尚未宣告時才成立**，查核當下 D 日仍未宣告。
+> 基線的 prompt 版本分布需再更新一次為 §13.5 的數字（見 [`catalog-rebuild-report.md`](catalog-rebuild-report.md) §7）。

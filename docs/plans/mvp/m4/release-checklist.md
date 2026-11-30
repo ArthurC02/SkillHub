@@ -1,10 +1,10 @@
-# 封測上線前檢查表（`RELEASE-001`～`010` 的執行面）
+# 部署上線檢查表（`RELEASE-001`～`010` 的執行面）
 
 - 日期：**2026-08-18**
 - 這是什麼：`03` §18 的十項 `RELEASE-*` 是 `02` §7 Definition of Done 的**逐條檢查表**，但它們只寫了「要檢查什麼」，沒有寫「**誰做、做什麼、驗什麼、什麼順序**」。這份補那一半。
 - **勾選狀態的唯一事實來源不是本檔**，是 [`../../03-work-items.md`](../../03-work-items.md) §18 與 [`../../04-backlog-and-handoffs.md`](../../04-backlog-and-handoffs.md)。本檔是**順序與說明**，M4 完結即凍結；部署期的實際結果回填那兩份。
-- 目標事件：**B 日**（封測開始日，[pdm-009-beta-proposal.md §5.2](pdm-009-beta-proposal.md)）。B 日的前提是本檔 §2～§4 全部成立。
-- 相關：[README.md §4](README.md)（甲類四項的到期裁定）、[README.md §5](README.md)（程式／人的分界）、[beta-design.md §8](beta-design.md)（封測開始前的 11 項檢查，本檔是它的擴充）、[audit.md](audit.md)（勾選與不勾的逐項理由）
+- 目標事件：**部署上線**。上線的前提是本檔 §2～§3 全部成立。
+- 相關：[README.md §4](README.md)（甲類四項的到期裁定）、[README.md §5](README.md)（程式／人的分界）、[audit.md](audit.md)（勾選與不勾的逐項理由）
 
 ---
 
@@ -15,20 +15,11 @@
 | **§1 程式面已完成** | 已勾選、可作為後續各段的前提 | — | **11** | ✅ 全部成立 |
 | **§1.9 程式面** | 有承接者就做得完，**不需要任何新決策** | agent 或開發者 | **12** | ✅ 全部完成 |
 | **§2 部署期** | 真機、migration、種入、探針、告警 | 負責人 ＋ 真機 | **7 段** | ⬜ 一段都沒開始 |
-| **§3 負責人動作** | 拍板、追認、宣告、寄信 | 負責人 | **11** | ⬜ 全部開著 |
-| **§4 B 日當天** | 名單生效與最後確認 | 負責人 | **5** | ⬜ — |
+| **§3 負責人動作** | 拍板、追認、宣告 | 負責人 | **7** | ⬜ 全部開著 |
 
-**三段之間的順序是硬的**：§1.9 與 §2 可並行 → §3 的前四項（乙-13、乙-14、PDM 追認、D 日）必須在 §2 完成之前就開始 → §4 是最後一道。
+**兩段之間的順序是硬的**：§1.9 與 §2 可並行 → §3 能先拍板的項目（H-1、H-2、H-4、H-6、H-7、H-9）不等 §2 完成就先動 → §2 全部成立後才能上線。
 
-**這份文件有三個日期在旁邊。**
-
-| 日期 | 是什麼 | 對這份文件的意思 |
-| --- | --- | --- |
-| **2026-09-11** | **M1 閘門 D 日**（負責人宣告，[`05` R-5](../../05-pending-rulings.md)）；**已過** | §3 的 H-8 有值了。**先閘門、再封測**那條 ⛔ 邊界不變，所以封測的 B 日在 D 日 ＋ 10 天之後。閘門本身的讀數要由跑過的人回填到 [`01` §10](../../01-goals-and-plan.md)，不在這份文件 |
-| **2026 年 9 月中下旬** | **Demo**（M6 的 Pitch） | 它不在這份文件的範圍內（這裡是封測），但它與 §2 搶同一台真機與同一個人 |
-| **M6 真正完成之後** | **凍結新功能** | 「真正完成」＝ `03` §20 的十一項全部收束，不是「程式面收斂」。凍結後只接受修既有缺陷的變更 |
-
-**這三個日期改變的是排序而不是內容**：§2「一段都沒開始」這件事，從今天起有一個會到期的東西在旁邊。[`05` §0.1](../../05-pending-rulings.md) 那句話仍然是這條路線上投報率最高的一件事——**「把『一台節點、跑通一個 Run』獨立成最小驗證，不要等其餘做完才發現節點跑不起來」，而它不等任何人的簽名。**
+**這份文件旁邊還有兩個日期**：**2026 年 9 月中下旬的 Demo**（M6 的 Pitch，與 §2 搶同一台真機與同一個人）、**M6 真正完成之後的凍結新功能**（「真正完成」＝ `03` §20 的十一項全部收束，不是「程式面收斂」；凍結後只接受修既有缺陷的變更）。[`05` §0.1](../../05-pending-rulings.md) 那句話仍然是這條路線上投報率最高的一件事——**「把『一台節點、跑通一個 Run』獨立成最小驗證，不要等其餘做完才發現節點跑不起來」，而它不等任何人的簽名。**
 
 ---
 
@@ -48,11 +39,11 @@
 - [x] `QA-004` Dataset 與 Secrets 權限測試
 - [x] `QA-005` Trace 完整性與遮罩測試
 
-**另有五組「已落地但工作項未勾」的機制，B 日要靠它們**（未勾的原因見 `03` 行內）：
+**另有五組「已落地但工作項未勾」的機制，上線要靠它們**（未勾的原因見 `03` 行內）：
 
-| 機制 | 落點 | 為什麼 B 日靠它 |
+| 機制 | 落點 | 為什麼上線靠它 |
 | --- | --- | --- |
-| 封測准入閘門 | `identity/http.go` 的 `RequireInvited`（Fork／建 Run／下載三條路由） | 名單以外的人不會吃掉配額 |
+| 受邀准入閘門 | `identity/http.go` 的 `RequireInvited`（Fork／建 Run／下載三條路由） | 名單以外的人不會吃掉配額 |
 | 免費額度強制 | `internal/run/quota.go`＋建立 Run 的同一交易 | 成本上限的唯一執行機制 |
 | 四個漏斗事件 | `internal/analytics` ＋ `0029` | `BETA-002` 的全部原料 |
 | `POST /feedback` | `analytics/feedback.go` ＋ `feedback_reports` | `BETA-003`／`004`／`005` 的管道（**缺前端入口**，見 §1.9） |
@@ -74,7 +65,7 @@
 | P-8 | 一支以 API 為主的旅程測試（Fork → Test Case → preflight → Run → 評估 → 打包 → 下載，Provider 用既有 fake） | **接縫**，不是各段——四次退回都發生在兩段之間 | `QA-001`、`RELEASE-002`（丙-20） |
 | P-9 | Run Artifact 的單項刪除端點；`GET /me` 回 `deletion_requested_at` | `02:WS-002` 第 3 條的「Artifact」與 `02:SEC-006` 的「可追蹤狀態」 | `CORE-007`、`RELEASE-005`（丙-22） |
 | P-10 | `GET /runs` 列表端點；Run 列表與個人 Skill 列表兩個畫面；下載紀錄逐筆列出 | `02:WS-002` 第 1 條的五項都有使用者碰得到的平面 | `WS-004`（丙-24） |
-| P-11 | 漏斗的跨表查詢（七段，四段查 `analytics_events`、五段查領域表）＋報表要標明精度限制 | 同一個 session 能把漏斗事件與阻斷回報串起來（`BETA-004` 的判定尺） | `O11Y-004`、`BETA-002`／`004`（丙-25） |
+| P-11 | 漏斗的跨表查詢（七段，四段查 `analytics_events`、五段查領域表）＋報表要標明精度限制 | 同一個 session 能把漏斗事件與阻斷回報串起來（`BETA-004` 的資料來源） | `O11Y-004`、`BETA-002`／`004`（丙-25） |
 | P-12 | `POST /feedback` 的前端入口（全站可及，帶 `page_path` 與可選 `run_id`） | 卡住的人按得到；不自動抓畫面 | `BETA-003`／`004`（丙-27） |
 
 **另有兩項當時被掛在「要先有 §3 的決策」旁邊等，兩項其實都不需要新決策**：
@@ -86,15 +77,15 @@
 
 ## 2. 部署期（真機）
 
-> **2026-08-23 更正：本節標題原為「`SEC-009` 未過即不得開放外部使用者提交 Skill 執行」，而依[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)的決策，負責人裁定**封測與甲類驗收並行**（`04` 乙-14）。**
+> **2026-08-23 更正：本節標題原為「`SEC-009` 未過即不得開放外部使用者提交 Skill 執行」，而依[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)的決策，負責人裁定**部署驗收與甲類驗收並行**（`04` 乙-14）。**
 >
-> **甲類四項因此不再是封測 D 日的阻擋項**，下面 §2.1 的標題與 §5 的 H-2 一併更正。**但它們的內容一個字都沒改**：`02:SEC-009` 的門檻仍是 46 項全數 pass、0 項 unknown，`infra/nodes/gvisor-baseline.txt` 仍必須填實際版本才算數。改的是**這個門檻在什麼時點之前必須達成**，不是門檻本身。
+> **甲類四項因此不再是上線的阻擋項**，下面 §2.1 的標題與 §5 的 H-2 一併更正。**但它們的內容一個字都沒改**：`02:SEC-009` 的門檻仍是 46 項全數 pass、0 項 unknown，`infra/nodes/gvisor-baseline.txt` 仍必須填實際版本才算數。改的是**這個門檻在什麼時點之前必須達成**，不是門檻本身。
 >
 > **[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)明示接受的風險**：甲類通過前，不受信任程式碼會在**逃逸邊界尚未被驗證**的節點上執行。同一份決策同時寫下一件本節該知道的事——**Suite 1（T1／T2／T3／T4／T8 映像半）只要 Linux ＋ Docker ＋ runsc**，在那台節點跑一次是一天的事；「全部到期」與「什麼都不做」之間不是只有兩個選項。**要不要把它訂為第一位外部使用者之前的下限，是那份決策的待決策 1，目前沒有答案。**
 
-**依據不是新的**：[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)的既有決策。M0～M3 能把甲類當平行工作是因為**沒有任何外部使用者**；封測第一次讓外部人員在真實部署上建立 Run。裁定見 [README.md §4](README.md)，拍板見 [`04` 乙-14](../../04-backlog-and-handoffs.md)。
+**依據不是新的**：[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)的既有決策。M0～M3 能把甲類當平行工作是因為**沒有任何外部使用者**；部署驗收第一次讓外部人員在真實部署上建立 Run。裁定見 [README.md §4](README.md)，拍板見 [`04` 乙-14](../../04-backlog-and-handoffs.md)。
 
-### 2.1 甲類四項（**與封測並行**，見 [Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)）
+### 2.1 甲類四項（**與部署驗收並行**，見 [Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)）
 
 | # | 誰 | 做什麼 | 驗什麼 |
 | --- | --- | --- | --- |
@@ -169,10 +160,10 @@ psql -Atqc "SELECT count(*) FROM information_schema.columns
 | `DOWNLOAD_ARTIFACT_RETENTION` | **未設或非法即 fail-closed：打包建立回 503，不得產生下載 Artifact** | **PDM-006 追認後才設定正值**（§3） |
 | `ANALYTICS_RETENTION` | **不設 cookie、不寫任何一列** ⇒ `BETA-002` 的漏斗量不到任何東西；`maintenance rotate-partitions` 略過 analytics 的分割、保留既有分割；**設了卻不是正的 Go duration（例如 `0s`、`-1h`、`90 天`）時 API 拒絕啟動、輪替那一步失敗並點名這個鍵**（§2.6） | **PDM-006 追認**（[產品分析與稽核邊界](../../../adr/README.md#產品分析與稽核邊界)提案 180 天） |
 | `TRACE_RETENTION` | **`maintenance rotate-partitions` 的 trace 那一步失敗**（analytics 那一步照常依 `ANALYTICS_RETENTION` 執行）⇒ **`trace_events` 的月分割既不會被預先建立，也不會被丟棄**。Trace 寫入本身不受影響，事件照收，只是全部落進 `trace_events_default`（§2.6） | **PDM-006 追認**（`0004` 註解寫的 90 天是提案，至今沒有任何東西在執行它） |
-| `BETA_ALLOWLIST` | 閘門關閉，**任何有 GitHub 帳號的人都能用** | PDM-009 追認後的 12 個 GitHub 帳號 |
-| `RUN_QUOTA` | **未設＝以 PDM-010 的四個值強制**；只有字面值 `off` 會關掉次數額度，同時 preflight 不帶配額區塊 | 封測設 `off`（負責人裁定封測不限制次數；每 Run 的閘道預算、TPM 與 token 上限照常強制） |
+| `BETA_ALLOWLIST` | 閘門關閉，**任何有 GitHub 帳號的人都能用** | 部署者填入的邀請名單 |
+| `RUN_QUOTA` | **未設＝以 PDM-010 的四個值強制**；只有字面值 `off` 會關掉次數額度，同時 preflight 不帶配額區塊 | 上線初期設 `off`（負責人裁定上線初期不限制次數；每 Run 的閘道預算、TPM 與 token 上限照常強制） |
 | `RATE_LIMIT`（2026-08-24 新增） | **只有 `off` 會關掉它**；未設或填任何其他值（含填一個數字）都是啟用預設 60/min、burst 30。方向與上面幾列**相反**：未設＝有保護 | 保持未設 |
-| `FEEDBACK_RETENTION`（2026-08-29 新增） | **fail-closed，比照 `AUDIT_RETENTION`**：未設或非法時 `maintenance purge-feedback` 拒絕啟動 ⇒ `feedback_reports` 的自由文字**沒有保存期、沒有清除**。這是本 repo 唯一一個「在收、卻沒有期限也沒有 sweep」的資料類別，而它收的是受測者用自己的話寫的東西 | **PDM-006 追認**（與其餘保存期同一批） |
+| `FEEDBACK_RETENTION`（2026-08-29 新增） | **fail-closed，比照 `AUDIT_RETENTION`**：未設或非法時 `maintenance purge-feedback` 拒絕啟動 ⇒ `feedback_reports` 的自由文字**沒有保存期、沒有清除**。這是本 repo 唯一一個「在收、卻沒有期限也沒有 sweep」的資料類別，而它收的是使用者用自己的話寫的回饋文字 | **PDM-006 追認**（與其餘保存期同一批） |
 | `OPERATOR_USER_IDS` | 沒有人能操作 `/admin/dispatch*`（P1 停派送只能改 DB） | 負責人自己 |
 | `LITELLM_API_KEY` | **這裡放的必須是一把由 master key 簽發的 Virtual Key，帶 `max_budget` 與模型白名單；放 master key 是部署缺陷。** master key 不只是「一把預算很大的 key」，它是閘道**管理 API 的管理員憑證**——可以簽發 Virtual Key、讀取全部 key 的 spend、（`STORE_MODEL_IN_DB` 開啟時）改動模型路由。把它交給 `apps/llm`，等於讓一個處理**不受信任套件內容與使用者 prompt** 的行程持有整個模型出口的管理權，而[模型閘道與可觀測性](../../../adr/README.md#模型閘道與可觀測性)的決策段逐字寫著「Python 服務與 Sandbox 只持有 Virtual Key」。**repo 裡每一份記錄過實跑的文件都是直接把 master key 填進來的**（m3 的兩份報告、`generate_integration_test.go` 的重現指令、`04` 丙-56），所以這一列是**部署期一定要撞到的一件事**，不是提醒 | 部署時由 master key 簽發；`LITELLM_MASTER_KEY` 只留在閘道那一側 |
 | `SKILLHUB_MODEL_GATEWAY_*` | 沙箱被派到 `--network none`，Run 全部失敗 | 既有 |
@@ -180,7 +171,7 @@ psql -Atqc "SELECT count(*) FROM information_schema.columns
 | `APP_URL` | 沒有 `COOKIE_INSECURE=1` 時，未設或不是合法網址 ⇒ **`cmd/api` 拒絕啟動**（同源寫入檢查沒有來源可比對） | 公開網址，`https://` 開頭 |
 | `DEV_LOGIN`／`COOKIE_INSECURE`／`DEV_CORS_ORIGIN`／`IMPORT_ALLOW_INSECURE`／`IMPORT_EXTRA_HOSTS` | `.env.example` 填的是開發值。`APP_URL` 是 https 時任一有設 ⇒ **`cmd/api` 與 `cmd/worker` 拒絕啟動**；`DEV_LOGIN=1` 沒配 `COOKIE_INSECURE=1` 時兩者也拒絕（worker 把它讀成開發部署，會接受共用主機核心的沙箱） | 全部不設 |
 | `GITHUB_CLIENT_ID`／`GITHUB_CLIENT_SECRET`／`OAUTH_REDIRECT_URL` | **沒有任何登入方式**（公開部署拒絕 dev login） | GitHub OAuth App；callback 是 `<APP_URL>/auth/github/callback` |
-| `GENERATE_SKILL_EXPOSED`／`CREATION_EXPOSED` | 未設＝不曝光，**這正是封測要的**：M5 的生成入口不得對封測使用者出現（`01` §10 ⛔） | **保持未設**；只有字面值 `on` 會打開 |
+| `GENERATE_SKILL_EXPOSED`／`CREATION_EXPOSED` | 未設＝不曝光，**這正是受邀制部署要的**：M5 的生成入口不得對受邀使用者出現（`01` §10 ⛔） | **保持未設**；只有字面值 `on` 會打開 |
 | `LLM_SERVICE_URL`／`LLM_SERVICE_TOKEN` | 搜尋只剩 FTS、評估判定一律 `undetermined`；**種入之前就要設**，種進去的內容不會事後補索引 | `apps/llm` 的內部位址；同一把隨機 token 給 `cmd/api`、`cmd/worker` 與 `apps/llm` |
 | `SKILLHUB_TRACE_INGEST_URL`／`SKILLHUB_TRACE_INGEST_SECRET` | Run 的 Trace 收不到（`cmd/api` 只印一行 warning） | `cmd/api` 與 `cmd/worker` 設同一組；URL 必須是沙箱節點連得到的 API 位址 |
 | `SKILLHUB_SANDBOX_PROVIDERS`／`SKILLHUB_SANDBOX_TOKEN_<NAME>` | 沒有 provider ⇒ 每個 Run 都派不出去；有 provider 卻沒有它的 token ⇒ **`cmd/api` 與 `cmd/worker` 拒絕啟動** | `name=http://節點私有位址:9000`；`<NAME>` 是大寫的 provider 名稱，值等於該節點 `sandboxd` 的 `SKILLHUB_SANDBOX_TOKEN`（[沙箱節點 runbook](../../../runbooks/sandbox-node.md) §5） |
@@ -199,7 +190,7 @@ psql -Atqc "SELECT count(*) FROM information_schema.columns
 - [ ] 順序：Postgres 與物件儲存 → §2.2 migration → `apps/llm` → `cmd/worker` → `cmd/api` → web。**worker 必須在跑**：月分割的建立在 worker，不在 cron
 - [ ] 控制平面照 [控制平面 runbook](../../../runbooks/control-plane.md) 建立：user-data 由 `tools/deploy/render.py` 產生、秘密放 `/etc/skillhub/secrets`（600）、TLS 由 Caddy 自動申請、Postgres 連續封存＋每日完整備份＋每月還原演練、保存期工作由 systemd timer 觸發。**上線前手動跑一次備份與一次演練，演練印出的列數與線上資料庫對過**（runbook §3）；migration 用 `skillhub-migrate`，不照上面 §2.2 手打
 
-**反向代理後面的速率限制讀 `TRUSTED_PROXIES`**：限制器預設以連線的來源位址分桶，不讀 `X-Forwarded-For`（客戶端能設的標頭就是客戶端能選的桶）。連線來自 `TRUSTED_PROXIES` 列出的位址或網段時，才讀 `X-Forwarded-For`，從右往左取第一個不是可信代理的位址。**前面擺了代理卻沒設它，全部受測者會共用 60/min、burst 30，而且一起被 429**；設了無法解析的值 `cmd/api` 拒絕啟動。控制平面的 compose 已給 Caddy 與 web 固定位址並對 `platform-api` 設好，不需要另外設定；只信任這兩個位址而不是整個網段，因為 Docker 轉發進來的連線有時以網段閘道位址出現，信任它會讓那些使用者又共用一個桶。
+**反向代理後面的速率限制讀 `TRUSTED_PROXIES`**：限制器預設以連線的來源位址分桶，不讀 `X-Forwarded-For`（客戶端能設的標頭就是客戶端能選的桶）。連線來自 `TRUSTED_PROXIES` 列出的位址或網段時，才讀 `X-Forwarded-For`，從右往左取第一個不是可信代理的位址。**前面擺了代理卻沒設它，全部使用者會共用 60/min、burst 30，而且一起被 429**；設了無法解析的值 `cmd/api` 拒絕啟動。控制平面的 compose 已給 Caddy 與 web 固定位址並對 `platform-api` 設好，不需要另外設定；只信任這兩個位址而不是整個網段，因為 Docker 轉發進來的連線有時以網段閘道位址出現，信任它會讓那些使用者又共用一個桶。
 
 - [ ] 上線後從兩個不同的外部位址各打 `GET /api/skills/search?q=x`（未登入搜尋，有限速）直到 429，驗另一個位址仍是 200。IPv6 按 /64 分桶。
 
@@ -234,7 +225,7 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 | `curate_seed.py` | `0076` | **15 筆全部回 `curated`**，每筆印出被審的版本；有 `skill_absent` 就是種入沒完成（只看目錄擁有者自己的 Skill，Fork 不在其中） | 目錄全是 `已索引`，**首頁的「精選（N）」書架與 `?tier=curated` 都是空的**，`01` §8 的三層策略在畫面上不成立 |
 | `backfill-category.sql` | `0053` | 目錄列 **文件 10／寫作 10／資料 25**（`SELECT category, count(*) FROM skills s JOIN workspaces w ON w.id = s.workspace_id AND w.is_catalog WHERE s.deleted_at IS NULL GROUP BY 1`；Fork 另外回填，不在這個數裡） | **首頁四個分類 chip 全是 `0`、`?category=` 篩不出任何東西**，而它們不會報錯——空目錄與沒回填長得一模一樣 |
 
-| `restrict-anthropic-sa-display.sql` | `0023` | **`UPDATE 4`**（`docx`／`pdf`／`pptx`／`xlsx`，全新部署還沒有 Fork） | 那四筆的檔案可以下載、可以試跑，授權終判前的保全動作等於沒做。單筆的設定與解除走 operator 端點；這支 SQL 用在一次涵蓋目錄項與既有 Fork |
+| `restrict-anthropic-sa-display.sql` | `0023` | **`UPDATE 4`**（`docx`／`pdf`／`pptx`／`xlsx`，全新部署還沒有 Fork） | 那四筆的檔案可以下載、可以試跑，「授權受限展示」的處置等於沒做。單筆的設定與解除走 operator 端點；這支 SQL 用在一次涵蓋目錄項與既有 Fork |
 | `cmd/reindex` | 上面全部 | 印出 `search projection rebuilt`，且 `SELECT category, count(*) FROM search_documents GROUP BY 1` 與上面的分類分佈一致 | 列表與搜尋讀的是 `search_documents` 投影，手跑的 SQL 應用程式看不到：**分類 chip 與精選書架照舊是回填前的值** |
 
 **兩支刻意不在這一批**：
@@ -251,13 +242,13 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 
 ### 2.6 對帳器與排程
 
-> **2026-08-29：這一節少了五行，而少掉的那五行是同意書上寫給受測者看的承諾。** `cmd/maintenance` 有七個保存期子命令，此前只有兩個（`purge-accounts`、`rotate-partitions`）在這份文件裡接上排程；其餘五個在整份檢查表裡**零命中**。Trace 與分析事件靠分割表輪替、帳號刪除有自己的 cron，**剩下的位元組在部署上沒有任何東西會去刪它們**——而畫面已經會把過期的那一列標成「檔案已刪除，這筆紀錄保留」。**畫面說的話會比事實更乾淨，那正是本專案反覆記載的那種缺陷。**<br>**排程的事實來源是 [`infra/deploy/control-plane/maintenance-schedule`](../../../../infra/deploy/control-plane/maintenance-schedule)**（每行 `<daily|weekly|monthly> <子命令>`，由同目錄 `systemd/` 的 `skillhub-<週期>@.timer` 觸發）。`devctl automation-check` 的 `purge-schedule` 機械對帳：`main.go` 的 dispatch switch 裡每個子命令都要在那個檔裡恰好一行、每行都要指得到真的子命令與存在的 timer，否則 CI FAIL。下面各列的「接上 cron」＝在節點上確認對應的 timer 已啟用（`systemctl list-timers 'skillhub-*'`）並跑過一次。**一個沒有排程的 purge 子命令，就是一句沒有人執行的保存政策。**
+> **2026-08-29：這一節少了五行，而少掉的那五行是資料保存政策上寫給使用者看的承諾。** `cmd/maintenance` 有七個保存期子命令，此前只有兩個（`purge-accounts`、`rotate-partitions`）在這份文件裡接上排程；其餘五個在整份檢查表裡**零命中**。Trace 與分析事件靠分割表輪替、帳號刪除有自己的 cron，**剩下的位元組在部署上沒有任何東西會去刪它們**——而畫面已經會把過期的那一列標成「檔案已刪除，這筆紀錄保留」。**畫面說的話會比事實更乾淨，那正是本專案反覆記載的那種缺陷。**<br>**排程的事實來源是 [`infra/deploy/control-plane/maintenance-schedule`](../../../../infra/deploy/control-plane/maintenance-schedule)**（每行 `<daily|weekly|monthly> <子命令>`，由同目錄 `systemd/` 的 `skillhub-<週期>@.timer` 觸發）。`devctl automation-check` 的 `purge-schedule` 機械對帳：`main.go` 的 dispatch switch 裡每個子命令都要在那個檔裡恰好一行、每行都要指得到真的子命令與存在的 timer，否則 CI FAIL。下面各列的「接上 cron」＝在節點上確認對應的 timer 已啟用（`systemctl list-timers 'skillhub-*'`）並跑過一次。**一個沒有排程的 purge 子命令，就是一句沒有人執行的保存政策。**
 
 - [ ] `cmd/maintenance purge-accounts` 接上 cron（**程式刻意不自帶 scheduler**）；`PURGE_GRACE` 預設 720h
-- [ ] `cmd/maintenance purge-run-artifacts` 接上**每日** cron。承諾對象：同意書 §3「試跑產出的檔案」（**2026-08-29 起為 90 天**，[`05` R-11](../../05-pending-rulings.md)）。**驗一次真的刪掉了位元組，不只是標了欄位**——`expires_at` 到期只會讓畫面標示過期，位元組要這個 job 才會走
-- [ ] `cmd/maintenance purge-datasets` 接上**每日** cron。承諾對象：同意書 §3「上傳的 Dataset 90 天」。逐列 `expires_at`，**刻意沒有單一環境變數**（理由在 `cmd/maintenance/main.go`）。**同樣要驗位元組**
-- [ ] `cmd/maintenance purge-audit` 接上**每週** cron；`AUDIT_RETENTION` fail-closed（未設即拒絕啟動）。承諾對象：同意書 §3「稽核 400 天」。**這一類是 2026-08-25 才補上 job 的**——在那之前同意書從第一版就宣告了 400 天而那個 job 不存在
-- [ ] `cmd/maintenance purge-feedback` 接上**每週** cron；`FEEDBACK_RETENTION` fail-closed（比照 `AUDIT_RETENTION`，見 §2.3）。承諾對象：`feedback_reports` 的自由文字——**受測者用自己的話描述他們卡在哪**，是三類裡最敏感的一種。**同批要驗 `GET /policy/data-retention` 真的把 feedback 列出來**：那個端點今天只列四個 analytics 事件，並逐字宣告「表裡沒有任何自由文字欄位」，那句話對 `analytics_events` 為真、對這個部署為假
+- [ ] `cmd/maintenance purge-run-artifacts` 接上**每日** cron。承諾對象：資料保存政策（`GET /policy/data-retention`）「試跑產出的檔案」（**2026-08-29 起為 90 天**，[`05` R-11](../../05-pending-rulings.md)）。**驗一次真的刪掉了位元組，不只是標了欄位**——`expires_at` 到期只會讓畫面標示過期，位元組要這個 job 才會走
+- [ ] `cmd/maintenance purge-datasets` 接上**每日** cron。承諾對象：資料保存政策「上傳的 Dataset 90 天」。逐列 `expires_at`，**刻意沒有單一環境變數**（理由在 `cmd/maintenance/main.go`）。**同樣要驗位元組**
+- [ ] `cmd/maintenance purge-audit` 接上**每週** cron；`AUDIT_RETENTION` fail-closed（未設即拒絕啟動）。承諾對象：資料保存政策「稽核 400 天」。**這一類是 2026-08-25 才補上 job 的**——在那之前資料保存政策從第一版就宣告了 400 天而那個 job 不存在
+- [ ] `cmd/maintenance purge-feedback` 接上**每週** cron；`FEEDBACK_RETENTION` fail-closed（比照 `AUDIT_RETENTION`，見 §2.3）。承諾對象：`feedback_reports` 的自由文字——**使用者用自己的話描述他們卡在哪**，是三類裡最敏感的一種。**同批要驗 `GET /policy/data-retention` 真的把 feedback 列出來**：那個端點今天只列四個 analytics 事件，並逐字宣告「表裡沒有任何自由文字欄位」，那句話對 `analytics_events` 為真、對這個部署為假
 - [x] **Credit 的保存期清理不存在，也不需要**（[`05` R-76](../../05-pending-rulings.md)：Credit 紀錄永遠不清）。`cmd/maintenance purge-credit` 已移除，沒有 cron 要接。**帳號刪除是另一件事**，按使用者刪掉那個人的全部，仍在；它的兩個 DELETE 在同一個交易裡且順序是硬的——`credit_entries.cost_event_id` 指向 `cost_events`，分錄先刪
 - [ ] `cmd/maintenance purge-deleted-skills` 接上**每日** cron。**⚠️ 紅字：模板留空 ⇒ 承諾未執行。** `.env.example` 的 `SKILL_DELETION_GRACE=` 是**刻意的空值**（fail-closed，理由硬：那個 job 刪的是使用者自己的內容），後果是**照著模板部署的環境從來沒有執行過它**，而刪除畫面上逐字寫著「30 天寬限期後清除」。**這一列不是待辦，是一個正在對使用者說謊的狀態**：值由負責人簽 PDM-006 §6.1 的 30 天（§3），簽之前這句承諾在畫面上要能被關掉或改寫
 - [x] **`cmd/maintenance rotate-partitions` 的建立那一半不需要人手**：建立與刪除已拆開（`partition.CreateUpcoming`），建立成為 worker 的週期性工作 `PartitionCreateArgs` 並以 `RunOnStart: true` 註冊——月底才上線的部署必須在月份翻過去之前就有下個月的分區，不是一個間隔之後。刪除那一半仍留在本子命令，在它 fail-closed 的保存期變數後面（見下一行的 cron）。<br>**本項的殘餘義務只剩一句**：任何部署都必須真的有 worker 在跑（`cmd/worker`，或淨測試模式那種 in-process 的形態）。**只起 API 而不起 worker 的部署仍然會掉進 default 分割**，而那時的補救成本是一次抽乾
@@ -273,12 +264,12 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 ### 2.7 上線後的第一次真實驗證
 
 - [ ] 一個人走完 `02` §7 DoD 第一條的旅程（意圖搜尋 → 詳情 → Fork → 試跑 → 評估 → 打包下載），落檔
-- [ ] 驗 `anthropics/skills` 那四筆**真的打不出包**（兩道鎖各驗一次：撤下 hold 之後 `redistribution` 仍應擋住）——**這是寄詢問信前的實測要求**（§3）
-- [ ] 驗至少一個 `documents` 類精選 Skill **可下載**（[beta-design.md §8](beta-design.md) 第 11 項；那四筆受限讓該類最好的樣本不可下載，PDM-002 早已要求補 2–3 個 OSI 授權的替代品，**那是 `documents` 類的必要條件不是加分項**）
+- [ ] 驗 `anthropics/skills` 那四筆**真的打不出包**（兩道鎖各驗一次：撤下 hold 之後 `redistribution` 仍應擋住）——**不得以政策文件代替實際試過**
+- [ ] 驗至少一個 `documents` 類精選 Skill **可下載**（那四筆受限讓該類最好的樣本不可下載，PDM-002 早已要求補 2–3 個 OSI 授權的替代品，**那是 `documents` 類的必要條件不是加分項**）
 
 - [ ] **跑一次 `TestEndToEndRunCallsTheModelThroughItsOwnVirtualKey`，並把閘道回報的實際金額寫進這一格**（**2026-09-10 新增，`05` R-72 裁定 (b)**）。它是唯一一支走完整條路的測試——套件進物件儲存 → preflight → 派送 → sandboxd → 容器跑 Agent SDK → 每 Run 短效 Virtual Key 經閘道呼叫模型 → trace 回推 → artifact 收集 → 金鑰撤銷。**它不在 CI 也不排程**（排程要把閘道金鑰複製進 CI secret，撞鐵律 11），所以它的保證就是這一格。執行配方在 [automation.md](../../../development/automation.md)〈什麼時候要跑它〉的上一節，**不在此複述**。**這條線斷掉的樣子是「派送成功、Run 永遠不完成」**——`web` 與 `platform` 兩個 job 會全綠，所以沒有跑過就勾這一格，等於用一個看不見的紅燈換一個看得見的綠燈。上一次實跑：2026-09-10，$0.021103
 
-**安全面逐項驗一次（公開網址，未登入與受測者帳號各一）**：
+**安全面逐項驗一次（公開網址，未登入與受邀帳號各一）**：
 
 - [ ] `POST /auth/dev/login` 不是 2xx（路由沒有掛載）；首頁與搜尋無結果頁**沒有**生成或互動創作入口
 - [ ] 從別的網域對任一寫入端點發請求被拒（同源檢查），回應沒有 `Access-Control-Allow-Origin`
@@ -303,16 +294,12 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 | # | 誰 | 做什麼 | 驗什麼（什麼算完成） | 擋住什麼 |
 | --- | --- | --- | --- | --- |
 | H-1 **已解除** | 負責人 | 乙-13 的 G7／G8 二選一沒有二選一可裁，**(a) 與 (b) 都已落地**：`artifact` 型引用只拿得到 `not_checked`，帶 `evidence_required` 的條目因此降成 `undetermined`；引用仍留著並標「未回驗引文」。一併要回答的正規化問題也有答案：接受正規化比對，短於長度下限的引文只接受原樣逐字 | [評估判定與 Judge 信任邊界](../../../adr/README.md#評估判定與-judge-信任邊界)已逐條載明，程式與測試與它相符 | `QA-006` 與 `RELEASE-007` **已解除**（兩者皆已勾） |
-| H-2 **已拍板** | 負責人 | 乙-14 的「甲類四項是否在封測前到期」**裁定為並行**（[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)）。甲類四項不是封測 D 日的阻擋項；`02:SEC-009` 的 46 項門檻本身不變。**這項裁定產生一件新工作**：同意書必須據實說明執行環境尚未完成逃逸驗收（併入乙-16 的法務清單），**並留下三條待決策**，其中第一條（第一位外部使用者的 Run 之前要不要求 Suite 1 在該節點跑過一次）**沒有答案就等於「否」** | 裁定已寫進 `04` 乙-14 與[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全) | **已解除**；改為該決策的待決策 2（甲類的目標完成日仍無人寫下） |
-| H-3 | 負責人 | **PDM-009 追認**：[pdm-009-beta-proposal.md §8](pdm-009-beta-proposal.md) 的十項檢查清單全部 `- [x]`。**追認時一併過報酬預算**（最大單項支出，`cost-estimation.md` 沒有任何一行涵蓋它） | 該清單十項全勾 ＋ 回寫 `03` §1 與 `04` 乙-15 | `BETA-001`／`005`、`RELEASE-009` |
+| H-2 **已拍板** | 負責人 | 乙-14 的「甲類四項是否在上線前到期」**裁定為並行**（[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)）。甲類四項不是上線阻擋項；`02:SEC-009` 的 46 項門檻本身不變。**這項裁定留下三條待決策**，其中第一條（第一位外部使用者的 Run 之前要不要求 Suite 1 在該節點跑過一次）**沒有答案就等於「否」** | 裁定已寫進 `04` 乙-14 與[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全) | **已解除**；改為該決策的待決策 2（甲類的目標完成日仍無人寫下） |
 | H-4 | 負責人 | **PDM-010 擇一**：首月 `min(20,30)=20` 或 20+30=50。提案自己要求「明確擇一，不要留給實作推斷」 | `internal/run/quota.go` 的四個常數拿掉「待追認」 ＋ `RUN_QUOTA` 開啟 | 配額**顯示**（強制可先做，顯示必須等值定案——乙-2 的教訓） |
-| H-5 | 負責人 | **PDM-006 追認**：保存期限分級表 ＋ §6.1 的帳號刪除分類 | `DOWNLOAD_ARTIFACT_RETENTION`、`ANALYTICS_RETENTION` 與 `TRACE_RETENTION` 三者都有值（第三個是 DDD-032 新增，未設時 trace 分割輪替停擺，見 §2.3／§2.6）＋ 同意書 §3 的 ⬜ 填完 | `SEC-006`、`RELEASE-005`、**整個 `BETA-002`**（未定值前一列都不收） |
+| H-5 | 負責人 | **PDM-006 追認**：保存期限分級表 ＋ §6.1 的帳號刪除分類 | `DOWNLOAD_ARTIFACT_RETENTION`、`ANALYTICS_RETENTION` 與 `TRACE_RETENTION` 三者都有值（第三個是 DDD-032 新增，未設時 trace 分割輪替停擺，見 §2.3／§2.6） | `SEC-006`、`RELEASE-005`、**整個 `BETA-002`**（未定值前一列都不收） |
 | H-6 | 負責人 | **PDM-008 追認**：打包目標清單與對外措辭。H-9 已完成，「2 個已驗證 Profile」這個數字現在是真的；**追認本身仍缺** | `m0/pdm-proposals.md` §9.1 該列打勾 | `PACK-006` 的決策依據 |
 | H-7 | 負責人 | **PDM-004／005 的定案紀錄**（值實質已定，缺追認；PDM-005 另有「兩份文件對是否已定案說法不一致」要裁一個，乙-9） | 同上 | `03` §1、乙-9 |
-| H-8 | 負責人 | **D 日 ＝ 2026-09-11，已宣告也已過。** 本列現在要的是那 10 天（1 場 pilot ＋ 9 場正式 ＋ 分析）真的跑完，讀數回填 [`gate-test/analysis.md`](../gate-test/analysis.md) 與 [`01` §10](../../01-goals-and-plan.md)。**先閘門、再封測**，三個理由見 [README.md §5.3](README.md)。<br>⚠️ **關鍵路徑風險**：[`05` R-11](../../05-pending-rulings.md) 把同意書 §3 的一列從 30 天改成 90 天，而那份文件自己立的規則是保存期限再變動就要重新確認一次（H-11）。<br>**PDM 放行不及於本列**：那個放行解除的是 [M5 的三個啟動條件](../m5/README.md)（讓 M5 的規劃與開工不必等閘門讀數），**不是封測**。M5 是 MVP 之外的里程碑，封測是 MVP 之內的閘門，兩者共用「D 日」這三個字而已。範圍見 [`04` 乙-10](../../04-backlog-and-handoffs.md) | `gate-test/analysis.md` 的閘門結論 | **封測不能與閘門並行**；`CONTENT-011` 的解凍也等它 |
 | H-9 **已完成** | 負責人 | **一次本機安裝，三步全部走完**：平台經真實 HTTP 路徑產出的 `claude-code` 套件（`content_hash 6be1065…`）→ 解進 `~/.claude/skills/` → `/skills` **同一個 session** 就列出（使用者與 agent 兩邊各自確認）→ 以 profile 的 `verification_prompt` 叫用，載入成功、回出約定 marker、讀到 SKILL.md 旁的 `reference.md` | `claude-code.json` `support_status=verified`、`version` 1.1.0，落點與**不成立的部分**同寫在 `known_limitations[0]`（一個套件／一個 OS／純提示型／未裝依賴未執行腳本） | `PACK-009` **已勾**、PDM-008 的「2 個已驗證」**現在是真的** |
-| H-10 | 負責人＋法務 | **`anthropics/skills` 法務終判**（乙-10）；並在寄詢問信前**擇一 4A／4B** 且**實測那四筆真的打不出包**（不得以政策文件代替實際試過） | 終判紀錄 ＋ 寄出的信 | `CONTENT-003`／`004`、`RELEASE-003` |
-| H-11 | 負責人＋法務 | **同意書定稿**：[`../gate-test/consent-and-data-policy.md` §9](../gate-test/consent-and-data-policy.md) 的待填清單全部有值 ＋ 法務確認用語與法域 ＋ 未成年受測者的處理（草稿未涵蓋） | §9 十一項全勾 | **招募寄確認信時沒有東西可簽**；`BETA-001`；乙-16 |
 
 **兩項衛生工作（不擋任何事，但別忘了）**：
 
@@ -323,10 +310,10 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 
 ---
 
-## 4. B 日當天
+## 4. 上線當天
 
 - [ ] §2 與 §3 全部成立（尤其 `SEC-009` 46 項全 pass、0 unknown）
-- [ ] 12 個 GitHub 帳號填入 `BETA_ALLOWLIST` 並重啟；**驗 `beta.roster` audit event 真的寫成了**（寫不成 ⇒ 誰都進不來）
+- [ ] 邀請名單填入 `BETA_ALLOWLIST` 並重啟；**驗 `beta.roster` audit event 真的寫成了**（寫不成 ⇒ 誰都進不來）
 - [ ] 未受邀者的路徑走一次：可搜尋、可看詳情、Fork／Run／下載回 403 並指向 `POST /feedback`
 - [ ] 配額：`RUN_QUOTA=off` 時 preflight 不帶配額區塊、畫面上沒有任何剩餘次數。**有一天打開 `RUN_QUOTA` 時才改走**：剩餘次數看得到、用完會擋、重置時間顯示得出來
 - [ ] 停派送開關走一次：`PUT /admin/dispatch/halt` → 建立 Run 回 503 → `DELETE` 解除 → 恢復（**解除不會自己發生**）
@@ -339,14 +326,13 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 | --- | --- | --- | --- |
 | `RELEASE-001` | agent／開發者 | 對照表[已產出](../../requirement-test-matrix.md)並由 `requirement-test-matrix` 逐列對帳。**剩下的是表上那些列**：兩個 ID 的功能沒實作、兩個只能在真機量、兩個要人工審、十四個只證明了一半 | 每個 MVP 必要需求 ID 至少對到一支具名測試——**尚未成立**；另需該測試最近一次執行結果有記錄，目前只有 CI 的 run，沒有對回需求 ID 的讀數 |
 | `RELEASE-002` | 一位真人 | §2.7 的第一次真實走查。P-8 的旅程測試已成立 | 走完全程的測試存在並會過；**剩下真機部署上由一位真人走一次** |
-| `RELEASE-003` | 負責人＋法務 | H-10；並補 2–3 個 OSI 授權的 `documents` 替代品 | `CONTENT-003`／`004` 可勾；**至少一個 `documents` 精選可下載** |
+| `RELEASE-003` | 負責人 | 補 2–3 個 OSI 授權的 `documents` 替代品 | `CONTENT-003`／`004` 可勾；**至少一個 `documents` 精選可下載** |
 | `RELEASE-004` | 負責人＋真機 | 甲-1～甲-4 | 46 項全 pass、**0 unknown**；證據落 `sec-009-acceptance/` |
 | `RELEASE-005` | 負責人 ＋ 開發者 | H-5（PDM-006）＋ §1.9 的 P-9 | 保存期限有值且可測；Run Artifact 刪得掉；刪除狀態查得到；稽核已成立（`CORE-008` 已勾） |
 | `RELEASE-006` | 負責人 | `SEC-010` 的 runbook 與一鍵停用流程本體 ＋ §2.5 的 Alertmanager | 告警**送得到那個人**；停派送與解除各走過一次 |
 | `RELEASE-007` **已勾** | 開發者 | 兩個選項都已落地 | 帶 `evidence_required` 的條目不會被一段沒人驗過的引文滿足 |
 | `RELEASE-008` **已勾** | 開發者 ＋ 負責人 | §1.9 的 P-1／P-7 ＋ H-9 | 授權檔隨包走有測試；除平台新增檔案外 round-trip 逐位元組相同；`claude-code` 有人真的裝過 |
-| `RELEASE-009` | 負責人 | H-3 → 封測 14 天 → 三條門檻逐條計算 | B1 ≥ 8／12、B2 前六段無一段低於 50%、B3 未觸發；**不通過走決策樹，重測上限一次** |
-| `RELEASE-010` | 負責人 | 收斂「已知限制」（素材 ＝ [audit.md](audit.md) 的不勾清單 ＋ `04` 三類殘項 ＋ 各 ADR 的待決策）＋ 發佈決策 ＋ 下一階段範圍 | 三份素材都被讀過且逐項有處置；`BETA-005` 的複審已完成 |
+| `RELEASE-010` | 負責人 | 收斂「已知限制」（素材 ＝ [audit.md](audit.md) 的不勾清單 ＋ `04` 三類殘項 ＋ 各 ADR 的待決策）＋ 下一階段範圍 | 三份素材都被讀過且逐項有處置 |
 
 ---
 
@@ -354,7 +340,7 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 
 | 沒做 | 為什麼 |
 | --- | --- |
-| **沒有給日期** | B 日取決於甲類四項，而甲類的第一個未知數在第一台節點上。給一個猜的日期會讓後面每一格都變成猜的 |
+| **沒有給日期** | 上線取決於甲類四項，而甲類的第一個未知數在第一台節點上。給一個猜的日期會讓後面每一格都變成猜的 |
 | **沒有把本檔做成可勾選的活文件** | 兩份清單一定會漂移（`04` 的既有教訓）。**勾選狀態只有一份**：`03` §18 與 `04` |
-| **沒有為「不通過」寫決策樹** | 封測的已經有了（[pdm-009-beta-proposal.md §4.4](pdm-009-beta-proposal.md)）；`SEC-009` 不通過的處置是 `02:SEC-009` 明文的「不得開放」，**無例外流程，沒有第二條路可寫** |
+| **沒有為「不通過」寫決策樹** | `SEC-009` 不通過的處置是 `02:SEC-009` 明文的「不得開放」，**無例外流程，沒有第二條路可寫** |
 | **沒有估工時** | 單人團隊 ＋ 大量項目取決於負責人什麼時候有空拍板。估出來的數字只會被拿去當承諾 |

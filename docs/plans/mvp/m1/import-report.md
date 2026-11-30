@@ -105,7 +105,7 @@ DB 落地：`skills=44`、`skill_versions=44`、`search_documents=44`。skills �
 | wrangler | 12 | 12 | 0 | 12 | 0 |
 | yuyy-excel | 15 | 15 | 0 | 15 | 7 |
 
-> **anthropic-sa 的 4 筆（docx／pdf／pptx／xlsx）在種子檔標記 `redistributable: false`，法務判定未完成。** 本次為驗證仍予匯入，資料只存在於本機 dev DB 且已隨容器銷毀。正式目錄在 CONTENT-004 §5.2 結案前**不得**保存這 4 筆的內容快照，也不得產生 Download Artifact。
+> **anthropic-sa 的 4 筆（docx／pdf／pptx／xlsx）在種子檔標記 `redistributable: false`。** 本次為驗證仍予匯入，資料只存在於本機 dev DB 且已隨容器銷毀。這 4 筆依 `CONTENT-004` §5.2 一律為「授權受限展示」：不產生 Download Artifact。
 
 ### 3.3 逐筆結果
 
@@ -310,4 +310,4 @@ docker run --rm --network skillhub_default -v "$PWD:/src" -w /src/services/platf
 
 1. **授權顯示的事實來源**：manifest 自宣告（37／45 為未知）還是策展登錄的 repo 層事實？現行資料模型只存前者。
 2. **靜態檢查是否延伸到 SKILL.md 內嵌程式碼**：不延伸的話，32／45 宣告相依的 Skill 在 UI 上會顯示為「無外部相依」。若要延伸，需先在 `plans/mvp/02` 補 INGEST-007 的需求 ID 與允收準則。
-3. **anthropic-sa 4 筆的法務判定**：本次證明技術上可匯入且格式合規，但 §5.2 的 source-available 條款判定仍是 CONTENT-003／004 的阻塞項；documents 類的「已索引」計數在判定前不能視為達標。
+3. **anthropic-sa 4 筆的處置**：本次證明技術上可匯入且格式合規。其後 `CONTENT-004` 依 §5.2 處置為「授權受限展示」（只索引與展示摘要、不產生 Download Artifact），`documents` 類的「已索引」計數以此處置為準。

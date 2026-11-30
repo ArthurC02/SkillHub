@@ -26,12 +26,6 @@ var (
 
 const analyticsFunnelFloor = 180 * 24 * time.Hour
 
-const observationWindowDoc = "docs/plans/mvp/gate-test/consent-and-data-policy.md"
-
-var observationWindowHeading = regexp.MustCompile(`(?m)^#{2,4}\s.*封閉測試（(\d+)\s*天`)
-
-var participantAnalyticsPromise = regexp.MustCompile(`(?m)^>\s*-\s*使用行為事件：\*\*(\d+)\s*天\*\*`)
-
 func retentionFloorProblems(root string) []string {
 	var problems []string
 
@@ -49,20 +43,6 @@ func retentionFloorProblems(root string) []string {
 			artifactWhere, artifact, envExampleDoc, trace, trace-artifact))
 	}
 
-	windowProblems, window := observationWindow(root)
-	problems = append(problems, windowProblems...)
-	downloadProblems, download := envRetention(root, "DOWNLOAD_ARTIFACT_RETENTION")
-	problems = append(problems, downloadProblems...)
-	if len(windowProblems) == 0 && len(downloadProblems) == 0 && download < window {
-		problems = append(problems, fmt.Sprintf(
-			"retention-floor: 02:NFR-002a rule 1 requires download retention >= the current observation "+
-				"window, but %s states DOWNLOAD_ARTIFACT_RETENTION=%s while %s runs for %s — %s short. "+
-				"A participant who comes back inside the study and finds their package gone makes 01 "+
-				"§11.2's last funnel segment measure the expiry instead of the behaviour; this exact "+
-				"value was set to 7 days and corrected the same day for that reason",
-			envExampleDoc, download, observationWindowDoc, window, window-download))
-	}
-
 	analyticsProblems, analytics := envRetention(root, "ANALYTICS_RETENTION")
 	problems = append(problems, analyticsProblems...)
 	if len(analyticsProblems) == 0 && analytics < analyticsFunnelFloor {
@@ -74,61 +54,9 @@ func retentionFloorProblems(root string) []string {
 				"can never be joined into an answer",
 			analyticsFunnelFloor, envExampleDoc, analytics))
 	}
-	promiseProblems, promised := participantAnalyticsRetention(root)
-	problems = append(problems, promiseProblems...)
-	if len(analyticsProblems) == 0 && len(promiseProblems) == 0 && analytics != promised {
-		problems = append(problems, fmt.Sprintf(
-			"retention-floor: %s tells participants usage events are kept %s, but %s states "+
-				"ANALYTICS_RETENTION=%s. The deployment must keep exactly what participants were told; "+
-				"changing either number changes the consent text and needs legal re-review",
-			observationWindowDoc, promised, envExampleDoc, analytics))
-	}
 
 	sort.Strings(problems)
 	return problems
-}
-
-func observationWindow(root string) ([]string, time.Duration) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(observationWindowDoc)))
-	if err != nil {
-		return []string{fmt.Sprintf("retention-floor: %v", err)}, 0
-	}
-	matches := observationWindowHeading.FindAllStringSubmatch(string(data), -1)
-	switch len(matches) {
-	case 1:
-	case 0:
-		return []string{fmt.Sprintf(
-			"retention-floor: %s no longer has a 封閉測試（N 天） section heading; it is the only stated "+
-				"length of the observation window 02:NFR-002a rule 1 measures against, so this check has "+
-				"lost half its subject", observationWindowDoc)}, 0
-	default:
-		return []string{fmt.Sprintf(
-			"retention-floor: %s declares the closed-beta length %d times; the observation window cannot "+
-				"have two lengths", observationWindowDoc, len(matches))}, 0
-	}
-	days, err := strconv.Atoi(matches[0][1])
-	if err != nil || days <= 0 {
-		return []string{fmt.Sprintf(
-			"retention-floor: %s states a closed-beta length of %q days, which is not a positive number",
-			observationWindowDoc, matches[0][1])}, 0
-	}
-	return nil, time.Duration(days) * 24 * time.Hour
-}
-
-func participantAnalyticsRetention(root string) ([]string, time.Duration) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(observationWindowDoc)))
-	if err != nil {
-		return []string{fmt.Sprintf("retention-floor: %v", err)}, 0
-	}
-	matches := participantAnalyticsPromise.FindAllStringSubmatch(string(data), -1)
-	if len(matches) != 1 {
-		return []string{fmt.Sprintf(
-			"retention-floor: %s states the participant-facing usage-event retention %d times; it must "+
-				"state it exactly once as 「使用行為事件：**N 天**」 so ANALYTICS_RETENTION can be held to it",
-			observationWindowDoc, len(matches))}, 0
-	}
-	days, _ := strconv.Atoi(matches[0][1])
-	return nil, time.Duration(days) * 24 * time.Hour
 }
 
 const (
