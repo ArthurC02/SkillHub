@@ -621,6 +621,10 @@ type SetSkillRestrictionRes interface {
 	setSkillRestrictionRes()
 }
 
+type StartGithubLoginRes interface {
+	startGithubLoginRes()
+}
+
 type StartRunRes interface {
 	startRunRes()
 }

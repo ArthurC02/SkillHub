@@ -114,6 +114,7 @@ export const SetSkillCurationTierBodyNoteMaxLength = 1000;
 export const SetSkillRedistributionBodyNoteMaxLength = 1000;
 export const SetSkillRestrictionBodyNoteMaxLength = 1000;
 export const SimulatedUserFactsMaxItems = 10;
+export const StartGithubLoginReturnToMaxBytes = 2048;
 export const SubmitFeedbackBodyBuildIdMaxLength = 64;
 export const SubmitFeedbackBodyMessageMaxLength = 2000;
 export const SubmitFeedbackBodyPagePathMaxLength = 512;

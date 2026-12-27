@@ -103,9 +103,21 @@ paths:
       operationId: startGithubLogin
       summary: Begin GitHub OAuth login
       security: []
+      parameters:
+        - name: return_to
+          in: query
+          required: false
+          description: |-
+            App-relative path, query and fragment to resume after login, at most
+            2048 UTF-8 bytes. Invalid or external targets fall back to the app URL.
+          schema:
+            type: string
+            x-max-bytes: 2048
       responses:
         "302":
           description: Redirect to GitHub authorization, with a one-shot state cookie.
+        "303":
+          description: Login unavailable; redirect to the app with login_error.
   /auth/github/callback:
     get:
       operationId: finishGithubLogin

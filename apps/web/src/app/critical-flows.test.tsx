@@ -67,7 +67,11 @@ test("anonymous visitors get a working GitHub login entry", async () => {
   );
   await render(<AuthControls />, () => container.querySelector("a") !== null);
 
-  expect(container.querySelector("a")?.getAttribute("href")).toBe("/auth/github/login");
+  const login = new URL(container.querySelector("a")!.href);
+  expect(login.pathname).toBe("/auth/github/login");
+  expect(login.searchParams.get("return_to")).toBe(
+    window.location.pathname + window.location.search + window.location.hash,
+  );
 });
 
 test("signed-in users can end the session and clear cached workspace data", async () => {

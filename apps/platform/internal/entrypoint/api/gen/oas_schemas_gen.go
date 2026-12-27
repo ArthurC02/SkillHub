@@ -35231,6 +35231,13 @@ func (s *SourceSibling) SetPath(val OptString) {
 // StartGithubLoginFound is response for StartGithubLogin operation.
 type StartGithubLoginFound struct{}
 
+func (*StartGithubLoginFound) startGithubLoginRes() {}
+
+// StartGithubLoginSeeOther is response for StartGithubLogin operation.
+type StartGithubLoginSeeOther struct{}
+
+func (*StartGithubLoginSeeOther) startGithubLoginRes() {}
+
 type StartRunBadRequest Error
 
 func (*StartRunBadRequest) startRunRes() {}

@@ -117,6 +117,7 @@ const (
 	SetSkillRedistributionBodyNoteMaxLength                   = 1000
 	SetSkillRestrictionBodyNoteMaxLength                      = 1000
 	SimulatedUserFactsMaxItems                                = 10
+	StartGithubLoginReturnToMaxBytes                          = 2048
 	SubmitFeedbackBodyBuildIdMaxLength                        = 64
 	SubmitFeedbackBodyMessageMaxLength                        = 2000
 	SubmitFeedbackBodyPagePathMaxLength                       = 512

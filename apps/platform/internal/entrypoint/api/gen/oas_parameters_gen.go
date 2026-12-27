@@ -713,6 +713,13 @@ type SetSkillRestrictionParams struct {
 	ID uuid.UUID
 }
 
+// StartGithubLoginParams is parameters of startGithubLogin operation.
+type StartGithubLoginParams struct {
+	// App-relative path, query and fragment to resume after login, at most 2048 UTF-8 bytes. Invalid or
+	// external targets fall back to the app URL.
+	ReturnTo OptString `json:",omitempty,omitzero"`
+}
+
 // StartRunParams is parameters of startRun operation.
 type StartRunParams struct {
 	// Skill id. The version must belong to this skill.

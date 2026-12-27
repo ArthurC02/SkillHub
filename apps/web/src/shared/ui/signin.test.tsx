@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SignInAction } from "./SignIn";
+import { StartGithubLoginReturnToMaxBytes } from "@skillhub/api-client-ts/limits";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
 
 let container: HTMLDivElement;
@@ -18,6 +19,7 @@ afterEach(async () => {
   container.remove();
   delete window.__SKILLHUB_DEV_LOGIN__;
   vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
 });
 
 async function mount(forms = 1) {
@@ -55,6 +57,48 @@ test("without the injected flag it offers GitHub and no offline form", async () 
   expect(offlineBox()).toBeNull();
 });
 
+test("GitHub login resumes the current task, including query and fragment", async () => {
+  window.history.replaceState(null, "", "/skills/one?version=v1&q=task#copy");
+  await mount();
+  const login = new URL(githubLink()!.href);
+  expect(login.pathname).toBe("/auth/github/login");
+  expect(login.searchParams.get("return_to")).toBe("/skills/one?version=v1&q=task#copy");
+});
+
+test.each(["click", "auxclick"])(
+  "%s uses the location at activation after a same-page search",
+  async (eventName) => {
+    window.history.replaceState(null, "", "/skills?q=old");
+    await mount();
+    window.history.pushState(null, "", "/skills?q=new#results");
+    const link = githubLink()!;
+    link.addEventListener(eventName, (event) => event.preventDefault());
+    await act(async () => {
+      link.dispatchEvent(
+        new MouseEvent(eventName, {
+          bubbles: true,
+          cancelable: true,
+          button: eventName === "auxclick" ? 1 : 0,
+        }),
+      );
+    });
+    expect(new URL(link.href).searchParams.get("return_to")).toBe("/skills?q=new#results");
+  },
+);
+
+test.each([
+  [StartGithubLoginReturnToMaxBytes, true],
+  [StartGithubLoginReturnToMaxBytes + 1, false],
+])("a %i-byte task URL respects the contract boundary", async (length, keepQuery) => {
+  const path = "/skills";
+  const location = path + "?q=" + "a".repeat(length - path.length - 3);
+  window.history.replaceState(null, "", location);
+  await mount();
+  expect(new URL(githubLink()!.href).searchParams.get("return_to")).toBe(
+    keepQuery ? location : path,
+  );
+});
+
 test("with the flag it offers offline sign-in and drops the GitHub link", async () => {
   window.__SKILLHUB_DEV_LOGIN__ = true;
   await mount();
@@ -67,7 +111,53 @@ test("it defaults to the identity that can actually run the curated catalogue", 
   await mount();
   expect(offlineBox()?.value).toBe("seed-importer");
   const label = container.querySelector<HTMLLabelElement>(`label[for="${offlineBox()!.id}"]`);
-  expect(label?.textContent ?? "").toContain("離線登入");
+  expect(label?.textContent ?? "").toContain("開發登入名稱");
+});
+
+test.each(["", "   "])(
+  "a blank development identity %j stays in the form without signing into another account",
+  async (value) => {
+    window.__SKILLHUB_DEV_LOGIN__ = true;
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("unavailable", { status: 500 }));
+    await mount();
+    const box = offlineBox()!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(box, value);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await submit();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(alertText()).toBe("請輸入開發登入名稱。");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)?.textContent).toBe(
+      "請輸入開發登入名稱。",
+    );
+    expect(document.activeElement).toBe(box);
+  },
+);
+
+test("a pending development sign-in keeps its identity and refuses another submission until it settles", async () => {
+  window.__SKILLHUB_DEV_LOGIN__ = true;
+  let finish!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(response);
+  await mount();
+  await submit();
+  await waitFor(() => container.querySelector("button")?.disabled === true);
+  expect(offlineBox()?.disabled).toBe(true);
+  expect(container.querySelector("button")?.textContent).toBe("登入中…");
+  await submit();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await act(async () => finish(new Response("unavailable", { status: 500 })));
+  await waitFor(() => alertText() !== "");
+  expect(offlineBox()?.disabled).toBe(false);
+  expect(offlineBox()?.value).toBe("seed-importer");
+  expect(container.querySelector("button")?.textContent).toBe("登入");
 });
 
 test("two offline forms on one page each label their own box", async () => {

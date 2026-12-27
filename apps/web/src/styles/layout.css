@@ -56,11 +56,6 @@ main {
   text-align: left;
 }
 
-/* 離線登入（`components/SignIn`，只在 DEV_LOGIN 開著時）在頁首是一個 `<form>`，
-   而頁首自己是 flex，所以標籤、輸入框與按鈕過去是三個各自落在列上的兄弟，中間只有
-   頁首那組較寬的間距。外部審查讀成「工程師為了本機測試硬插在版面上的除錯工具」。
-   收成一組，三件東西同一條基線、同一個間距。文案一個字沒改：那句括號說的是這台
-   機器為什麼沒有 GitHub 登入，而它在全 app 只有這一份。 */
 .app-header form {
   display: flex;
   flex-wrap: wrap;
