@@ -32,7 +32,7 @@ export interface ImprovementSuggestion {
     suggestionId: string;
     /**
      * Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never
-     * produced in the MVP — remote MCP is out of first release — and
+     * produced — remote MCP is not scheduled — and
      * exists so the value does not have to be added to a live enum later,
      * the same placement TRACE-003 already uses.
      * 

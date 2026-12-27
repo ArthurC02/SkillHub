@@ -16,7 +16,7 @@ import type { RunQuotaLimits } from './RunQuotaLimits';
 /**
  * The free-tier allowance (PDM-010). Four limits in one place so a user can
  * see all of them at once; `concurrent` is the one that has been enforced
- * since M2 and is listed here rather than left to be discovered by hitting
+ * longest and is listed here rather than left to be discovered by hitting
  * it.
  * 
  * The proposed values are not ratified — PDM-010 asks the owner to pick

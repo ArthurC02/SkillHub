@@ -14197,9 +14197,9 @@ func (s *ImportedSkill) SetFindings(val CategorizedFindings) {
 // Ref: #/components/schemas/ImprovementSuggestion
 type ImprovementSuggestion struct {
 	SuggestionID uuid.UUID `json:"suggestion_id"`
-	// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced in the MVP — remote
-	// MCP is out of first release — and exists so the value does not have to be added to a live enum
-	// later, the same placement TRACE-003 already uses.
+	// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced — remote MCP is not
+	// scheduled — and exists so the value does not have to be added to a live enum later, the same
+	// placement TRACE-003 already uses.
 	Category ImprovementSuggestionCategory `json:"category"`
 	// What went wrong. Model-written; render as inert text.
 	Problem string `json:"problem"`
@@ -14315,9 +14315,9 @@ func (s *ImprovementSuggestion) SetAppliedSkillVersionID(val OptUUID) {
 
 func (*ImprovementSuggestion) decideSuggestionRes() {}
 
-// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced in the MVP — remote
-// MCP is out of first release — and exists so the value does not have to be added to a live enum
-// later, the same placement TRACE-003 already uses.
+// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced — remote MCP is not
+// scheduled — and exists so the value does not have to be added to a live enum later, the same
+// placement TRACE-003 already uses.
 type ImprovementSuggestionCategory string
 
 const (
@@ -29483,8 +29483,8 @@ type RunPermissionSummaryContent struct {
 	// The agent's own tools, inside the sandbox and nowhere else. There is no per-tool grant to disclose
 	// because there is none to make: the isolation boundary is the container, not a tool list.
 	Tools []string `json:"tools"`
-	// Always empty in the MVP, and shown as empty rather than omitted. A missing row reads as a question
-	// nobody asked; an empty one states that the answer is none (remote MCP is out of first release).
+	// Always empty, and shown as empty rather than omitted. A missing row reads as a question nobody
+	// asked; an empty one states that the answer is none (remote MCP is not scheduled).
 	McpServers []string                           `json:"mcp_servers"`
 	Network    RunPermissionSummaryContentNetwork `json:"network"`
 	// Names only, never values (iron rule 11, NFR-002). The values are per-run short-lived credentials
@@ -29907,7 +29907,7 @@ func (s *RunPermissionSummaryContentScriptsStatus) UnmarshalText(data []byte) er
 }
 
 // The free-tier allowance (PDM-010). Four limits in one place so a user can see all of them at once;
-// `concurrent` is the one that has been enforced since M2 and is listed here rather than left to be
+// `concurrent` is the one that has been enforced longest and is listed here rather than left to be
 // discovered by hitting it.
 //
 // The proposed values are not ratified — PDM-010 asks the owner to pick between 20 and 20+30 for the
@@ -33096,9 +33096,9 @@ type SkillCompatibility struct {
 	//  - `unverified` — this (version, image) pair was never measured.
 	Runtime Labelled `json:"runtime"`
 	// The image `capability` and `runtime` were measured on, e.g. `skillhub/runtime-agent-sdk:2026.08-1`.
-	// A digest reference is the preferred form; the M2 baseline predates the publishing pipeline and its
-	// rows record the tag they genuinely ran under rather than a digest invented to fit. Absent exactly
-	// when nothing was measured, so there is no image to name.
+	// A digest reference is the preferred form; the baseline predates the publishing pipeline and its rows
+	// record the tag they genuinely ran under rather than a digest invented to fit. Absent exactly when
+	// nothing was measured, so there is no image to name.
 	RuntimeImage OptString `json:"runtime_image"`
 	// When the measurement ran. Absent when unmeasured.
 	MeasuredAt OptDateTime `json:"measured_at"`

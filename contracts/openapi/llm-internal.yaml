@@ -793,7 +793,7 @@ components:
             expired first. The caller then could not tell "the gateway is
             broken" from "I stopped waiting", and Go's answer to the first is to
             degrade search to FTS-only; meanwhile the abandoned gateway call
-            still ran and was still billed (M1's three 30s timeouts, every one
+            still ran and was still billed (three 30s timeouts, every one
             of them charged).
 
             Which caller gets which deadline stays a Go decision (Iron Rule 6).

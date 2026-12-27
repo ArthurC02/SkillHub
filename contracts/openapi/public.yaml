@@ -592,7 +592,7 @@ paths:
       summary: Generate a Skill from a task description, a diagram, or both, optionally guided by existing Skills (GEN-001, GEN-005, GEN-006)
       description: |
         Requires a session and an invite. **Mounted only where the deployment
-        turns the M5 exposure flag on**; everywhere else this route
+        turns generation on**; everywhere else this route
         does not exist — it answers whatever an unregistered path under /skills
         answers (405 today, because DELETE /skills/{id} matches the shape; the
         sameness is the point, not the number) — and `GET /me` does not list
@@ -2370,9 +2370,8 @@ paths:
         full reindex does not bring it back.
 
         Authorization is the ordinary workspace scope, which for curated catalog
-        entries means the operator who owns the catalog workspace. Taking down
-        content in someone else's workspace needs an operator role the MVP does
-        not define yet.
+        entries means the operator who owns the catalog workspace. Someone
+        else's content is restricted through the operator routes instead.
       parameters:
         - name: id
           in: path
@@ -2472,7 +2471,7 @@ paths:
       operationId: grantCredits
       summary: Put Credit into an account (CRED-007)
       description: |
-        Operator only. MVP connects no payment gateway, so an operator entry is
+        Operator only. No payment gateway is connected, so an operator entry is
         the whole of "top up" — and it is also how a beta participant's reward
         is issued, which is why this route exists before any billing does.
 
@@ -8320,7 +8319,7 @@ components:
         different things to someone choosing a skill. Absent = not filtered.
 
         The `capability` axis is shown but not filterable. Every measured
-        skill in the catalogue came back `activated` (45/45 in the M2
+        skill in the catalogue came back `activated` (45/45 in the
         baseline), so a control on it separates nothing; it becomes a filter
         when a `not_activated` row exists and not before.
     SkillFilterTier:
@@ -10875,7 +10874,7 @@ components:
           description: |
             The image `capability` and `runtime` were measured on, e.g.
             `skillhub/runtime-agent-sdk:2026.08-1`. A digest reference is the
-            preferred form; the M2 baseline predates the publishing pipeline and
+            preferred form; the baseline predates the publishing pipeline and
             its rows record the tag they genuinely ran under rather than a digest
             invented to fit. Absent exactly when nothing was measured, so there is
             no image to name.
@@ -12083,9 +12082,9 @@ components:
           type: array
           items: { type: string }
           description: |
-            Always empty in the MVP, and shown as empty rather than omitted. A
+            Always empty, and shown as empty rather than omitted. A
             missing row reads as a question nobody asked; an empty one states
-            that the answer is none (remote MCP is out of first release).
+            that the answer is none (remote MCP is not scheduled).
         network:
           type: object
           required: [mode, allow]
@@ -12863,7 +12862,7 @@ components:
           enum: [skill, runtime, mcp, tool, dataset]
           description: |
             Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never
-            produced in the MVP — remote MCP is out of first release — and
+            produced — remote MCP is not scheduled — and
             exists so the value does not have to be added to a live enum later,
             the same placement TRACE-003 already uses.
         problem:
@@ -13981,7 +13980,7 @@ components:
       description: |
         The free-tier allowance (PDM-010). Four limits in one place so a user can
         see all of them at once; `concurrent` is the one that has been enforced
-        since M2 and is listed here rather than left to be discovered by hitting
+        longest and is listed here rather than left to be discovered by hitting
         it.
 
         The proposed values are not ratified — PDM-010 asks the owner to pick

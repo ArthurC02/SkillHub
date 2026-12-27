@@ -89,7 +89,7 @@ export interface SkillCompatibility {
     /**
      * The image `capability` and `runtime` were measured on, e.g.
      * `skillhub/runtime-agent-sdk:2026.08-1`. A digest reference is the
-     * preferred form; the M2 baseline predates the publishing pipeline and
+     * preferred form; the baseline predates the publishing pipeline and
      * its rows record the tag they genuinely ran under rather than a digest
      * invented to fit. Absent exactly when nothing was measured, so there is
      * no image to name.

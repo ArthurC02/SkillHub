@@ -52,8 +52,8 @@ type BrowseCatalogParams struct {
 	// skill. Absent = not filtered.
 	//
 	// The `capability` axis is shown but not filterable. Every measured skill in the catalogue came back
-	// `activated` (45/45 in the M2 baseline), so a control on it separates nothing; it becomes a filter
-	// when a `not_activated` row exists and not before.
+	// `activated` (45/45 in the baseline), so a control on it separates nothing; it becomes a filter when
+	// a `not_activated` row exists and not before.
 	Agent OptSkillFilterAgent `json:",omitempty,omitzero"`
 	// DISC-002's 來源層級 dimension, live since migration 0042. Absent = not filtered.
 	//
@@ -584,8 +584,8 @@ type PublicSearchSkillsParams struct {
 	// skill. Absent = not filtered.
 	//
 	// The `capability` axis is shown but not filterable. Every measured skill in the catalogue came back
-	// `activated` (45/45 in the M2 baseline), so a control on it separates nothing; it becomes a filter
-	// when a `not_activated` row exists and not before.
+	// `activated` (45/45 in the baseline), so a control on it separates nothing; it becomes a filter when
+	// a `not_activated` row exists and not before.
 	Agent OptSkillFilterAgent `json:",omitempty,omitzero"`
 	// DISC-002's 來源層級 dimension, live since migration 0042. Absent = not filtered.
 	//
