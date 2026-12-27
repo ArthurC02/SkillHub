@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 )
 
 type creationTraceModelResponse struct {
@@ -74,7 +75,7 @@ func TestCreationTraceRecordsRealStepsWithoutContentAndReplaysWithoutDuplicates(
 	other := a.login(t, "creation-trace-stranger")
 	_, foreign := readCreationTrace(t, other, v.ID, "", http.StatusNotFound)
 	readCreationTrace(t, other, v.ID, "?workspace_id="+owner.workspaceID, http.StatusNotFound)
-	_, absent := readCreationTrace(t, other, uuidString(creationID(t)), "", http.StatusNotFound)
+	_, absent := readCreationTrace(t, other, pgconv.UUIDString(creationID(t)), "", http.StatusNotFound)
 	if foreign != absent {
 		t.Fatal("trace distinguishes a foreign identifier from an absent one")
 	}
