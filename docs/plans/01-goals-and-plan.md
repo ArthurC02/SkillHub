@@ -135,7 +135,7 @@ Skill Hub 讓個人與團隊以 Catalog 探索、輕鬆創建、私人訂製，�
 
 ### 11.1 完成量
 
-同一週內，某個 Skill Version 既有一次 `overall = 'met'` 的評估、又有一筆下載紀錄，計為一次完成。以 Skill Version 為鍵、UTC 週界取交集；它是下界，因為 `met` 是平台判定，不是使用者親口說的驗收。查詢尚未落地。
+同一週內，某個 Skill Version 既有一次 `overall = 'met'` 的評估、又有一筆下載紀錄，計為一次完成。以 Skill Version 為鍵、UTC 週界取交集；它是下界，因為 `met` 是平台判定，不是使用者親口說的驗收；沒有單一版本的 Bundle 不列入。查詢在 [`tools/analytics/weekly-outcomes.sql`](../../tools/analytics/weekly-outcomes.sql)，操作與限制見[報表說明](../../tools/analytics/README.md)。
 
 ### 11.2 漏斗
 
