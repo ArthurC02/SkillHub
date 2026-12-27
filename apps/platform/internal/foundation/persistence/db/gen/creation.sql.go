@@ -49,16 +49,17 @@ func (q *Queries) AdvanceCreationSession(ctx context.Context, arg AdvanceCreatio
 }
 
 const appendCreationEvent = `-- name: AppendCreationEvent :exec
-INSERT INTO creation_session_events(session_id,workspace_id,revision,event_type,state)
-VALUES($1,$2,$3,$4,$5::text)
+INSERT INTO creation_session_events(session_id,workspace_id,revision,event_type,state,trace_details)
+VALUES($1,$2,$3,$4,$5::text,$6)
 `
 
 type AppendCreationEventParams struct {
-	SessionID   pgtype.UUID
-	WorkspaceID pgtype.UUID
-	Revision    int64
-	EventType   string
-	State       string
+	SessionID    pgtype.UUID
+	WorkspaceID  pgtype.UUID
+	Revision     int64
+	EventType    string
+	State        string
+	TraceDetails []byte
 }
 
 func (q *Queries) AppendCreationEvent(ctx context.Context, arg AppendCreationEventParams) error {
@@ -68,6 +69,7 @@ func (q *Queries) AppendCreationEvent(ctx context.Context, arg AppendCreationEve
 		arg.Revision,
 		arg.EventType,
 		arg.State,
+		arg.TraceDetails,
 	)
 	return err
 }
@@ -173,6 +175,41 @@ func (q *Queries) CreationSessionRevisions(ctx context.Context, arg CreationSess
 		return nil, err
 	}
 	return items, nil
+}
+
+const creationTraceCoverage = `-- name: CreationTraceCoverage :one
+SELECT count(*)::bigint AS total_events,
+       count(*) FILTER (WHERE trace_details IS NULL)::bigint AS details_missing,
+       coalesce(min(revision), 0)::bigint AS first_revision,
+       coalesce(max(revision), 0)::bigint AS last_revision
+FROM creation_session_events
+WHERE session_id = $1 AND workspace_id = $2
+  AND revision <= $3
+`
+
+type CreationTraceCoverageParams struct {
+	SessionID       pgtype.UUID
+	WorkspaceID     pgtype.UUID
+	ThroughRevision int64
+}
+
+type CreationTraceCoverageRow struct {
+	TotalEvents    int64
+	DetailsMissing int64
+	FirstRevision  int64
+	LastRevision   int64
+}
+
+func (q *Queries) CreationTraceCoverage(ctx context.Context, arg CreationTraceCoverageParams) (CreationTraceCoverageRow, error) {
+	row := q.db.QueryRow(ctx, creationTraceCoverage, arg.SessionID, arg.WorkspaceID, arg.ThroughRevision)
+	var i CreationTraceCoverageRow
+	err := row.Scan(
+		&i.TotalEvents,
+		&i.DetailsMissing,
+		&i.FirstRevision,
+		&i.LastRevision,
+	)
+	return i, err
 }
 
 const deleteExpiredCreationSessions = `-- name: DeleteExpiredCreationSessions :execrows
@@ -488,6 +525,63 @@ func (q *Queries) ListCreationSessionsForVersion(ctx context.Context, arg ListCr
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCreationTraceEvents = `-- name: ListCreationTraceEvents :many
+SELECT revision, event_type, state, created_at, trace_details
+FROM creation_session_events
+WHERE session_id = $1 AND workspace_id = $2
+  AND revision > $3 AND revision <= $4
+ORDER BY revision
+LIMIT $5
+`
+
+type ListCreationTraceEventsParams struct {
+	SessionID       pgtype.UUID
+	WorkspaceID     pgtype.UUID
+	AfterRevision   int64
+	ThroughRevision int64
+	PageSize        int32
+}
+
+type ListCreationTraceEventsRow struct {
+	Revision     int64
+	EventType    string
+	State        *string
+	CreatedAt    pgtype.Timestamptz
+	TraceDetails []byte
+}
+
+func (q *Queries) ListCreationTraceEvents(ctx context.Context, arg ListCreationTraceEventsParams) ([]ListCreationTraceEventsRow, error) {
+	rows, err := q.db.Query(ctx, listCreationTraceEvents,
+		arg.SessionID,
+		arg.WorkspaceID,
+		arg.AfterRevision,
+		arg.ThroughRevision,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCreationTraceEventsRow
+	for rows.Next() {
+		var i ListCreationTraceEventsRow
+		if err := rows.Scan(
+			&i.Revision,
+			&i.EventType,
+			&i.State,
+			&i.CreatedAt,
+			&i.TraceDetails,
 		); err != nil {
 			return nil, err
 		}

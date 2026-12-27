@@ -56,6 +56,13 @@ export const queryKeys = {
     sessionsForVersion: (versionId: string) => ["creation-sessions", "version", versionId],
     limits: ["creation-limits"],
     session: (id: string) => ["creation-session", id],
+    trace: (id: string, revision: number, after: number) => [
+      "creation-session",
+      id,
+      "trace",
+      revision,
+      after,
+    ],
   },
   testCases: {
     all: ["test-cases"],

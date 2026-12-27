@@ -201,6 +201,10 @@ type GetCreationSessionRes interface {
 	getCreationSessionRes()
 }
 
+type GetCreationTraceRes interface {
+	getCreationTraceRes()
+}
+
 type GetCreditBalanceRes interface {
 	getCreditBalanceRes()
 }

@@ -448,6 +448,8 @@ type CreationSessionEvent struct {
 	CreatedAt pgtype.Timestamptz
 	// The session's state after this revision was applied: queued, working, waiting_input, waiting_confirmation, draft_ready, candidate_ready, saved, cancelled, failed or needs_reupload, the same vocabulary as creation_sessions.state.
 	State *string
+	// Content-free owner observations at this revision; null means no retained detailed evidence, never a reconstructed snapshot.
+	TraceDetails []byte
 }
 
 // One row per user holding the current credit balance; the balance is the running total of the user's credit entries. Never deleted, not even by account purge.

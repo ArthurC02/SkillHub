@@ -144,11 +144,13 @@ func (s *Service) Step(ctx context.Context, a JobArgs, diagram *Diagram) error {
 	req := s.stepRequest(a, started.revision, e, diagram)
 	req.MCPTools = mcpTools
 	req.Messages = fetchedMessages(req.Messages, fetched, s.masked)
+	callStarted := time.Now()
 	response, usage, callErr := s.callModel(callCtx, a, e, req, callDeadline)
+	durationMS := time.Since(callStarted).Milliseconds()
 	cancel()
 	<-watching
 	s.revokeAttemptKey(a.ReceiptID)
-	call := stepCall{carriedDiagram: diagram != nil, reply: response, usage: usage, callErr: callErr, sourceMessages: req.Messages}
+	call := stepCall{carriedDiagram: diagram != nil, reply: response, usage: usage, callErr: callErr, sourceMessages: req.Messages, durationMS: &durationMS}
 	if callErr == nil {
 		call.found = s.searchAhead(ctx, identity.Workspace{ID: a.WorkspaceID}, response)
 	}
@@ -202,6 +204,7 @@ type stepCall struct {
 	callErr        error
 	found          *searchAnswer
 	sourceMessages []Message
+	durationMS     *int64
 }
 
 func (s *Service) startAttempt(ctx context.Context, a JobArgs, diagram *Diagram, fetched *fetchedPage) (*attempt, error) {
@@ -551,6 +554,7 @@ func (s *Service) finish(ctx context.Context, a JobArgs, call stepCall) error {
 			return err
 		}
 	}
+	e.traceModel = traceModelCall(call)
 	if _, err = s.advance(ctx, tx, row, transition{state, "attempt_settled"}, e); err != nil {
 		return err
 	}

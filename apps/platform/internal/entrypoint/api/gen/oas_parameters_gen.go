@@ -246,6 +246,12 @@ type GetCreationSessionParams struct {
 	SessionID uuid.UUID
 }
 
+// GetCreationTraceParams is parameters of getCreationTrace operation.
+type GetCreationTraceParams struct {
+	After     OptInt64 `json:",omitempty,omitzero"`
+	SessionID uuid.UUID
+}
+
 // GetCreditLedgerParams is parameters of getCreditLedger operation.
 type GetCreditLedgerParams struct {
 	WorkspaceID uuid.UUID

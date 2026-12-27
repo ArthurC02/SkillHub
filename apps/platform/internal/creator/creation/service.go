@@ -264,6 +264,7 @@ type envelope struct {
 	BriefRetries      int         `json:"brief_retries,omitempty"`
 	SourceCheckedHash string      `json:"source_checked_hash,omitempty"`
 	sourceMessages    []Message
+	traceModel        *TraceModelCall
 }
 type View struct {
 	ID        string    `json:"id"`
@@ -421,7 +422,11 @@ func (s *Service) advance(ctx context.Context, tx pgx.Tx, row gen.CreationSessio
 	if err != nil {
 		return r, err
 	}
-	err = q.AppendCreationEvent(ctx, gen.AppendCreationEventParams{SessionID: r.ID, WorkspaceID: r.WorkspaceID, Revision: r.Revision, EventType: event, State: string(state)})
+	details, err := traceDetails(e)
+	if err != nil {
+		return r, err
+	}
+	err = q.AppendCreationEvent(ctx, gen.AppendCreationEventParams{SessionID: r.ID, WorkspaceID: r.WorkspaceID, Revision: r.Revision, EventType: event, State: string(state), TraceDetails: details})
 	if err == nil && state.HasEnded() {
 		s.summarizeSession(ctx, tx, r.ID)
 	}

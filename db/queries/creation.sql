@@ -36,8 +36,25 @@ WHERE id=sqlc.arg(id) AND workspace_id=sqlc.arg(workspace_id)
  AND revision=sqlc.arg(expected_revision) RETURNING *;
 
 -- name: AppendCreationEvent :exec
-INSERT INTO creation_session_events(session_id,workspace_id,revision,event_type,state)
-VALUES(@session_id,@workspace_id,@revision,@event_type,@state::text);
+INSERT INTO creation_session_events(session_id,workspace_id,revision,event_type,state,trace_details)
+VALUES(@session_id,@workspace_id,@revision,@event_type,@state::text,sqlc.narg(trace_details));
+
+-- name: ListCreationTraceEvents :many
+SELECT revision, event_type, state, created_at, trace_details
+FROM creation_session_events
+WHERE session_id = @session_id AND workspace_id = @workspace_id
+  AND revision > @after_revision AND revision <= @through_revision
+ORDER BY revision
+LIMIT @page_size;
+
+-- name: CreationTraceCoverage :one
+SELECT count(*)::bigint AS total_events,
+       count(*) FILTER (WHERE trace_details IS NULL)::bigint AS details_missing,
+       coalesce(min(revision), 0)::bigint AS first_revision,
+       coalesce(max(revision), 0)::bigint AS last_revision
+FROM creation_session_events
+WHERE session_id = @session_id AND workspace_id = @workspace_id
+  AND revision <= @through_revision;
 
 -- name: InsertCreationReceipt :one
 INSERT INTO creation_receipts(id,session_id,workspace_id,kind,status,expected_revision,request_hash,result)

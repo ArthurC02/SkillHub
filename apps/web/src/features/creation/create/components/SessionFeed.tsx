@@ -10,6 +10,7 @@ import { useDeadlinePassed } from "../../../../shared/useDeadlinePassed";
 import { buildRoundTimeline } from "../create.model";
 import type { Perform } from "../create.commands";
 import { ConversationLog } from "./ConversationLog";
+import { CreationTrace } from "./CreationTrace";
 import {
   BriefCard,
   DiagramDescriptionCard,
@@ -114,6 +115,7 @@ export function SessionFeed({
           perform={perform}
         />
       )}
+      <CreationTrace key={session.id} id={session.id} revision={session.revision} />
     </>
   );
 }
