@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod init skillhub.internal/seaweedfs-build \
     && go mod edit -replace=github.com/tyler-smith/go-bip39=github.com/cosmos/go-bip39@v1.0.0 \
     && go get github.com/seaweedfs/seaweedfs/weed@v0.0.0-20261102112406-984eac6a790b \
-        golang.org/x/net@v0.62.0 github.com/apache/thrift@v0.25.0 \
+        golang.org/x/net@v0.64.0 github.com/apache/thrift@v0.25.0 \
     && go mod download -json github.com/seaweedfs/seaweedfs@v0.0.0-20261102112406-984eac6a790b > /tmp/source.json \
     && grep -Fq '"Hash": "984eac6a790be89e2a11de175a7413e1e3e32dd3"' /tmp/source.json \
     && grep -Fq '"Sum": "h1:zIGjbVHBYe0zsKjRfN0QVjR8pIlHHpJ8aMS/Iorqp9I="' /tmp/source.json
@@ -24,7 +24,9 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     && for attempt in {1..100}; do if redis-cli ping 2>/dev/null | grep -qx PONG; then break; fi; sleep 0.1; done \
     && test "$(redis-cli ping)" = PONG \
     && (cd /tmp/seaweed-tests \
-        && go get golang.org/x/net@v0.62.0 github.com/apache/thrift@v0.25.0 \
+        && sed -i '/ssh\.UserCert, nil,$/{s/nil,$/[]string{"alice"},/;n;s/$/\n\tcert.ValidPrincipals = nil/}' weed/sftpd/auth/certificate_test.go \
+        && grep -qF 'cert.ValidPrincipals = nil' weed/sftpd/auth/certificate_test.go \
+        && go get golang.org/x/net@v0.64.0 github.com/apache/thrift@v0.25.0 \
         && { status=0; RUN_REDIS_TESTS=1 go test -mod=mod -tags 'elastic gocdk sqlite ydb tarantool tikv rclone' -json -count=1 -p 2 ./weed/... >/tmp/upstream-tests.jsonl || status=$?; \
              printf '%s\n' "$status" >/tmp/upstream-tests.exit; })
 FROM tests AS builder

@@ -545,7 +545,7 @@ Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。
 
 [`seaweedfs/`](seaweedfs/) 核對釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有網路、序列化相依套件重編預設執行檔，並升級穩定系統套件庫的 zlib。保留上游入口、使用者切換、設定、資料目錄與 Rust 輔助程式；編譯工具、Redis fixture 與測試產物不進正式映像。
 
-Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件範圍、可選後端 tags 與 Redis fixture；沿用 Prometheus 建置的 Go 結果彙整器，保存原始 exit code 與完整事件，再由出貨 stage 拒絕失敗或空跑結果。上游自行停用、需要外部服務或略過的案例，不算實際後端驗收；根目錄的其他整合套件不在此範圍。
+Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件範圍、可選後端 tags 與 Redis fixture；沿用 Prometheus 建置的 Go 結果彙整器，保存原始 exit code 與完整事件，再由出貨 stage 拒絕失敗或空跑結果。修補後的加密套件不再簽發沒有主體的憑證，因此副本裡「拒絕空主體」那條測試改為先正常簽發、再清空主體，斷言不變；上游測試自己改掉後移除這一步。上游自行停用、需要外部服務或略過的案例，不算實際後端驗收；根目錄的其他整合套件不在此範圍。
 
 開發 Compose、平台授權測試、stack smoke 與備份演練共用同一 Dockerfile。兩支演練腳本要求明確提供自建的 `SEAWEEDFS_IMAGE`，CI 在啟動前建置並以 commit SHA 作 tag；同一來源納入發佈與每次漏洞掃描的阻擋層。這些不代替真實節點的 TLS、既有實例升級與備份驗收。
 
