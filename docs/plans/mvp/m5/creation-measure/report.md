@@ -1,6 +1,6 @@
 # 互動創作 15 場 ＋ 單次 15 題：2026-09-06 的七次實跑
 
-負責人「可以花錢」後，`TestCreationMeasureFifteenSessionsAgainstSingleShot` 對真實閘道（`gpt-5.4-mini`，經 LiteLLM，Virtual Key 限額）跑了三次。每次的 `results.json`、30 份 `SKILL.md`（run b 起另有 15 份逐場對話）在 `run-2026-09-06-a/`、`-b/`、`-c/`。**三次不是重複量測，是修一次跑一次**：a 量出問題、b 的修法製造了新問題、c 是現在的程式。門檻取 [`05` R-45](../../../05-pending-rulings.md)。
+負責人「可以花錢」後，`TestCreationMeasureFifteenSessionsAgainstSingleShot` 對真實閘道（`gpt-5.4-mini`，經 LiteLLM，Virtual Key 限額）跑了三次。每次的 `results.json`、30 份 `SKILL.md`（run b 起另有 15 份逐場對話）在各次的 `run-<日期>-<代號>/`；這些原始輸出已移出工作樹，要查用 `git show 44a3352d5:docs/plans/mvp/m5/creation-measure/<run>/<檔名>`，下文提到的 run 目錄都一樣。**三次不是重複量測，是修一次跑一次**：a 量出問題、b 的修法製造了新問題、c 是現在的程式。門檻取 [`05` R-45](../../../05-pending-rulings.md)。
 
 ## 1. 三次的數字
 
@@ -267,7 +267,7 @@ harness 的「使用者」仍是一個對每個提案說好的假人，所以這
 
 ### 11.2 目錄檢索：詞彙 vs 語意（dev 目錄 90 份文件、45 份有向量）
 
-對主語料前 10 個任務描述各查一次（[compare_embed.py 的輸出](run-2026-09-06-q/compare-embed.txt)）：
+對主語料前 10 個任務描述各查一次：
 
 | | 詞彙（`search_catalog`，`websearch_to_tsquery('english')`） | 語意（`search_knowledge`，cosine ≤ 0.75） |
 | --- | --- | --- |

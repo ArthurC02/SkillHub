@@ -147,7 +147,7 @@ description: 將會議錄音逐字稿整理成待辦清單，適用於需要從�
 
 ## 8. 跑了：兩種模式各 20 段（2026-09-06，負責人「可以花錢」）
 
-`TestTheTwoNewerModesTwentyTimesEach` 對真實閘道（`gpt-5.4-mini`）跑完，逐項輸出在 [gen-modes-batch/run-2026-09-06/](gen-modes-batch/run-2026-09-06/)（`results.json` 與 40 份 `SKILL.md`）。
+`TestTheTwoNewerModesTwentyTimesEach` 對真實閘道（`gpt-5.4-mini`）跑完，逐項輸出已移出工作樹，在 commit `44a3352d5` 的 `gen-modes-batch/run-2026-09-06/`（`results.json` 與 40 份 `SKILL.md`）。
 
 | 模式 | 生成／20 | 阻擋 | provenance 寫入 | 成本中位（每次） | 總成本 |
 | --- | --- | --- | --- | --- | --- |
