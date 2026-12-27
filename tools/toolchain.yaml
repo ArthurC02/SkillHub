@@ -27,5 +27,5 @@ images:
   go_codegen: "skillhub/go-codegen:ogen-1.24.0"
 
 plugins:
-  domain_memory: "v7.2.1"
-  domain_memory_sha256sums: "fa031d17cff655d3e74488b4675c1ddbb3bc6d2b1f51d7774fb1d9953e44f550"
+  domain_memory: "v0.0.1"
+  domain_memory_sha256sums: "4f534cb221861351dbd91ca26d60bf23c1062b793a863e54f0068e3be878b370"
