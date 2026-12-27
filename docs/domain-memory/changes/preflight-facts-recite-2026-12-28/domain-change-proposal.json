@@ -3,12 +3,12 @@
   "proposal_id": "preflight-facts-recite-2026-12-28",
   "proposer": "agent:coding-agent",
   "requirement_id": "preflight-facts-recite",
-  "status": "submitted",
+  "status": "applied",
   "change_classification": "routine",
   "submitted_at": "2026-12-27T16:04:40.869169Z",
-  "verified_at": null,
-  "finalized_at": null,
-  "applied_at": null,
+  "verified_at": "2026-12-27T16:05:21.186496Z",
+  "finalized_at": "2026-12-27T16:05:23.018827Z",
+  "applied_at": "2026-12-27T16:05:27.651856Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "be0d1eed9fd48625724fa3148e816b1ba95c9a2c",
@@ -67,5 +67,9 @@
   "approvals": [],
   "supersedes": [
     "shifted-recite-2026-10-24"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "23d2147d446e01ede420ab3e4eda5c6edbd76b26",
+    "registry_digest": "sha256:a01f9c038b448fcfc5cb1a2b5af4cfa1e9562cac36ffcbeab962c38670a55f8f"
+  }
 }
