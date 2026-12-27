@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useLayoutEffect, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   useCatalog,
   useCorrectedSkillSearch,
@@ -8,7 +8,8 @@ import {
 } from "../../skill";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { Loading } from "../../../shared/ui/Loading";
-import { useGenerateEntryPoint } from "../../creation";
+import { useContinuationFocus } from "../../../shared/ui/useContinuationFocus";
+import { GenerateSkill, useGenerateEntryPoint } from "../../creation";
 import { useMe } from "../../../core/session/me.service";
 import type { HomeSearch } from "../../../app/router";
 import type { SearchCorrection, SearchFilters } from "../../../core/api/types";
@@ -50,9 +51,11 @@ function useSearchDraft(query: string | undefined) {
   return [draft, setDraft] as const;
 }
 
-function revealFocusedComparison() {
+function revealFocusedCatalogControl() {
   document
-    .querySelector('.home .search-results input[type="checkbox"]:focus')
+    .querySelector(
+      '.home .search-results input[type="checkbox"]:focus, .home .category-nav a:focus',
+    )
     ?.scrollIntoView({ block: "nearest" });
 }
 
@@ -62,7 +65,6 @@ export function Home() {
   const [draft, setDraft] = useSearchDraft(search.q);
   const [queryError, setQueryError] = useState("");
   const selected = parseSelection(search.compare);
-  const generateExposed = useGenerateEntryPoint();
   const loggedIn = !!useMe().data;
 
   const filters: SearchFilters = filtersFromSearch(search);
@@ -74,8 +76,9 @@ export function Home() {
     search.correction,
   );
   const data = result.error || search.q === undefined ? undefined : result.data;
+  const continuation = useSearchContinuation(search, result);
   const reasons = useMatchReasons(data);
-  useLayoutEffect(revealFocusedComparison, [search.compare, reasons.data]);
+  useLayoutEffect(revealFocusedCatalogControl, [search.compare, reasons.data]);
   const effectiveFilters = data?.interpretation?.filters ?? filters;
   const currentCorrection = data?.interpretation && {
     intent: data.interpretation.intent,
@@ -84,10 +87,11 @@ export function Home() {
   const browsing = search.q === undefined;
   const catalog = useCatalog(filters, browsing);
 
-  function submitSearch(next: Partial<HomeSearch>, preserveComparison = false) {
+  function submitSearch(next: Partial<HomeSearch>, preserveComparison = false, resetScroll = true) {
     void navigate({
       search: (prev: HomeSearch) => updatedSearch(prev, next, preserveComparison),
       replace: true,
+      resetScroll,
     });
   }
 
@@ -100,13 +104,12 @@ export function Home() {
   }
 
   function applyCorrection(correction: SearchCorrection, clear = false) {
-    submitSearch(
-      {
-        ...(clear ? clearedFilterFields() : effectiveFilters),
-        correction: JSON.stringify(correction),
-      },
-      true,
-    );
+    const next = {
+      ...(clear ? clearedFilterFields() : effectiveFilters),
+      correction: JSON.stringify(correction),
+    };
+    continuation.start(next);
+    submitSearch(next, true, false);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -127,6 +130,18 @@ export function Home() {
       replace: true,
       resetScroll: false,
     });
+  }
+
+  function changeFilters(next: SearchFilters) {
+    submitSearch(
+      {
+        ...effectiveFilters,
+        ...next,
+        correction: currentCorrection ? JSON.stringify(currentCorrection) : search.correction,
+      },
+      true,
+      false,
+    );
   }
 
   const catalogView = (
@@ -150,25 +165,13 @@ export function Home() {
       <CompareBar selected={selected} />
 
       <CategoryNav
-        onCountsChange={revealFocusedComparison}
+        onCountsChange={revealFocusedCatalogControl}
         filters={effectiveFilters}
         browsing={browsing}
         correction={currentCorrection ? JSON.stringify(currentCorrection) : search.correction}
       />
 
-      <FilterBar
-        filters={effectiveFilters}
-        onChange={(next) =>
-          submitSearch(
-            {
-              ...effectiveFilters,
-              ...next,
-              correction: currentCorrection ? JSON.stringify(currentCorrection) : search.correction,
-            },
-            true,
-          )
-        }
-      />
+      <FilterBar filters={effectiveFilters} onChange={changeFilters} />
 
       {browsing && !catalog.error && catalogView}
 
@@ -178,14 +181,69 @@ export function Home() {
           confirmed={result.fetchStatus === "idle"}
           selected={selected}
           loggedIn={loggedIn}
-          generateExposed={generateExposed}
           onCorrect={applyCorrection}
+          onContinuationTarget={continuation.bindTarget}
           onClearFilters={clearFilters}
           onToggle={toggleSelected}
         />
       )}
+      <SearchGeneration key={search.q} query={search.q} result={result} />
     </section>
   );
+}
+
+function SearchGeneration({
+  query,
+  result,
+}: {
+  query: string | undefined;
+  result: ReturnType<typeof useCorrectedSkillSearch>;
+}) {
+  const exposed = useGenerateEntryPoint();
+  const noResults = !result.error && result.data?.no_results && result.fetchStatus === "idle";
+  const [offered, setOffered] = useState(false);
+  if (exposed && noResults && !offered) setOffered(true);
+  if (!exposed && offered) setOffered(false);
+  if (!exposed || !offered || query === undefined) return null;
+  return (
+    <>
+      {!noResults && (
+        <p className="note">
+          此處保留這個搜尋任務的生成草稿與上次操作結果，不代表最新搜尋沒有符合的小工具。
+        </p>
+      )}
+      <GenerateSkill initialTask={query} />
+    </>
+  );
+}
+
+function useSearchContinuation(
+  search: HomeSearch,
+  query: ReturnType<typeof useCorrectedSkillSearch>,
+) {
+  const [request, setRequest] = useState<{ search: HomeSearch; sequence: number }>();
+  const target = useRef<HTMLElement>(null);
+  const current =
+    request &&
+    request.search.q === search.q &&
+    request.search.correction === search.correction &&
+    JSON.stringify(filtersFromSearch(request.search)) === JSON.stringify(filtersFromSearch(search));
+  useContinuationFocus(
+    request ? String(request.sequence) : undefined,
+    Boolean(current && query.data && !query.error && query.fetchStatus === "idle"),
+    target,
+  );
+  return {
+    start(next: Partial<HomeSearch>) {
+      setRequest((previous) => ({
+        search: { ...search, ...next },
+        sequence: (previous?.sequence ?? 0) + 1,
+      }));
+    },
+    bindTarget(element: HTMLElement | null) {
+      target.current = element;
+    },
+  };
 }
 
 function SearchReadState({ query }: { query: ReturnType<typeof useCorrectedSkillSearch> }) {

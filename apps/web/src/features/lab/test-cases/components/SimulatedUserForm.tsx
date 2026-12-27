@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useUpdateTestCase } from "../../testcases.service";
 import type { TestCase } from "../../testcases.service";
 import { MutationError } from "./MutationError";
+import { useTestCaseDraft } from "./TestCaseDraftGuard";
 
 const MAX_FACT_CHARS = 1500; // one-number: simulatedUserFactsChars
 
@@ -17,6 +18,10 @@ export function SimulatedUserForm({ testCase }: { testCase: TestCase }) {
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? testCase.simulated_user_facts.join("\n");
   const save = useUpdateTestCase(testCase.test_case_id);
+  useTestCaseDraft(
+    "simulated-user-facts",
+    text !== testCase.simulated_user_facts.join("\n") || save.isPending,
+  );
   const facts = factsOf(text);
   const tooMany = facts.length > SimulatedUserFactsMaxItems;
   const totalCharacters = facts.reduce((total, fact) => total + Array.from(fact).length, 0);

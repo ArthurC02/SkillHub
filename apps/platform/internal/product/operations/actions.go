@@ -15,9 +15,11 @@ const (
 )
 
 type PreviewCount struct {
-	Key    string `json:"key"`
-	Count  int64  `json:"count"`
-	AtMost bool   `json:"at_most"`
+	Key        string `json:"key"`
+	Count      int64  `json:"count"`
+	AtMost     bool   `json:"at_most"`
+	Unit       string `json:"unit,omitempty"`
+	BatchLimit int32  `json:"batch_limit,omitempty"`
 }
 
 type Preview struct {

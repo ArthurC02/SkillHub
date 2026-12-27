@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { ApiError, userFacingReason, type SessionNotReadyError } from "../../../../core/api/client";
 import { Findings } from "../../../../shared/ui/Findings";
@@ -26,30 +25,28 @@ export function VersionUploadFailure({
   skillId,
   versionId,
   blockedError,
+  resultRef,
 }: {
   error: unknown;
   fileName?: string;
   skillId: string;
   versionId: string;
   blockedError?: SessionNotReadyError;
+  resultRef: (element: HTMLElement | null) => void;
 }) {
-  const failure = useRef<HTMLDivElement>(null);
   const unknown = isVersionUploadResultUnknown(error);
   const findings = readVersionUploadFindings(error);
-  useEffect(() => {
-    failure.current?.focus();
-    failure.current?.scrollIntoView({ block: "center" });
-  }, [error]);
   return (
     <>
       <ReadFailure error={error} what="上傳新版本">
-        <div ref={failure} role="alert" tabIndex={-1} aria-label="上傳新版本結果">
+        <div ref={resultRef} role="alert" tabIndex={-1} aria-label="上傳新版本結果">
           <p className="note version-upload-result">這次送出的檔案：{fileName}</p>
           {unknown ? (
             <>
               <p>無法確認這份檔案是否已存成新版本。請先核對版本與發佈，再決定是否重新送出。</p>
               <p>
                 <Link
+                  tabIndex={0}
                   to="/skills/$skillId/versions/$versionId"
                   params={{ skillId, versionId }}
                   target="_blank"

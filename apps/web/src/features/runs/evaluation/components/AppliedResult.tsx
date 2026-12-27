@@ -45,6 +45,7 @@ export function AppliedResult({
       ) : testCaseId ? (
         <p>
           <Link
+            tabIndex={0}
             ref={continuationRef}
             to="/skills/$skillId/test-cases/$testCaseId/runs/new"
             params={{ skillId: result.skill_id, testCaseId }}
@@ -61,6 +62,7 @@ export function AppliedResult({
       )}
       <p>
         <Link
+          tabIndex={0}
           ref={sourceConfirmed && testCaseId ? undefined : continuationRef}
           to="/skills/$skillId/versions/$versionId"
           params={{ skillId: result.skill_id, versionId: result.version_id }}

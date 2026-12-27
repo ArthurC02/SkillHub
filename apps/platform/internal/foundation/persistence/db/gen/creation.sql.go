@@ -49,16 +49,17 @@ func (q *Queries) AdvanceCreationSession(ctx context.Context, arg AdvanceCreatio
 }
 
 const appendCreationEvent = `-- name: AppendCreationEvent :exec
-INSERT INTO creation_session_events(session_id,workspace_id,revision,event_type,state)
-VALUES($1,$2,$3,$4,$5::text)
+INSERT INTO creation_session_events(session_id,workspace_id,revision,event_type,state,trace_details)
+VALUES($1,$2,$3,$4,$5::text,$6)
 `
 
 type AppendCreationEventParams struct {
-	SessionID   pgtype.UUID
-	WorkspaceID pgtype.UUID
-	Revision    int64
-	EventType   string
-	State       string
+	SessionID    pgtype.UUID
+	WorkspaceID  pgtype.UUID
+	Revision     int64
+	EventType    string
+	State        string
+	TraceDetails []byte
 }
 
 func (q *Queries) AppendCreationEvent(ctx context.Context, arg AppendCreationEventParams) error {
@@ -68,6 +69,7 @@ func (q *Queries) AppendCreationEvent(ctx context.Context, arg AppendCreationEve
 		arg.Revision,
 		arg.EventType,
 		arg.State,
+		arg.TraceDetails,
 	)
 	return err
 }
@@ -173,6 +175,41 @@ func (q *Queries) CreationSessionRevisions(ctx context.Context, arg CreationSess
 		return nil, err
 	}
 	return items, nil
+}
+
+const creationTraceCoverage = `-- name: CreationTraceCoverage :one
+SELECT count(*)::bigint AS total_events,
+       count(*) FILTER (WHERE trace_details IS NULL)::bigint AS details_missing,
+       coalesce(min(revision), 0)::bigint AS first_revision,
+       coalesce(max(revision), 0)::bigint AS last_revision
+FROM creation_session_events
+WHERE session_id = $1 AND workspace_id = $2
+  AND revision <= $3
+`
+
+type CreationTraceCoverageParams struct {
+	SessionID       pgtype.UUID
+	WorkspaceID     pgtype.UUID
+	ThroughRevision int64
+}
+
+type CreationTraceCoverageRow struct {
+	TotalEvents    int64
+	DetailsMissing int64
+	FirstRevision  int64
+	LastRevision   int64
+}
+
+func (q *Queries) CreationTraceCoverage(ctx context.Context, arg CreationTraceCoverageParams) (CreationTraceCoverageRow, error) {
+	row := q.db.QueryRow(ctx, creationTraceCoverage, arg.SessionID, arg.WorkspaceID, arg.ThroughRevision)
+	var i CreationTraceCoverageRow
+	err := row.Scan(
+		&i.TotalEvents,
+		&i.DetailsMissing,
+		&i.FirstRevision,
+		&i.LastRevision,
+	)
+	return i, err
 }
 
 const deleteExpiredCreationSessions = `-- name: DeleteExpiredCreationSessions :execrows
@@ -459,6 +496,63 @@ func (q *Queries) ListCreationSessionsForVersion(ctx context.Context, arg ListCr
 	return items, nil
 }
 
+const listCreationTraceEvents = `-- name: ListCreationTraceEvents :many
+SELECT revision, event_type, state, created_at, trace_details
+FROM creation_session_events
+WHERE session_id = $1 AND workspace_id = $2
+  AND revision > $3 AND revision <= $4
+ORDER BY revision
+LIMIT $5
+`
+
+type ListCreationTraceEventsParams struct {
+	SessionID       pgtype.UUID
+	WorkspaceID     pgtype.UUID
+	AfterRevision   int64
+	ThroughRevision int64
+	PageSize        int32
+}
+
+type ListCreationTraceEventsRow struct {
+	Revision     int64
+	EventType    string
+	State        *string
+	CreatedAt    pgtype.Timestamptz
+	TraceDetails []byte
+}
+
+func (q *Queries) ListCreationTraceEvents(ctx context.Context, arg ListCreationTraceEventsParams) ([]ListCreationTraceEventsRow, error) {
+	rows, err := q.db.Query(ctx, listCreationTraceEvents,
+		arg.SessionID,
+		arg.WorkspaceID,
+		arg.AfterRevision,
+		arg.ThroughRevision,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCreationTraceEventsRow
+	for rows.Next() {
+		var i ListCreationTraceEventsRow
+		if err := rows.Scan(
+			&i.Revision,
+			&i.EventType,
+			&i.State,
+			&i.CreatedAt,
+			&i.TraceDetails,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStalledCreationSessions = `-- name: ListStalledCreationSessions :many
 SELECT id, workspace_id, state, revision, snapshot, created_at, updated_at, expires_at FROM creation_sessions
 WHERE state = ANY($1::text[]) AND updated_at < $2
@@ -532,4 +626,60 @@ DELETE FROM creation_sessions WHERE workspace_id=$1
 func (q *Queries) PurgeCreationWorkspace(ctx context.Context, workspaceID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeCreationWorkspace, workspaceID)
 	return err
+}
+
+const summarizeCreationCosts = `-- name: SummarizeCreationCosts :one
+WITH observed AS (
+    SELECT snapshot #> '{snapshot,spent_usd}' AS spent,
+           snapshot #> '{snapshot,reserved_usd}' AS reserved,
+           snapshot #> '{snapshot,usage_unknown}' AS usage_unknown
+    FROM creation_sessions
+    WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz
+      AND expires_at > $2::timestamptz
+), amounts AS (
+    SELECT CASE WHEN jsonb_typeof(spent) = 'number' THEN (spent #>> '{}')::numeric END AS spent,
+           CASE WHEN jsonb_typeof(reserved) = 'number' THEN (reserved #>> '{}')::numeric END AS reserved,
+           usage_unknown
+    FROM observed
+), classified AS (
+    SELECT spent, CASE
+        WHEN spent IS NULL OR reserved IS NULL OR spent < 0 OR reserved < 0
+          OR greatest(spent, reserved) > 1.7976931348623157e308
+          OR usage_unknown IS DISTINCT FROM 'false'::jsonb THEN 'unknown'
+        WHEN reserved > 0 THEN 'unsettled'
+        ELSE 'known' END AS coverage
+    FROM amounts
+)
+SELECT count(*) FILTER (WHERE coverage = 'known')::bigint AS known,
+       count(*) FILTER (WHERE coverage = 'unsettled')::bigint AS unsettled,
+       count(*) FILTER (WHERE coverage = 'unknown')::bigint AS unknown,
+       coalesce(sum(spent) FILTER (WHERE coverage = 'known'), 0)::double precision AS known_usd,
+       coalesce(max(spent) FILTER (WHERE coverage = 'known'), 0)::double precision AS max_known_usd
+FROM classified
+`
+
+type SummarizeCreationCostsParams struct {
+	Since pgtype.Timestamptz
+	Until pgtype.Timestamptz
+}
+
+type SummarizeCreationCostsRow struct {
+	Known       int64
+	Unsettled   int64
+	Unknown     int64
+	KnownUsd    float64
+	MaxKnownUsd float64
+}
+
+func (q *Queries) SummarizeCreationCosts(ctx context.Context, arg SummarizeCreationCostsParams) (SummarizeCreationCostsRow, error) {
+	row := q.db.QueryRow(ctx, summarizeCreationCosts, arg.Since, arg.Until)
+	var i SummarizeCreationCostsRow
+	err := row.Scan(
+		&i.Known,
+		&i.Unsettled,
+		&i.Unknown,
+		&i.KnownUsd,
+		&i.MaxKnownUsd,
+	)
+	return i, err
 }

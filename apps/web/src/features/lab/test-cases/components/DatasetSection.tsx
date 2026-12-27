@@ -1,13 +1,14 @@
 import { Loading } from "../../../../shared/ui/Loading";
 import { Timestamp } from "../../../../shared/ui/Timestamp";
 import { ReadFailure } from "../../../../shared/ui/LoginRequired";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useDeleteDataset, useTestCaseDatasets } from "../../testcases.service";
 import { ConfirmDelete } from "../../../../shared/ui/ConfirmDelete";
 import { bytes } from "../../../../shared/format";
 import { MutationError } from "./MutationError";
 import { ListFreshness } from "../../../../shared/ui/ListFreshness";
+import { useContinuationFocus } from "../../../../shared/ui/useContinuationFocus";
 
 export function DatasetSection({
   testCaseId,
@@ -19,7 +20,7 @@ export function DatasetSection({
   const datasets = useTestCaseDatasets(testCaseId);
   const reading = datasets.fetchStatus !== "idle";
   const readableDatasets = datasets.isSuccess && !reading ? datasets.data : undefined;
-  const [message, setMessage] = useState("");
+  const [fileName, setFileName] = useState("");
   const remove = useDeleteDataset(testCaseId);
   const refresh = async () => {
     await datasets.refetch();
@@ -35,6 +36,7 @@ export function DatasetSection({
       </h2>
       <p>
         <Link
+          tabIndex={0}
           to="/lab/test-cases/$testCaseId/datasets"
           params={{ testCaseId }}
           search={{ version: versionId }}
@@ -64,7 +66,7 @@ export function DatasetSection({
       )}
       {readableDatasets &&
         (readableDatasets.datasets.length === 0 ? (
-          <p>還沒有上傳任何檔案。</p>
+          <p>目前沒有可用的檔案。可以上傳檔案，再繼續試跑。</p>
         ) : (
           <>
             <p className="note">
@@ -83,8 +85,9 @@ export function DatasetSection({
                     scopeId={`dataset-delete-scope-${d.dataset_id}`}
                     scope={
                       <>
-                        會刪掉 <strong>{d.file_name}</strong> 的檔案本體，儲存的位元組會被移除，
-                        之後的試跑讀不到它。沒有回收桶也沒有保留期，刪了就沒有備份可以還原。
+                        會刪除 <strong>{d.file_name}</strong>
+                        ，之後的試跑不再提供它；實際儲存清理由平台處理。
+                        沒有回收桶也沒有保留期，無法復原。
                         已經跑過的試跑紀錄不受影響——它們的快照仍保留這個檔案的名稱與內容雜湊，
                         所以那些試跑紀錄仍可追溯，只是不再可重現。這個測試題本身與其他檔案都還在；
                         要連草稿一起刪，在這一頁最下面的「刪除這個測試題」。
@@ -92,11 +95,10 @@ export function DatasetSection({
                     }
                     pending={remove.isPending}
                     onAsk={() => remove.reset()}
-                    onConfirm={() =>
-                      remove.mutate(d.dataset_id, {
-                        onSuccess: (result) => setMessage(result.note),
-                      })
-                    }
+                    onConfirm={() => {
+                      setFileName(d.file_name);
+                      remove.mutate(d.dataset_id);
+                    }}
                     label="刪除這個檔案"
                     confirmLabel="確認刪除這個檔案"
                   />
@@ -108,8 +110,40 @@ export function DatasetSection({
             </ul>
           </>
         ))}
-      {message && <p role="status">{message}</p>}
-      <MutationError error={remove.error} what="這個檔案" fallback="刪除沒有成功，可以再試一次。" />
+      <DatasetDeletionResult remove={remove} fileName={fileName} />
     </>
+  );
+}
+
+function DatasetDeletionResult({
+  remove,
+  fileName,
+}: {
+  remove: ReturnType<typeof useDeleteDataset>;
+  fileName: string;
+}) {
+  const result = useRef<HTMLDivElement>(null);
+  useContinuationFocus(
+    remove.submittedAt ? String(remove.submittedAt) : undefined,
+    !remove.isPending && (remove.isSuccess || Boolean(remove.error)),
+    result,
+  );
+  if (!remove.isSuccess && !remove.error) return null;
+  return (
+    <div ref={result} tabIndex={-1} aria-label="刪除檔案結果">
+      {remove.error && <p className="note">檔案：{fileName}</p>}
+      {remove.isSuccess && (
+        <p role="status">
+          已刪除「{fileName}
+          」，之後的試跑不再提供這個檔案。快照與歷史試跑紀錄保留；其他檔案與測試題不受影響。
+        </p>
+      )}
+      <MutationError
+        error={remove.error}
+        what="刪除這個檔案"
+        fallback="刪除沒有成功，可以再試一次。"
+        unknown={`「${fileName}」的刪除結果尚未確認。請核對重讀的檔案清單；仍列出時，再自行決定是否刪除。`}
+      />
+    </div>
   );
 }

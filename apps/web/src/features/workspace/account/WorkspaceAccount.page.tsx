@@ -38,10 +38,16 @@ export function WorkspaceAccount() {
     <section className="account-page">
       <h1>帳號</h1>
 
-      {me.isPending && <Loading what="帳號資料" />}
-      {!me.isPending && (request.isPending || cancel.isPending || me.isFetching) && (
-        <p role="status">正在確認最新帳號狀態…</p>
+      {me.isPending && <Loading what="帳號資料" paused={me.fetchStatus === "paused"} />}
+      {!me.isPending && me.fetchStatus === "paused" && (
+        <p role="status">等待連線以確認最新帳號狀態；恢復連線後會繼續讀取。</p>
       )}
+      {!me.isPending &&
+        (request.isPending ||
+          cancel.isPending ||
+          (me.fetchStatus !== "paused" && me.isFetching)) && (
+          <p role="status">正在確認最新帳號狀態…</p>
+        )}
       {message && <p role="status">{message}</p>}
       {request.error && (
         <ReadFailure error={request.error} what="帳號刪除申請">
@@ -91,7 +97,7 @@ export function WorkspaceAccount() {
               />
             ) : (
               <p data-role="reason">
-                {!request.isPending && !cancel.isPending && !me.isFetching && (
+                {!request.isPending && !cancel.isPending && me.fetchStatus === "idle" && (
                   <span role="status">目前沒有刪除申請。</span>
                 )}
                 <ConfirmDelete
@@ -142,6 +148,7 @@ function AccountReadFailure({
       heading="帳號"
       error={query.error}
       what="帳號資料"
+      paused={query.fetchStatus === "paused"}
       retry={() => void query.refetch()}
       retrying={query.isFetching}
     >

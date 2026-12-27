@@ -7,11 +7,13 @@ export function UploadRulesFacts({
   used,
   usageFailed = false,
   testCase,
+  version,
 }: {
   limits: DatasetLimits;
   used: TestCaseUsage | undefined;
   usageFailed?: boolean;
   testCase: string;
+  version?: string;
 }) {
   return (
     <dl data-role="evidence">
@@ -28,7 +30,12 @@ export function UploadRulesFacts({
             {testCase === "" ? (
               "測試題頁的「測試資料」那一節"
             ) : (
-              <Link to="/lab/test-cases/$testCaseId" params={{ testCaseId: testCase }}>
+              <Link
+                to="/lab/test-cases/$testCaseId"
+                params={{ testCaseId: testCase }}
+                search={{ version }}
+                tabIndex={0}
+              >
                 這個測試題的「測試資料」那一節
               </Link>
             )}

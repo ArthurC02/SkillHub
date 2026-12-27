@@ -10,6 +10,7 @@ RUN git init -q . \
 RUN --mount=type=cache,target=/go/pkg/mod \
     go get google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 \
         go.opentelemetry.io/otel/sdk@v1.45.0 github.com/go-jose/go-jose/v4@v4.1.6 \
+        github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/wal-g ./main/pg
 
@@ -21,10 +22,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/gosu .
 
-FROM pgvector/pgvector:pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+FROM pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 openssl libssl3 \
+RUN apt-get -o Acquire::Retries=0 update \
+    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade \
+        apt libapt-pkg6.0 libpcre2-8-0 openssl libssl3 \
         perl-base perl libperl5.36 perl-modules-5.36 libsasl2-2 libsasl2-modules-db \
     && rm -rf /var/lib/apt/lists/*
 

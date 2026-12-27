@@ -2,12 +2,13 @@ import type { Labelled } from "../../../core/api/types";
 import { StateIcon } from "../../../shared/ui/StateIcon";
 import { VERDICT_BADGE } from "./RunVerdict.model";
 
-const NOTE_SHOWN = new Set(["not_evaluated", "evaluating", "evaluation_failed", "undetermined"]);
-
 export function RunVerdict({ verdict }: { verdict: Labelled }) {
+  const badge = Object.hasOwn(VERDICT_BADGE, verdict.value)
+    ? VERDICT_BADGE[verdict.value]
+    : undefined;
   return (
     <>
-      <span className={VERDICT_BADGE[verdict.value] ?? "badge badge-unverified"}>
+      <span className={badge ?? "badge badge-unverified"}>
         {verdict.value === "met" ? (
           <StateIcon state="pass" />
         ) : verdict.value === "not_met" ? (
@@ -17,7 +18,7 @@ export function RunVerdict({ verdict }: { verdict: Labelled }) {
         )}
         任務判定：{verdict.label}
       </span>
-      {NOTE_SHOWN.has(verdict.value) && <span className="note">{verdict.note}</span>}
+      {!badge && <span className="note">{verdict.note}</span>}
     </>
   );
 }

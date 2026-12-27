@@ -9,12 +9,14 @@ const MAX_VISIBLE_SESSIONS = 50; // one-number: creationSessionList
 export function SessionWorkspaceNav({
   sessionList,
   error,
+  paused,
   currentId,
   busy,
   onPickSession,
 }: {
   sessionList: CreationSession[] | undefined;
   error: unknown;
+  paused: boolean;
   currentId: string;
   busy: boolean;
   onPickSession: (id: string) => void;
@@ -42,8 +44,8 @@ export function SessionWorkspaceNav({
       >
         ＋ 開始新的創作
       </button>
-      <ReadFailure error={error} what="近期創作" />
-      {!error && !sessionList && <Loading what="近期創作" />}
+      <ReadFailure error={error} what="近期創作" paused={paused} />
+      {!error && !sessionList && <Loading what="近期創作" paused={paused} />}
       {visible?.length === 0 && <p className="creation-session-empty">還沒有可續作的創作。</p>}
       {visible && visible.length > 0 && (
         <ul>

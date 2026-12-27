@@ -1,5 +1,5 @@
 import { CriterionCheckValuesItemMaxLength } from "@skillhub/api-client-ts/limits";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { textLengthReason } from "../../../shared/textLength.model";
@@ -28,6 +28,8 @@ type Palette = {
   graders: Grader[];
   gradersReadable: boolean;
   gradersStatusId: string;
+  gradersFetchStatus: ReturnType<typeof useGraders>["fetchStatus"];
+  refreshGraders: (event: MouseEvent<HTMLButtonElement>) => void;
 };
 
 function describe(node: CheckNode, palette: Palette): string {
@@ -58,56 +60,84 @@ function aggregateProblems(node: CheckNode, found: string[]): string[] {
   return found.filter((problem) => !inline.has(problem));
 }
 
-function ValuesField({
-  node,
-  kind,
-  graders,
-  gradersReadable,
-  gradersStatusId,
-  idBase,
-  onChange,
-}: {
+type ValuesFieldProps = {
   node: CheckNode;
   kind: CheckKind;
-  graders: Grader[];
-  gradersReadable: boolean;
-  gradersStatusId: string;
+  palette: Palette;
   idBase: string;
   onChange: (values: string[]) => void;
-}) {
+};
+
+function GraderVersionField({ node, palette, idBase, onChange }: Omit<ValuesFieldProps, "kind">) {
   const values = node.values ?? [];
-  if (node.kind === PROMPT_GRADER) {
-    const missingGrader = Boolean(values[0] && !graders.some((g) => g.version_id === values[0]));
-    return (
-      <p>
-        <label htmlFor={`${idBase}-grader`}>評分器版本</label>{" "}
-        <select
-          id={`${idBase}-grader`}
-          value={values[0] ?? ""}
-          disabled={!gradersReadable}
-          aria-describedby={!gradersReadable ? gradersStatusId : undefined}
-          onChange={(e) => onChange([e.target.value])}
-        >
-          <option value="">選一個評分器</option>
-          {missingGrader && <option value={values[0]}>已指定的版本（名稱未知）</option>}
-          {graders.map((g) => (
-            <option key={g.version_id} value={g.version_id}>
-              {g.name} v{g.version}（{g.scope === "platform" ? "平台通用" : "這個 Workspace"}）
-            </option>
-          ))}
-        </select>{" "}
-        <Link to="/lab/graders">管理評分器</Link>
-        {missingGrader && (
-          <>
-            <br />
-            <span className="note">
-              這份檢查已指定一個版本；名稱尚未取得，重新選取才會更換版本。
-            </span>
-          </>
-        )}
-      </p>
-    );
-  }
+  const { graders, gradersReadable, gradersStatusId } = palette;
+  const missingGrader = Boolean(values[0] && !graders.some((g) => g.version_id === values[0]));
+  return (
+    <p>
+      <label htmlFor={`${idBase}-grader`}>評分器版本</label>{" "}
+      <select
+        id={`${idBase}-grader`}
+        value={values[0] ?? ""}
+        disabled={!gradersReadable}
+        aria-describedby={
+          !gradersReadable
+            ? gradersStatusId
+            : graders.length === 0
+              ? `${idBase}-graders-update`
+              : undefined
+        }
+        onChange={(e) => onChange([e.target.value])}
+      >
+        <option value="">選一個評分器</option>
+        {missingGrader && <option value={values[0]}>已指定的版本（名稱未知）</option>}
+        {graders.map((g) => (
+          <option key={g.version_id} value={g.version_id}>
+            {g.name} v{g.version}（{g.scope === "platform" ? "平台通用" : "這個 Workspace"}）
+          </option>
+        ))}
+      </select>{" "}
+      <Link to="/lab/graders" target="_blank" rel="noopener noreferrer" tabIndex={0}>
+        管理評分器（另開分頁）
+      </Link>
+      {gradersReadable && (
+        <>
+          <br />
+          <button
+            type="button"
+            disabled={palette.gradersFetchStatus !== "idle"}
+            onClick={palette.refreshGraders}
+            aria-describedby={`${idBase}-graders-update`}
+          >
+            {palette.gradersFetchStatus === "paused"
+              ? "等待連線更新評分器…"
+              : palette.gradersFetchStatus === "fetching"
+                ? "更新評分器中…"
+                : "更新評分器清單"}
+          </button>{" "}
+          <span
+            id={`${idBase}-graders-update`}
+            className="note"
+            role={graders.length === 0 ? "status" : undefined}
+          >
+            {graders.length === 0 ? "目前沒有可選的評分器版本；" : ""}
+            新增或改版後，回來更新清單。
+          </span>
+        </>
+      )}
+      {missingGrader && (
+        <>
+          <br />
+          <span className="note">這份檢查已指定一個版本；名稱尚未取得，重新選取才會更換版本。</span>
+        </>
+      )}
+    </p>
+  );
+}
+
+function ValuesField({ node, kind, palette, idBase, onChange }: ValuesFieldProps) {
+  const values = node.values ?? [];
+  if (node.kind === PROMPT_GRADER)
+    return <GraderVersionField node={node} palette={palette} idBase={idBase} onChange={onChange} />;
   return (
     <fieldset className="check-editor-values">
       <legend>
@@ -177,6 +207,14 @@ function NodeForm({
     ? atLeastReason(node.at_least ?? 0, (node.values ?? []).length)
     : null;
   const shownProblems = aggregateProblems(node, found);
+  const atLeastProblemNote = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    if (!atLeastProblem) return;
+    const frame = requestAnimationFrame(() => {
+      atLeastProblemNote.current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [atLeastProblem]);
   return (
     <section
       ref={nodeRegion}
@@ -190,9 +228,7 @@ function NodeForm({
         <ValuesField
           node={node}
           kind={kind}
-          graders={palette.graders}
-          gradersReadable={palette.gradersReadable}
-          gradersStatusId={palette.gradersStatusId}
+          palette={palette}
           idBase={idBase}
           onChange={(values) => update({ values })}
         />
@@ -206,10 +242,10 @@ function NodeForm({
             min={0}
             max={(node.values ?? []).length}
             step={1}
-            value={node.at_least ?? 0}
+            value={Number.isNaN(node.at_least) ? "" : (node.at_least ?? 0)}
             aria-invalid={atLeastProblem !== null}
-            aria-describedby={atLeastProblem ? `${idBase}-problems` : undefined}
-            onChange={(e) => update({ at_least: Number(e.target.value) })}
+            aria-describedby={atLeastProblem ? `${idBase}-threshold-problem` : undefined}
+            onInput={(e) => update({ at_least: e.currentTarget.valueAsNumber })}
           />
         </p>
       )}
@@ -233,7 +269,13 @@ function NodeForm({
           aria-label="這個節點還要修正"
         >
           {shownProblems.map((p) => (
-            <li key={p}>{p}</li>
+            <li
+              key={p}
+              id={p === atLeastProblem ? `${idBase}-threshold-problem` : undefined}
+              ref={p === atLeastProblem ? atLeastProblemNote : undefined}
+            >
+              {p}
+            </li>
           ))}
         </ul>
       )}
@@ -300,6 +342,25 @@ function Outline({
   );
 }
 
+function useGraderRefresh(graders: ReturnType<typeof useGraders>, statusId: string) {
+  const origin = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (graders.fetchStatus !== "idle" || !origin.current) return;
+    if (document.activeElement === origin.current || document.activeElement === document.body) {
+      const feedback = graders.error ? document.getElementById(statusId) : origin.current;
+      if (feedback instanceof HTMLElement) {
+        feedback.focus();
+        feedback.scrollIntoView({ block: graders.error ? "center" : "nearest" });
+      }
+    }
+    origin.current = null;
+  }, [graders.error, graders.fetchStatus, statusId]);
+  return (event: MouseEvent<HTMLButtonElement>) => {
+    origin.current = event.currentTarget;
+    void graders.refetch();
+  };
+}
+
 export function CheckEditor({
   value,
   onChange,
@@ -313,6 +374,7 @@ export function CheckEditor({
   const [selected, setSelected] = useState<Path>([]);
   const editorId = useId();
   const gradersStatusId = `${editorId}-graders`;
+  const refreshGraders = useGraderRefresh(graders, gradersStatusId);
 
   const palette: Palette = {
     kinds: kinds.kinds,
@@ -320,6 +382,8 @@ export function CheckEditor({
     graders: graders.error ? [] : (graders.data?.graders ?? []),
     gradersReadable: !graders.isPending && !graders.error,
     gradersStatusId,
+    gradersFetchStatus: graders.fetchStatus,
+    refreshGraders,
   };
 
   const found = problems(value, palette.kinds, {
@@ -381,9 +445,10 @@ export function CheckEditor({
           what="評分器"
           retry={() => void graders.refetch()}
           retrying={graders.isFetching}
+          paused={graders.fetchStatus === "paused"}
           focusTarget={editorId}
         >
-          <p id={gradersStatusId} role="alert">
+          <p id={gradersStatusId} role="alert" tabIndex={-1}>
             暫時無法讀取評分器，版本選擇暫時不可用。請再試一次。
           </p>
         </ReadFailure>

@@ -85,7 +85,7 @@ export function ProposalList() {
           <option value="closed">最近七天結案</option>
         </select>
       </div>
-      {proposals.isPending && <Loading what="提案" />}
+      {proposals.isPending && <Loading what="提案" paused={proposals.fetchStatus === "paused"} />}
       <ReadFailure
         error={proposals.error}
         what="提案"
@@ -99,6 +99,7 @@ export function ProposalList() {
           showWhenIdle
           updatedAt={proposals.dataUpdatedAt}
           fetching={proposals.isFetching}
+          paused={proposals.fetchStatus === "paused"}
           refetch={proposals.refetch}
           subject="提案"
         />

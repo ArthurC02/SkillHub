@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { crc32, inflateRawSync } from "node:zlib";
+import { SEARCH_TOOL, searchEvidence, webSearchTool } from "./web-search.mjs";
 
 const workDir = process.env.SKILLHUB_WORKDIR ?? "/work";
 const outDir = process.env.SKILLHUB_OUTDIR ?? "/out";
@@ -601,7 +602,7 @@ export const ASK_PERSON_SERVER = "skillhub";
 export const ASK_PERSON_TOOL = `mcp__${ASK_PERSON_SERVER}__ask_person`;
 const MAX_QUESTIONS = 3;
 
-export function askPersonServer({ createSdkMcpServer, tool }, z, onAsk) {
+export function askPersonServer({ createSdkMcpServer, tool }, z, onAsk, searchTool) {
   return createSdkMcpServer({
     name: ASK_PERSON_SERVER,
     version: "1.0.0",
@@ -630,6 +631,7 @@ export function askPersonServer({ createSdkMcpServer, tool }, z, onAsk) {
           };
         },
       ),
+      ...(searchTool ? [searchTool] : []),
     ],
   });
 }
@@ -722,7 +724,7 @@ export function standInServers({ createSdkMcpServer, tool }, z, standIns) {
   );
 }
 
-export function agentOptions(dir, askServer, standIns = {}, standInReferences = []) {
+export function agentOptions(dir, askServer, standIns = {}, standInReferences = [], searchAllowed = false) {
   const options = {
     cwd: workDir,
     skills: "all",
@@ -736,6 +738,7 @@ export function agentOptions(dir, askServer, standIns = {}, standInReferences = 
   if (askServer) {
     options.mcpServers = { ...options.mcpServers, [ASK_PERSON_SERVER]: askServer };
     options.allowedTools = [...options.allowedTools, ASK_PERSON_TOOL];
+    if (searchAllowed) options.allowedTools.push(SEARCH_TOOL);
   }
   return options;
 }
@@ -743,6 +746,26 @@ export function agentOptions(dir, askServer, standIns = {}, standInReferences = 
 const isMain = process.argv[1]
   ? pathToFileURL(process.argv[1]).href === import.meta.url
   : false;
+
+if (isMain && process.argv[2] === "--capabilities") {
+  const sdk = JSON.parse(
+    readFileSync(
+      new URL(
+        "./node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  process.stdout.write(
+    JSON.stringify({
+      runtime: "claude_agent_sdk",
+      version: sdk.version,
+      web_search: true,
+    }) + "\n",
+  );
+  process.exit(0);
+}
 
 if (isMain) {
   if (!prompt) {
@@ -850,6 +873,7 @@ if (isMain) {
         outcome: failed ? "failed" : "succeeded",
         duration_ms: durationMs,
         truncated: rendered.truncated,
+        ...(open.name === SEARCH_TOOL ? { search: searchEvidence(block.content, open.input?.query) } : {}),
       },
       failed ? "error" : "ok",
     );
@@ -1018,15 +1042,25 @@ if (isMain) {
   async function streamAgentTurn() {
     const sdk = await import("@anthropic-ai/claude-agent-sdk");
     const { z } = await import("zod");
+    const searchTool = webSearchTool(
+      sdk,
+      z,
+      {
+        tool: process.env.SKILLHUB_SEARCH_TOOL,
+        base: process.env.ANTHROPIC_BASE_URL,
+        key: process.env.ANTHROPIC_AUTH_TOKEN,
+      },
+      stopAfterAsking.signal,
+    );
     const askServer = askPersonServer(sdk, z, (questions) => {
       asked = questions;
       stopAfterAsking.abort();
-    });
+    }, searchTool);
     const references = standIns.map((standIn) => standIn.reference);
     for await (const msg of sdk.query({
       prompt,
       options: {
-        ...agentOptions(artifactDir, askServer, standInServers(sdk, z, standIns), references),
+        ...agentOptions(artifactDir, askServer, standInServers(sdk, z, standIns), references, Boolean(searchTool)),
         abortController: stopAfterAsking,
       },
     })) {

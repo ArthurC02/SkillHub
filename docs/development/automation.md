@@ -37,13 +37,17 @@ Dev Container 以 privileged mode 啟動獨立 DinD daemon，讓 Windows／macOS
 | `task dev`／`dev:core` | 是 | 否 | 否 | Postgres＋SeaweedFS |
 | `task dev:model` | 是 | **是** | 後續模型呼叫會 | 先 fail-closed 檢查 OPENAI/LiteLLM 變數，再啟動 gateway |
 | `task dev:llm` | 否 | **是** | 視後續呼叫而定 | 新簽或保留服務 Virtual Key；啟動前向閘道查證有限、未耗盡的預算，無法確認便拒絕啟動；沒設閘道變數則以空金鑰啟動 |
-| `task clean-mode` | 否 | 否 | 否 | 淨測試模式：內嵌資料庫、行程內物件儲存、本機行程 Driver，不碰閘道 |
+| `task clean-mode` | 否 | 核心模式不需；模型功能需要 | 視模型設定而定 | 啟動內嵌資料庫、行程內物件儲存與本機 Driver，並匯入 demo；沿用模型服務與閘道設定，匯入、搜尋或試跑可能產生模型費用 |
 | `task dev:observability` | 是 | 否 | 否 | `docker compose --profile observability … up -d prometheus`：起一個**開發機**的 Prometheus，讓 `infra/observability/alerts.yml` 真的被求值（不是生產部署） |
 | `task down` | 是 | 否 | 否 | `docker compose … down`：停掉本機基礎設施（不刪 volume）。**它停的是共享的那一組**，唯讀／寫入 SubAgent 一律不得自行執行 |
 | `task gen*` | 是 | 否 | 否 | 固定版本 generator；apply 會改 generated files，check 只寫 `.devctl/` scratch |
 | `task test`／`task ci` | 視測試 | 否 | 否 | 預設不執行 E2E 模型測試；需 secret 的測試維持 opt-in gate |
 
 Bash 能力探測會清空子行程的 `BASH_ENV`，不改動使用者環境；缺少或不可用時只顯示 `WARN`，不阻擋其餘原生命令。Windows 可將 Git Bash 放到 `PATH`，或在已設定的 WSL／Dev Container 內執行 shell task。
+
+淨測試模式會沿用 `.env` 與終端機中的模型設定，不會因為切換資料庫或 Driver 就停用模型。`LLM_SERVICE_URL` 讓匯入使用能力服務進行增強與 embedding；`SKILLHUB_MODEL_GATEWAY_URL` 讓試跑接上閘道。啟動器會列出已配置的連線變數名稱並提醒可能產生費用，不顯示值。未配置能力服務時可以啟動核心程序，但尚未完成增強的匯入內容不進公開目錄。
+
+`DEV_LOGIN=1` 啟用開發登入，與 GitHub 網路是否可達無關。頁面的開發登入名稱預設為 `seed-importer`；清空或只填空白時會留在表單，避免後端的預設名稱使人進入另一個帳號。登入進行中會固定名稱並顯示「登入中…」，失敗後可修改名稱再送出。
 
 `.env.example` 內非空的 Postgres／SeaweedFS 值是公開的 local-only placeholder；production secret 一律留空。不得把 `.env`、key 值或 doctor 以外的環境 dump 放進回覆或 log。
 

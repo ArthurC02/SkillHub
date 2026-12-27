@@ -3,6 +3,14 @@ import type { DownloadArtifact } from "../packaging.service";
 import { bytes } from "../../../shared/format";
 import { Timestamp } from "../../../shared/ui/Timestamp";
 
+function artifactLabel(artifact: DownloadArtifact) {
+  if (artifact.plugin) return "組合小工具（Plugin）";
+  if (artifact.target === "standard") return "標準套件";
+  if (artifact.target === "claude-code" || artifact.target === "claude-agent-sdk")
+    return `安裝設定（${artifact.target}）`;
+  return artifact.target;
+}
+
 export function DownloadArtifactFacts({ artifact }: { artifact: DownloadArtifact }) {
   const expired = artifact.serve_state.value === "expired";
   const lost = artifact.serve_state.value === "lost";
@@ -11,7 +19,8 @@ export function DownloadArtifactFacts({ artifact }: { artifact: DownloadArtifact
   return (
     <>
       <p>
-        <strong>{artifact.file_name}</strong> <span className="badge">{artifact.target}</span>{" "}
+        <strong>{artifact.file_name}</strong>{" "}
+        <span className="badge">{artifactLabel(artifact)}</span>{" "}
         <span className="badge">{artifact.includes_test_cases ? "含測試題" : "不含測試題"}</span>{" "}
         {(expired || lost || purged) && (
           <span className="badge badge-expired">
@@ -31,7 +40,7 @@ export function DownloadArtifactFacts({ artifact }: { artifact: DownloadArtifact
       <p className="note">
         {expired ? (
           <>
-            已於 <Timestamp at={artifact.expires_at} /> 到期，檔案已刪除，這筆紀錄保留。
+            已於 <Timestamp at={artifact.expires_at} /> 到期，不再提供下載，這筆紀錄保留。
           </>
         ) : artifact.serve_state.note ? (
           artifact.serve_state.note
@@ -45,6 +54,7 @@ export function DownloadArtifactFacts({ artifact }: { artifact: DownloadArtifact
       <details>
         <summary>雜湊與打包器版本</summary>
         <ul className="note">
+          <li>打包目標識別碼：{artifact.target}</li>
           <li>
             內容雜湊（SHA-256，對整包 zip 的位元組算的；下載回去對檔案算一次 SHA-256
             應該得到同一串）：<code>{artifact.content_hash}</code>
@@ -77,8 +87,9 @@ export function DownloadArtifactFacts({ artifact }: { artifact: DownloadArtifact
             </li>
           ) : (
             <li>
-              小工具 Version ID：<code>{artifact.skill_version_id}</code>（v
-              {artifact.version_number}）
+              小工具 Version ID：
+              {artifact.skill_version_id ? <code>{artifact.skill_version_id}</code> : "未提供"}
+              {artifact.version_number !== undefined && `（v${artifact.version_number}）`}
             </li>
           )}
         </ul>

@@ -22,7 +22,7 @@ tasks:
       - docker compose --env-file .env --profile model -f infra/compose/docker-compose.yml up -d
 
   clean-mode:
-    desc: Start the clean test mode and upload the demo skills once the API answers; the catalog shows them only while apps/llm is up (dev:model, dev:llm)
+    desc: Start clean mode with demo imports; inherits model settings and may incur model charges
     cmd: node tools/cleanmode/start.mjs --seed
 
   dev:observability:
@@ -111,7 +111,7 @@ tasks:
   test:runtime-script:
     desc: Run the sandbox workload script's own tests, including its zip extractor's refusals
     # An explicit file: node --test <dir> uses the CJS resolver and fails on Windows.
-    cmd: node --test infra/images/runtime-agent-sdk/run.test.mjs
+    cmd: node --test infra/images/runtime-agent-sdk/run.test.mjs infra/images/runtime-agent-sdk/web-search.test.mjs
 
   test:judge-rubric:
     desc: Run the Judge evidence-citation regression; pure functions, no model, no database

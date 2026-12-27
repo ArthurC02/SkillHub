@@ -68,7 +68,9 @@ for (const owner of owners) {
             await expect(section).not.toContainText("尚未確認註冊");
           } else {
             if (outcome === "read-error") {
-              await expect(section.getByRole("alert")).toContainText("暫時無法讀取發佈者");
+              await expect(
+                section.getByRole("alert").filter({ hasText: "暫時無法讀取發佈者" }),
+              ).toBeVisible();
               await expect(input).toHaveCount(0);
               await expect(section).not.toContainText("還沒有註冊發佈者名稱");
               await section.getByRole("button", { name: "再試一次", exact: true }).click();
@@ -76,8 +78,8 @@ for (const owner of owners) {
             await expect(input).toHaveValue("kept-namespace");
             await expect(section.getByRole("alert")).toHaveText(
               outcome === "refused"
-                ? "這個名稱已經被別人取走了，換一個名稱再試一次。"
-                : "尚未確認註冊是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。",
+                ? "註冊「kept-namespace」：這個名稱已經被別人取走了，換一個名稱再試一次。"
+                : "註冊「kept-namespace」：尚未確認註冊是否已完成；請先確認最新狀態，再決定是否重送。",
             );
           }
           await expect(heading).toBeFocused();

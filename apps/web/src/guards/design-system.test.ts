@@ -81,8 +81,11 @@ test("§2.9: the absence words the app may render are the document's table, minu
   expect(from, "system.md has no section 2.9").toBeGreaterThan(-1);
   const next = doc.indexOf("### ", from + 4);
   const table = doc.slice(from, next === -1 ? doc.length : next);
-  const stated = [...table.matchAll(/^\| `([^`]+)` \|/gm)].map(([, word]) => word);
+  const stated = [...table.matchAll(/^\|[ \t]*`([^`]+)`[ \t]*\|/gm)].map(([, word]) => word);
   expect(stated, "§2.9 parsed no word — the table or the regex moved").toContain("未測量");
+  expect(stated, "a readable record may omit a value without proving it never existed").toContain(
+    "未記錄",
+  );
   expect(stated, "§2.9 lost the real zero, which is the row this test subtracts").toContain("0");
   expect(new Set(ABSENCE_WORDS)).toEqual(new Set(stated.filter((word) => word !== "0")));
 });
@@ -545,7 +548,7 @@ const OWN_FAILURE_COPY: Record<string, string> = {
     "would render the one sentence that is certainly wrong",
 };
 
-test("IA-6: a page that writes its own read-failure sentence has to be listed", () => {
+test("read failures: a page that writes its own read-failure sentence has to be listed", () => {
   const offenders: string[] = [];
   let scanned = 0;
 

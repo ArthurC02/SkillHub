@@ -224,8 +224,8 @@ export function AdminDispatch() {
 
   return (
     <AdminPage heading="派送煞車">
-      {status.isPending && <Loading what="派送狀態" />}
-      <ReadFailure error={status.error} what="派送狀態" />
+      {status.isPending && <Loading what="派送狀態" paused={status.fetchStatus === "paused"} />}
+      <ReadFailure error={status.error} what="派送狀態" paused={status.fetchStatus === "paused"} />
       <p className="note">
         {status.data && !status.error && (
           <>
@@ -233,8 +233,16 @@ export function AdminDispatch() {
             <Timestamp at={new Date(status.dataUpdatedAt).toISOString()} relative />。{" "}
           </>
         )}
-        <button type="button" disabled={status.isFetching} onClick={() => void status.refetch()}>
-          {status.isFetching ? "重新整理中…" : "重新整理派送狀態"}
+        <button
+          type="button"
+          disabled={status.isFetching || status.fetchStatus === "paused"}
+          onClick={() => void status.refetch()}
+        >
+          {status.fetchStatus === "paused"
+            ? "等待連線…"
+            : status.isFetching
+              ? "重新整理中…"
+              : "重新整理派送狀態"}
         </button>
       </p>
       {status.data && !status.error && <DispatchOverview status={status.data} />}

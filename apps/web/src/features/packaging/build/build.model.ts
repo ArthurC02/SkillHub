@@ -2,7 +2,9 @@ import type {
   CreatedDownloadArtifact,
   PackagingTarget,
   PackagingTargetId,
+  DownloadRequest,
 } from "../packaging.service";
+import { matchesDownloadRequest } from "../packaging-result.model";
 
 export function resolveTarget(
   chosen: PackagingTargetId | "",
@@ -15,12 +17,24 @@ export function resolveTarget(
 export function matchingBuiltArtifact(
   build: {
     data: CreatedDownloadArtifact | undefined;
-    variables: { versionId: string } | undefined;
+    variables: DownloadRequest | undefined;
   },
   skillId: string,
-  versionId: string,
 ): CreatedDownloadArtifact | null {
-  return build.data?.skill_id === skillId && build.variables?.versionId === versionId
+  return build.data &&
+    build.variables &&
+    matchesDownloadRequest(build.data, skillId, build.variables)
     ? build.data
     : null;
+}
+
+export function samePackageSettings(
+  submitted: DownloadRequest | undefined,
+  current: DownloadRequest,
+) {
+  return (
+    submitted?.versionId.toLowerCase() === current.versionId.toLowerCase() &&
+    submitted.target === current.target &&
+    submitted.includeTestCases === current.includeTestCases
+  );
 }

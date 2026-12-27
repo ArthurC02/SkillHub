@@ -57,9 +57,10 @@ export function FilterControls({
       </label>
 
       <label>
-        來源層級
+        <span id="filter-label-tier">來源層級</span>
         <select
           value={filters.tier ?? ""}
+          aria-labelledby="filter-label-tier"
           aria-describedby="filter-why-tier"
           onChange={(event) =>
             onChange({ tier: (event.target.value || undefined) as SearchFilters["tier"] })
@@ -76,9 +77,10 @@ export function FilterControls({
       </label>
 
       <label>
-        類別
+        <span id="filter-label-category">類別</span>
         <select
           value={filters.category ?? ""}
+          aria-labelledby="filter-label-category"
           aria-describedby="filter-why-category"
           onChange={(event) =>
             onChange({ category: (event.target.value || undefined) as SearchFilters["category"] })
@@ -96,8 +98,12 @@ export function FilterControls({
 
       {UNAVAILABLE_FILTERS.map(({ key, label, reason }) => (
         <label key={key} title={reason}>
-          {label}
-          <select disabled aria-describedby={`filter-why-${key}`}>
+          <span id={`filter-label-${key}`}>{label}</span>
+          <select
+            disabled
+            aria-labelledby={`filter-label-${key}`}
+            aria-describedby={`filter-why-${key}`}
+          >
             <option>無法篩選</option>
           </select>
           <span id={`filter-why-${key}`} className="note">

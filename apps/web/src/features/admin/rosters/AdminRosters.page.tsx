@@ -8,13 +8,21 @@ export function AdminRosters() {
   const rosters = useRosters();
   return (
     <AdminPage heading="名冊" lede="要改名冊只能改部署設定再重啟，後台不提供編輯。">
-      {rosters.isPending && <Loading what="名冊" />}
-      <ReadFailure error={rosters.error} what="名冊">
+      {rosters.isPending && <Loading what="名冊" paused={rosters.fetchStatus === "paused"} />}
+      <ReadFailure error={rosters.error} what="名冊" paused={rosters.fetchStatus === "paused"}>
         <p role="alert">
           暫時無法讀取名冊。{rosters.data ? "先前載入的名冊已隱藏。" : "請稍後再試。"}
         </p>
-        <button type="button" disabled={rosters.isFetching} onClick={() => void rosters.refetch()}>
-          {rosters.isFetching ? "重新讀取中…" : "再試一次"}
+        <button
+          type="button"
+          disabled={rosters.isFetching || rosters.fetchStatus === "paused"}
+          onClick={() => void rosters.refetch()}
+        >
+          {rosters.fetchStatus === "paused"
+            ? "等待連線…"
+            : rosters.isFetching
+              ? "重新讀取中…"
+              : "再試一次"}
         </button>
       </ReadFailure>
       {rosters.data && !rosters.error && (
@@ -24,6 +32,7 @@ export function AdminRosters() {
             showWhenIdle
             updatedAt={rosters.dataUpdatedAt}
             fetching={rosters.isFetching}
+            paused={rosters.fetchStatus === "paused"}
             refetch={rosters.refetch}
             subject="名冊"
           />

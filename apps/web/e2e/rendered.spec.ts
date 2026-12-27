@@ -21,6 +21,7 @@ import {
   CATALOG,
   OTHER_RUN,
   PUBLICATION,
+  PUBLIC_PUBLICATION,
   PUBLISHER,
   RUN,
   RUNS,
@@ -31,12 +32,50 @@ import {
   TEST_CASE,
   VERSION,
   platformResponse,
+  skillDetail,
 } from "../src/testing/fixtures/platform";
 import { PHONE_ROUTES, ROUTES } from "./routes";
 import { stubPlatform } from "./stub";
 import { creationSnapshot } from "../src/testing/fixtures/creation";
 
 const lookupTest = test.extend({ trace: "retain-on-failure" });
+
+for (const view of ["skill", "publication"] as const) {
+  test(`an unknown License source keeps the ${view} page usable`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await stubPlatform(page);
+    if (view === "skill") {
+      const detail = skillDetail(SKILL, "PDF Summariser");
+      await page.route(`**/api/skills/${SKILL}`, (route) =>
+        route.fulfill({
+          json: { ...detail, license: { ...detail.license, source: "__proto__" } },
+        }),
+      );
+    } else {
+      await page.route(`**/publications/${PUBLISHER}/${PUBLICATION}`, (route) =>
+        route.fulfill({
+          json: {
+            ...PUBLIC_PUBLICATION,
+            release: {
+              ...PUBLIC_PUBLICATION.release,
+              license: { expression: "MIT", source: "__proto__" },
+            },
+          },
+        }),
+      );
+    }
+    await page.goto(view === "skill" ? `/skills/${SKILL}` : `/p/${PUBLISHER}/${PUBLICATION}`);
+    await expect(page.getByRole("heading", { name: "PDF Summariser", exact: true })).toBeVisible();
+    const source = page.locator("main .badge-license-source");
+    await expect(source).toHaveText("__proto__");
+    await expect(source).toHaveClass("badge badge-license-source");
+    await expect(page.locator("main .license-expression")).toHaveText("MIT");
+    await expect(page.locator("main .action")).toHaveCount(1);
+    await expect(page.locator("main .action")).toBeVisible();
+    await source.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`license-source-${view}-phone.png`) });
+  });
+}
 
 async function stubCreationContinuations(page: Page) {
   await stubPlatform(page);
@@ -2613,6 +2652,7 @@ test.describe("QA-008 real layout: 表格與段落寬度", () => {
     await stubPlatform(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/skills/${SKILL}`);
+    await expect(page.getByRole("heading", { name: "PDF Summariser", exact: true })).toBeVisible();
     await expect(page.locator("a.action").first()).toBeVisible();
 
     const boxes = await page.evaluate(() =>
@@ -2750,19 +2790,6 @@ test.describe("QA-008 real layout: 選中狀態與資料完整性", () => {
     expect(selected.weight).toBeGreaterThanOrEqual(600);
   });
 
-  test("the account visual fixture is a complete success state", async ({ page }) => {
-    await stubPlatform(page);
-    await page.goto("/workspace/account");
-
-    await expect(page.getByText("目前餘額 120 點")).toBeVisible();
-    await expect(page.getByText("還沒有任何點數進出。這裡是空的代表沒有發生過")).toBeVisible();
-    await expect(
-      page.getByText("帳號、小工具、版本、試跑紀錄、Trace、評估與打包下載會刪除"),
-    ).toBeVisible();
-    await expect(page.locator('main [role="alert"]')).toHaveCount(0);
-    await expect(page.locator("main")).not.toContainText("not found");
-  });
-
   test("a disclaimer beside a badge is not fused to it", async ({ page }) => {
     await stubPlatform(page);
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -2818,6 +2845,40 @@ test.describe("QA-008 real layout: 選中狀態與資料完整性", () => {
       return bad;
     });
     expect(same, `fact and qualifier share a colour: ${same.join(" / ")}`).toEqual([]);
+  });
+});
+
+test("QA-008 real layout: the account visual fixture is a complete success state", async ({
+  page,
+}) => {
+  await stubPlatform(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/workspace/account");
+
+  await expect(page.getByText("目前餘額 120 點")).toBeVisible();
+  await expect(page.getByText("目前沒有可顯示的點數紀錄。")).toBeVisible();
+  const guidance = page.locator('section[aria-label="點數紀錄"] [data-role="caveat"]');
+  await expect(guidance).toBeVisible();
+  await expect(guidance).toContainText("這裡列的是真正扣掉與入帳的點數");
+  await expect(guidance).toContainText("花了多少，以這裡為準。");
+  await expect(guidance).toContainText("標示「估計」的那一筆");
+  await expect(page.locator("main")).not.toContainText("目前沒有點數進出紀錄。");
+  await expect(page.locator("main")).not.toContainText("沒有發生過");
+  await expect(
+    page.getByText("帳號、小工具、版本、試跑紀錄、Trace、評估與打包下載會刪除"),
+  ).toBeVisible();
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("not found");
+  await page.screenshot({
+    path: test.info().outputPath("account-empty-statement.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(guidance).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.screenshot({
+    path: test.info().outputPath("account-empty-statement-phone.png"),
+    fullPage: true,
   });
 });
 
@@ -3105,7 +3166,9 @@ test.describe("catalog search product visibility", () => {
 });
 
 test.describe("the fourth disclosure: a Tip in a real engine", () => {
-  test("a Tip opens without moving a neighbour, and Escape closes it", async ({ page }) => {
+  test("a Tip opens without moving a neighbour and returns focus from its content on Escape", async ({
+    page,
+  }, testInfo) => {
     await stubPlatform(page);
     await page.route(`**/runs/${RUN}/trace`, (route) => {
       const { body, status } = platformResponse(route.request().url());
@@ -3113,28 +3176,38 @@ test.describe("the fourth disclosure: a Tip in a real engine", () => {
     });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/runs/${RUN}`);
+    await expect(page.getByRole("button", { name: "取消這次試跑", exact: true })).toBeVisible();
 
     const trigger = page.locator("button.tip-trigger");
     await expect(trigger).toHaveCount(1);
     await expect(trigger).toContainText("為什麼可以關掉這一頁");
     const content = page.locator("p.tip-content");
     await expect(content).toBeHidden();
+    await expect(page.locator("[data-loading]")).toHaveCount(0);
+    await trigger.scrollIntoViewIfNeeded();
 
     const box = await trigger.boundingBox();
     expect(box?.height ?? 0, "the trigger is smaller than the 24px floor").toBeGreaterThanOrEqual(
       24,
     );
 
-    // Document coordinates (+ scrollY), not viewport-relative: opening the
-    // trigger scrolls it into view, which would shift every viewport-relative
-    // top. Skip elements without a layout box because their top is always zero.
+    // Keep the sampled nodes fixed; later DOM additions are not layout shifts.
+    // Document coordinates separate scrolling from a neighbour changing position.
+    const neighbours = await page.evaluateHandle(() =>
+      Array.from(document.querySelectorAll("main *")).filter(
+        (element) => !element.closest("[data-tip]") && element.getClientRects().length > 0,
+      ),
+    );
     const positions = () =>
-      page.evaluate(() =>
-        Array.from(document.querySelectorAll("main *"))
-          .filter((el) => !el.closest("[data-tip]") && el.getClientRects().length > 0)
-          .map((el) => Math.round(el.getBoundingClientRect().top + window.scrollY)),
+      neighbours.evaluate((elements) =>
+        elements.map((element) =>
+          element.isConnected && element.getClientRects().length > 0
+            ? Math.round(element.getBoundingClientRect().top + window.scrollY)
+            : null,
+        ),
       );
     const before = await positions();
+    expect(before.length, "the layout check sampled no neighbouring elements").toBeGreaterThan(0);
     const heightBefore = await page.evaluate(() => document.documentElement.scrollHeight);
 
     await trigger.click();
@@ -3149,5 +3222,57 @@ test.describe("the fourth disclosure: a Tip in a real engine", () => {
     await page.keyboard.press("Escape");
     await expect(content).toBeHidden();
     await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await content.evaluate((element) => {
+      const link = document.createElement("a");
+      link.href = "#run-trace";
+      link.textContent = "回到執行紀錄";
+      element.append(link);
+    });
+    await content.getByRole("link", { name: "回到執行紀錄" }).focus();
+    await page.screenshot({ path: testInfo.outputPath("tip-content-link.png") });
+    await page.keyboard.press("Escape");
+    await expect(content).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("tip-focus-returned.png") });
+    await neighbours.dispose();
   });
+});
+
+test("an owner rechecks a changed takedown reason before sending it", async ({
+  page,
+}, testInfo) => {
+  await stubPlatform(page);
+  const writes: unknown[] = [];
+  await page.route(`**/skills/${SKILL}/takedown`, async (route) => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    await route.fulfill({
+      json: {
+        skill_id: SKILL,
+        takedown_at: "2026-11-10T00:00:00Z",
+        reason: body.reason,
+        note: "removed from search and from the fork path; the skill, its versions and their sources are retained, and existing forks and past runs are unaffected",
+      },
+    });
+  });
+  await page.goto("/library");
+  const reason = page.locator(`#skill-takedown-reason-${SKILL}`);
+  const menu = page.locator(".skill-menu").filter({ has: reason });
+  await menu.locator("summary").click();
+  await expect(menu.getByLabel("下架「PDF Summariser」的理由", { exact: true })).toBeVisible();
+  await reason.fill("授權有疑慮");
+  await menu.getByRole("button", { name: "下架", exact: true }).click();
+  await expect(menu.getByRole("button", { name: "確認下架", exact: true })).toBeFocused();
+  await reason.fill("資料需要重新核對");
+
+  await expect(menu.getByRole("button", { name: "確認下架", exact: true })).toHaveCount(0);
+  await expect(reason).toBeFocused();
+  expect(writes).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("takedown-new-reason.png") });
+  await menu.getByRole("button", { name: "下架", exact: true }).click();
+  expect(writes).toEqual([]);
+  await menu.getByRole("button", { name: "確認下架", exact: true }).click();
+  await expect.poll(() => writes).toEqual([{ reason: "資料需要重新核對" }]);
 });

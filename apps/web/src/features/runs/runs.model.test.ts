@@ -1,5 +1,38 @@
 import { describe, expect, test } from "vitest";
-import { runActivityGroup, runAttentionAction } from "./runs.model";
+import {
+  runActivityGroup,
+  runAttentionAction,
+  runStatusLabel,
+  runCleanupBadge,
+} from "./runs.model";
+
+describe("runCleanupBadge", () => {
+  test.each([
+    ["pending", "badge badge-unverified"],
+    ["cleaning_up", "badge badge-unverified"],
+    ["cleaned", "badge badge-positive"],
+    ["failed", "badge badge-danger"],
+    ["future_cleanup", "badge badge-unverified"],
+    ["constructor", "badge badge-unverified"],
+    ["toString", "badge badge-unverified"],
+    ["__proto__", "badge badge-unverified"],
+  ])("renders %s with the class %s", (value, expected) => {
+    expect(runCleanupBadge(value)).toBe(expected);
+  });
+});
+
+describe("runStatusLabel", () => {
+  test.each([
+    ["queued", "排隊中"],
+    ["succeeded", "執行完成"],
+    ["future_state", "future_state"],
+    ["constructor", "constructor"],
+    ["toString", "toString"],
+    ["__proto__", "__proto__"],
+  ])("renders %s as the string %s", (status, expected) => {
+    expect(runStatusLabel(status)).toBe(expected);
+  });
+});
 
 describe("runActivityGroup", () => {
   test.each([

@@ -15,7 +15,13 @@ export function SourceAvailabilityNote({
   unavailableSince: string | undefined;
 }) {
   return (
-    <p className={AVAILABILITY_CLASS[availability.value] ?? "note"}>
+    <p
+      className={
+        Object.hasOwn(AVAILABILITY_CLASS, availability.value)
+          ? AVAILABILITY_CLASS[availability.value]
+          : "note"
+      }
+    >
       {availability.value === "lost" && <StateIcon state="fail" />}
       {availability.label}
       {unavailableSince && (

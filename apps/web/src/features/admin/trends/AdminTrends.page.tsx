@@ -207,6 +207,7 @@ export function AdminTrends() {
   const reads = [cost, credits, runs, actions, funnel, journeys];
   const available = reads.filter((query) => query.data && !query.error);
   const fetching = reads.some((query) => query.isFetching);
+  const paused = reads.some((query) => query.fetchStatus === "paused");
 
   return (
     <AdminPage
@@ -244,11 +245,13 @@ export function AdminTrends() {
           )}
           <button
             type="button"
-            disabled={fetching}
-            aria-label={fetching ? undefined : "重新整理六組趨勢"}
+            disabled={fetching || paused}
+            aria-label={
+              paused ? "等待連線以重新整理六組趨勢" : fetching ? undefined : "重新整理六組趨勢"
+            }
             onClick={() => void Promise.all(reads.map((query) => query.refetch()))}
           >
-            {fetching ? "重新整理中…" : "重新整理"}
+            {paused ? "等待連線…" : fetching ? "重新整理中…" : "重新整理"}
           </button>
         </p>
       )}

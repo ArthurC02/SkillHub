@@ -1,4 +1,8 @@
-import { expect, test } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { act } from "react";
+import { expect, test, vi } from "vitest";
+import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
 import { ApiError } from "../../core/api/client";
 import { WriteFailure } from "./components/WriteFailure";
 import {
@@ -62,6 +66,41 @@ test("DISC-007: the queue lists a waiting release, and reviewing it shows the ex
   );
   await waitFor(has("曾核准，之後內容有變，需要重新審核。"));
   expect(new URLSearchParams(window.location.search).has("publication")).toBe(false);
+});
+
+test("a paused selected exposure read hides review controls until current evidence returns", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stub(true);
+  await mountAt("/admin/exposure", { publication: EXPOSURE_PUBLICATION });
+  await waitFor(has("審核序號：2"));
+  expect(container.querySelector('input[name="admin-exposure-decision"]')).not.toBeNull();
+  const request = `/admin/publications/${PUBLISHER}/${PUBLICATION}/exposure`;
+  await act(async () => onlineManager.setOnline(false));
+  try {
+    await click(button("重新整理審核資料"));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(queryKeys.admin.exposureCase(EXPOSURE_PUBLICATION))
+          ?.fetchStatus === "paused",
+    );
+    await waitFor(() =>
+      Array.from(container.querySelectorAll("button")).some(
+        (item) => item.textContent === "等待連線…",
+      ),
+    );
+    expect(button("等待連線…").getAttribute("aria-disabled")).toBe("true");
+    expect(container.querySelector('input[name="admin-exposure-decision"]')).toBeNull();
+    expect(has("審核序號：2")()).toBe(false);
+    expect(calls.filter((call) => call.method === "GET" && call.url === request)).toHaveLength(1);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(has("審核序號：2"));
+    expect(button("重新整理審核資料").getAttribute("aria-disabled")).toBe("false");
+    expect(calls.filter((call) => call.method === "GET" && call.url === request)).toHaveLength(2);
+    expect(calls.some((call) => call.method !== "GET")).toBe(false);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
 });
 
 test("DISC-007: submitting a review sends this screen's release_id, sequence and snapshot digest", async () => {

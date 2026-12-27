@@ -125,6 +125,7 @@ function SkillCardFooter({
       </p>
       <Link
         className="skill-card-validation"
+        tabIndex={0}
         to="/lab/test-cases"
         search={{ skill: skill.skill_id }}
       >
@@ -152,7 +153,12 @@ function SkillCard({
       ref={focusRef}
       tabIndex={focusRef ? -1 : undefined}
     >
-      <Link className="skill-card-link" to="/skills/$skillId" params={{ skillId: skill.skill_id }}>
+      <Link
+        className="skill-card-link"
+        tabIndex={0}
+        to="/skills/$skillId"
+        params={{ skillId: skill.skill_id }}
+      >
         <span className="skill-cover" aria-hidden="true" />
         <span className="skill-card-head">
           <span className="skill-mono" aria-hidden="true">
@@ -174,6 +180,7 @@ function SkillCard({
           <li>
             <Link
               className="skill-menu-item"
+              tabIndex={0}
               to="/skills/$skillId/files"
               params={{ skillId: skill.skill_id }}
             >
@@ -183,6 +190,7 @@ function SkillCard({
           <li>
             <Link
               className="skill-menu-item"
+              tabIndex={0}
               to="/skills/$skillId/package"
               params={{ skillId: skill.skill_id }}
               search={{ version: undefined }}
@@ -193,6 +201,7 @@ function SkillCard({
           <li>
             <Link
               className="skill-menu-item"
+              tabIndex={0}
               to="/lab/test-cases"
               search={{ skill: skill.skill_id }}
             >
@@ -203,6 +212,7 @@ function SkillCard({
             <li>
               <Link
                 className="skill-menu-item"
+                tabIndex={0}
                 to="/skills/$skillId"
                 params={{ skillId: skill.forked_from_skill_id }}
               >
@@ -374,19 +384,29 @@ export function WorkspaceSkills() {
         <h2>這個工作區的其他頁</h2>
         <ul className="chip-row">
           <li>
-            <Link to="/workspace">工作區首頁</Link>
+            <Link tabIndex={0} to="/workspace">
+              工作區首頁
+            </Link>
           </li>
           <li>
-            <Link to="/workspace/downloads">下載紀錄</Link>
+            <Link tabIndex={0} to="/workspace/downloads">
+              下載紀錄
+            </Link>
           </li>
           <li>
-            <Link to="/workspace/runs">試跑活動</Link>
+            <Link tabIndex={0} to="/workspace/runs">
+              試跑活動
+            </Link>
           </li>
           <li>
-            <Link to="/workspace/account">帳號</Link>
+            <Link tabIndex={0} to="/workspace/account">
+              帳號
+            </Link>
           </li>
           <li>
-            <Link to="/policy">資料保存政策</Link>
+            <Link tabIndex={0} to="/policy">
+              資料保存政策
+            </Link>
           </li>
         </ul>
       </section>

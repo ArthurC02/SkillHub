@@ -13,12 +13,14 @@ vi.mock("@tanstack/react-router", () => ({
     search,
     children,
     className,
+    "aria-describedby": descriptionId,
   }: {
     to: string;
     params?: Record<string, string>;
     search?: Record<string, string | undefined>;
     children?: unknown;
     className?: string;
+    "aria-describedby"?: string;
   }) => {
     const path = Object.entries(params ?? {}).reduce(
       (current, [key, value]) => current.replace(`$${key}`, value),
@@ -28,7 +30,11 @@ vi.mock("@tanstack/react-router", () => ({
       Object.entries(search ?? {}).filter((entry): entry is [string, string] => Boolean(entry[1])),
     );
     return (
-      <a className={className} href={`${path}${query.size ? `?${query}` : ""}`}>
+      <a
+        className={className}
+        href={`${path}${query.size ? `?${query}` : ""}`}
+        aria-describedby={descriptionId}
+      >
         {children as never}
       </a>
     );
@@ -45,7 +51,7 @@ afterEach(async () => {
   container.remove();
 });
 
-test("the workbench keeps every stable view on the same 小工具 and exact version", async () => {
+test("the workbench keeps Skill identity and the selected version for validation and publishing", async () => {
   await act(async () => {
     root = createRoot(container);
     root.render(<SkillWorkspaceNav skillId="skill-1" versionId="version-2" />);
@@ -64,6 +70,13 @@ test("the workbench keeps every stable view on the same 小工具 and exact vers
     ["驗證", "/lab/test-cases?skill=skill-1&version=version-2"],
     ["版本與發佈", "/skills/skill-1/versions/version-2"],
   ]);
+  const files = nav!.querySelector('a[href="/skills/skill-1/files"]')!;
+  const description = document.getElementById(files.getAttribute("aria-describedby") ?? "");
+  expect(description?.textContent).toBe(
+    "檔案頁開啟讀取時的最新版本，可能與目前選擇的版本不同；可用瀏覽器上一頁回到原頁。",
+  );
+  expect(description?.hidden).toBe(false);
+  expect(description?.closest("details")).toBeNull();
 });
 
 test("the workbench returns to the exact 測試題 when its owner id is known", async () => {
@@ -90,6 +103,6 @@ test("the workbench keeps version context visible but inert until a version is k
   const reasonId = disabled?.getAttribute("aria-describedby");
   expect(reasonId).toBeTruthy();
   const reason = document.getElementById(reasonId!);
-  expect(reason?.textContent).toContain("先選定一個版本");
+  expect(reason?.textContent).toBe("確認版本後，可查看這版的驗證、打包與發佈。");
   expect(reason?.hidden).toBe(false);
 });

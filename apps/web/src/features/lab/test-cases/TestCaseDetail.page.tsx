@@ -1,54 +1,102 @@
 import { Loading } from "../../../shared/ui/Loading";
 import { PageReadFailure, ReadFailure } from "../../../shared/ui/LoginRequired";
-import { useState } from "react";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Link, useBlocker, useParams, useSearch } from "@tanstack/react-router";
 import { ApiError, canRetainLoadedPage, isTransientReadFailure } from "../../../core/api/client";
 import type { SkillVersionSummary } from "../../../core/api/types";
-import { useTestCase } from "../testcases.service";
+import { useDeleteTestCase, useTestCase } from "../testcases.service";
 import { useRuns } from "../../runs";
 import { RunHistory } from "./components/RunHistory";
-import { DeleteTestCase } from "./components/DeleteTestCase";
+import { DeleteTestCase, TestCaseDeletionResult } from "./components/DeleteTestCase";
 import { PromptForm } from "./components/PromptForm";
 import { SimulatedUserForm } from "./components/SimulatedUserForm";
 import { CriteriaSection } from "./components/CriteriaSection";
 import { RubricSection } from "./components/RubricSection";
 import { DatasetSection } from "./components/DatasetSection";
+import { DraftRegistrationContext, type DraftRegistration } from "./components/TestCaseDraftGuard";
 import { SkillWorkspaceNav, useSkillDetail, useSkillVersions } from "../../skill";
+import { useContinuationFocus } from "../../../shared/ui/useContinuationFocus";
 import "./TestCaseDetail.page.css";
+
+const draftWarning = "有尚未儲存或確認的測試題變更。離開後，本頁未儲存的輸入不會保留。仍要離開？";
+
+export function TestCaseDraftGuard({ children }: { children: ReactNode }) {
+  const dirtyFields = useRef(new Set<string>());
+  const register = useCallback<DraftRegistration>((fieldId, dirty) => {
+    if (dirty) dirtyFields.current.add(fieldId);
+    else dirtyFields.current.delete(fieldId);
+  }, []);
+  const enableBeforeUnload = useCallback(() => dirtyFields.current.size > 0, []);
+  const shouldBlockFn = useCallback(
+    ({ current, next }: { current: { pathname: string }; next: { pathname: string } }) => {
+      if (current.pathname === next.pathname || dirtyFields.current.size === 0) return false;
+      if (window.confirm(draftWarning)) return false;
+      const firstDirtyField = [...dirtyFields.current]
+        .map((fieldId) => document.getElementById(fieldId))
+        .filter((field): field is HTMLElement => field instanceof HTMLElement)
+        .sort((left, right) =>
+          left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+        )[0];
+      firstDirtyField?.focus();
+      firstDirtyField?.scrollIntoView?.({ block: "center" });
+      return true;
+    },
+    [],
+  );
+
+  useBlocker({ shouldBlockFn, enableBeforeUnload, withResolver: false });
+
+  return (
+    <DraftRegistrationContext.Provider value={register}>
+      {children}
+    </DraftRegistrationContext.Provider>
+  );
+}
+
+function TestCaseHeader({ name }: { name: string }) {
+  return (
+    <header className="test-case-header">
+      <p className="page-eyebrow">Evaluation workbench</p>
+      <h1>{name}</h1>
+      <p>在同一個小工具與 Version 脈絡裡維護驗證設計、試跑與歷史證據。</p>
+      <p>
+        <a tabIndex={0} href="#test-case-next-step-title">
+          前往試跑前確認
+        </a>
+      </p>
+    </header>
+  );
+}
 
 export function TestCaseDetail() {
   const { testCaseId } = useParams({ from: "/lab/test-cases/$testCaseId" });
   const { version } = useSearch({ from: "/lab/test-cases/$testCaseId" });
+  return <TestCaseWorkspace key={testCaseId} testCaseId={testCaseId} version={version} />;
+}
+
+function TestCaseWorkspace({ testCaseId, version }: { testCaseId: string; version?: string }) {
   const testCase = useTestCase(testCaseId);
   const runs = useRuns({ testCaseId });
   const skillId = testCase.data?.skill_id ?? "";
   const skill = useSkillDetail(skillId);
   const versions = useSkillVersions(skillId);
-  const [deleted, setDeleted] = useState<{ datasets_deleted: number } | null>(null);
+  const { remove, result: deletionResult, confirm } = useTestCaseDeletion(testCaseId, testCase);
+  if (remove.isSuccess) return deletionResult;
 
-  if (deleted) {
+  if (testCase.isPending)
     return (
-      <section>
-        <h1>已刪除這個測試題</h1>
-        <p role="status">
-          草稿與它的 {deleted.datasets_deleted} 個上傳檔案都已刪除，檔案本體也已移除。
-        </p>
-        <p className="note">
-          <strong>快照與歷史試跑紀錄不受影響</strong>
-          ：已經跑過的試跑紀錄仍保留當時凍結的
-          Prompt、驗收條件，以及每個檔案的名稱與內容雜湊，所以那些
-          試跑紀錄仍可追溯，只是不再可重現。
-        </p>
-        <p>
-          <Link to="/lab/test-cases">回到測試題列表</Link>
-        </p>
-      </section>
+      <>
+        {deletionResult}
+        <Loading what="測試題" paused={testCase.fetchStatus === "paused"} />
+      </>
     );
-  }
-
-  if (testCase.isPending) return <Loading what="測試題" />;
   if (!testCase.data || (testCase.error && !isTransientReadFailure(testCase.error)))
-    return <TestCaseReadFailure query={testCase} />;
+    return (
+      <>
+        {deletionResult}
+        <TestCaseReadFailure query={testCase} />
+      </>
+    );
 
   const history = readableRunHistory(runs);
   const lastMatchingRun = history.find(
@@ -61,81 +109,114 @@ export function TestCaseDetail() {
   const versionSource = version ? "url" : lastMatchingRun ? "run" : "none";
 
   return (
-    <>
-      {testCase.error && <TestCaseReadFailure query={testCase} preserved />}
-      <section
-        key={testCaseId}
-        className="test-case-detail-page"
-        hidden={Boolean(testCase.error)}
-        inert={Boolean(testCase.error)}
-      >
-        <header className="test-case-header">
-          <p className="page-eyebrow">Evaluation workbench</p>
-          <h1>{testCase.data.name}</h1>
-          <p>在同一個小工具與 Version 脈絡裡維護驗證設計、試跑與歷史證據。</p>
-        </header>
-        <SkillWorkspaceNav
-          skillId={skillId}
-          versionId={selectedVersion?.version_id}
-          testCaseId={testCaseId}
-        />
-        <TestCaseContext
-          testCaseName={testCase.data.name}
-          testCaseId={testCaseId}
-          skillId={skillId}
-          skill={skill}
-          versions={versions}
-          requestedVersion={requestedVersion}
-          selectedVersion={selectedVersion}
-          versionSource={versionSource}
-          runsPending={runs.isPending}
-          runsError={runs.error}
-        />
-        <div className="test-case-detail-layout">
-          <div className="test-case-design">
-            <section className="test-case-work-panel" aria-label="任務提示設計">
-              <PromptForm testCase={testCase.data} />
-            </section>
-            <section className="test-case-work-panel" aria-label="模擬使用者設計">
-              <SimulatedUserForm testCase={testCase.data} />
-            </section>
-            <section className="test-case-work-panel" aria-label="驗收與評分設計">
-              <CriteriaSection testCase={testCase.data} />
-              <RubricSection testCase={testCase.data} />
-            </section>
+    <TestCaseDraftGuard>
+      <>
+        {deletionResult}
+        {testCase.error && <TestCaseReadFailure query={testCase} preserved />}
+        <section
+          className="test-case-detail-page"
+          hidden={Boolean(testCase.error)}
+          inert={Boolean(testCase.error)}
+        >
+          <TestCaseHeader name={testCase.data.name} />
+          <SkillWorkspaceNav
+            skillId={skillId}
+            versionId={selectedVersion?.version_id}
+            testCaseId={testCaseId}
+          />
+          <TestCaseContext
+            testCaseName={testCase.data.name}
+            testCaseId={testCaseId}
+            skillId={skillId}
+            skill={skill}
+            versions={versions}
+            requestedVersion={requestedVersion}
+            selectedVersion={selectedVersion}
+            versionSource={versionSource}
+            runsPending={runs.isPending}
+            runsError={runs.error}
+          />
+          <div className="test-case-detail-layout">
+            <div className="test-case-design">
+              <section className="test-case-work-panel" aria-label="任務提示設計">
+                <PromptForm testCase={testCase.data} />
+              </section>
+              <section className="test-case-work-panel" aria-label="模擬使用者設計">
+                <SimulatedUserForm testCase={testCase.data} />
+              </section>
+              <section className="test-case-work-panel" aria-label="驗收與評分設計">
+                <CriteriaSection testCase={testCase.data} />
+                <RubricSection testCase={testCase.data} />
+              </section>
+            </div>
+            <aside className="test-case-detail-rail" aria-label="測試資料與下一步">
+              <section className="test-case-work-panel" aria-label="測試資料">
+                <DatasetSection testCaseId={testCaseId} versionId={selectedVersion?.version_id} />
+              </section>
+              <section className="test-case-next-step" aria-labelledby="test-case-next-step-title">
+                <p className="page-eyebrow">Ready to validate</p>
+                <h2 id="test-case-next-step-title" tabIndex={-1}>
+                  下一步：試跑這個驗證設計
+                </h2>
+                <p>
+                  <Link
+                    className="action"
+                    tabIndex={0}
+                    to="/skills/$skillId/test-cases/$testCaseId/runs/new"
+                    params={{ skillId, testCaseId }}
+                    search={{ version: selectedVersion?.version_id }}
+                  >
+                    {selectedVersion ? "用這個版本試跑" : "選擇 Version 並確認權限"}
+                  </Link>
+                </p>
+                <p className="note" data-role="evidence">
+                  開始試跑前會再次顯示權限摘要並要求確認。
+                </p>
+              </section>
+            </aside>
           </div>
-          <aside className="test-case-detail-rail" aria-label="測試資料與下一步">
-            <section className="test-case-work-panel" aria-label="測試資料">
-              <DatasetSection testCaseId={testCaseId} versionId={selectedVersion?.version_id} />
-            </section>
-            <section className="test-case-next-step" aria-labelledby="test-case-next-step-title">
-              <p className="page-eyebrow">Ready to validate</p>
-              <h2 id="test-case-next-step-title">下一步：試跑這個驗證設計</h2>
-              <p>
-                <Link
-                  className="action"
-                  to="/skills/$skillId/test-cases/$testCaseId/runs/new"
-                  params={{ skillId, testCaseId }}
-                  search={{ version: selectedVersion?.version_id }}
-                >
-                  {selectedVersion ? "用這個版本試跑" : "選擇 Version 並確認權限"}
-                </Link>
-              </p>
-              <p className="note" data-role="evidence">
-                開始試跑前會再次顯示權限摘要並要求確認。
-              </p>
-            </section>
-          </aside>
-        </div>
-        <section className="test-case-history-panel" aria-label="執行歷史">
-          <RunHistory runs={runs} history={history} />
+          <section className="test-case-history-panel" aria-label="執行歷史">
+            <RunHistory runs={runs} history={history} />
+          </section>
+          <section className="test-case-danger-panel" aria-label="刪除測試題">
+            <DeleteTestCase
+              testCaseId={testCaseId}
+              name={testCase.data.name}
+              remove={remove}
+              onDelete={confirm}
+              checking={testCase.fetchStatus !== "idle"}
+            />
+          </section>
         </section>
-        <section className="test-case-danger-panel" aria-label="刪除測試題">
-          <DeleteTestCase testCaseId={testCaseId} onDeleted={setDeleted} />
-        </section>
-      </section>
-    </>
+      </>
+    </TestCaseDraftGuard>
   );
+}
+
+function useTestCaseDeletion(testCaseId: string, testCase: ReturnType<typeof useTestCase>) {
+  const remove = useDeleteTestCase(testCaseId);
+  const [request, setRequest] = useState(0);
+  const resultRef = useRef<HTMLElement>(null);
+  useContinuationFocus(
+    request ? String(request) : undefined,
+    !remove.isPending && (remove.isSuccess || Boolean(remove.error)),
+    resultRef,
+  );
+  return {
+    remove,
+    result: (
+      <TestCaseDeletionResult
+        name={testCase.data?.name ?? "這個測試題"}
+        remove={remove}
+        resultRef={resultRef}
+        verificationPaused={testCase.fetchStatus === "paused"}
+      />
+    ),
+    confirm: () => {
+      setRequest((current) => current + 1);
+      remove.mutate();
+    },
+  };
 }
 
 function TestCaseContext({
@@ -161,17 +242,13 @@ function TestCaseContext({
   runsPending: boolean;
   runsError: Error | null;
 }) {
-  const versionState = (() => {
-    if (!requestedVersion) {
-      if (runsPending) return "正在確認最近使用的 Version…";
-      if (runsError) return "最近使用的 Version 無法確認";
-      return "尚未選擇 Version";
-    }
-    if (versions.isPending) return "正在確認這個 Version…";
-    if (versions.error) return "Version 資訊讀取失敗";
-    if (!selectedVersion) return "這個 Version 不屬於目前的小工具";
-    return null;
-  })();
+  const versionState = versionStateFor({
+    requestedVersion,
+    runsPending,
+    runsError,
+    versions,
+    selectedVersion,
+  });
 
   return (
     <section
@@ -238,6 +315,7 @@ function TestCaseContext({
         what="這個小工具"
         retry={() => void skill.refetch()}
         retrying={skill.isFetching}
+        paused={skill.fetchStatus === "paused"}
         focusTarget="test-case-context-title"
       />
       <ReadFailure
@@ -245,6 +323,7 @@ function TestCaseContext({
         what="Version 清單"
         retry={() => void versions.refetch()}
         retrying={versions.isFetching}
+        paused={versions.fetchStatus === "paused"}
         focusTarget="test-case-context-title"
       />
       <p className="test-case-context-return">
@@ -257,6 +336,30 @@ function TestCaseContext({
       </p>
     </section>
   );
+}
+
+function versionStateFor({
+  requestedVersion,
+  runsPending,
+  runsError,
+  versions,
+  selectedVersion,
+}: {
+  requestedVersion: string | undefined;
+  runsPending: boolean;
+  runsError: Error | null;
+  versions: ReturnType<typeof useSkillVersions>;
+  selectedVersion: SkillVersionSummary | undefined;
+}) {
+  if (!requestedVersion) {
+    if (runsPending) return "正在確認最近使用的 Version…";
+    if (runsError) return "最近使用的 Version 無法確認";
+    return "尚未選擇 Version";
+  }
+  if (versions.isPending) return "正在確認這個 Version…";
+  if (versions.error) return "Version 資訊讀取失敗";
+  if (!selectedVersion) return "這個 Version 不屬於目前的小工具";
+  return null;
 }
 
 function TestCaseReadFailure({
@@ -274,6 +377,7 @@ function TestCaseReadFailure({
       what="測試題"
       retry={missing ? undefined : () => void query.refetch()}
       retrying={query.isFetching}
+      paused={query.fetchStatus === "paused"}
     >
       {missing ? (
         <p role="alert">找不到這個測試題。</p>

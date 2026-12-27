@@ -1,9 +1,18 @@
-import { HIT_FACETS, ME as SESSION } from "../../testing/fixtures/platform";
+import {
+  HIT_FACETS,
+  ME as SESSION,
+  SEARCH,
+  SKILL,
+  VERSION,
+  platformResponse,
+} from "../../testing/fixtures/platform";
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import App from "../../app/App";
 import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
+import { onlineManager } from "@tanstack/react-query";
 import { router } from "../../app/router";
 import { GenerationFailureFailureEnum } from "@skillhub/api-client-ts";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
@@ -16,6 +25,7 @@ let root: Root;
 
 beforeEach(() => {
   queryClient.clear();
+  onlineManager.setOnline(true);
   window.history.pushState({}, "", "/");
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -25,6 +35,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 async function render() {
@@ -68,6 +79,7 @@ interface StubSessionOptions {
   referenceSearchError?: { status: number; error: string };
   ownSkillsError?: { status: number; error: string };
   allowance?: unknown;
+  readFault?: { path: string; active: boolean };
 }
 
 function postResult(path: string, options: StubSessionOptions): Response {
@@ -100,13 +112,33 @@ function referenceSearchResult(url: URL, options: StubSessionOptions): Response 
   return new Response(JSON.stringify(NO_RESULTS), { status: 200 });
 }
 
+function readFaultResponse(options: StubSessionOptions, request: string, method: string) {
+  const fault = options.readFault;
+  if (!fault?.active || method !== "GET" || request !== fault.path) return undefined;
+  fault.active = false;
+  return new Response(JSON.stringify({ error: "temporary read failure" }), { status: 503 });
+}
+
+function historyResponse(historyError: StubSessionOptions["historyError"], failures: unknown[]) {
+  if (historyError)
+    return new Response(JSON.stringify({ error: historyError.error }), {
+      status: historyError.status,
+    });
+  return new Response(JSON.stringify({ failures }), { status: 200 });
+}
+
 function stubSession(options: StubSessionOptions = {}) {
   const { features, failures, referenceSearch, historyError, ownSkillsError } = options;
   const posted: { path: string; body: string }[] = [];
   const searchGets: string[] = [];
+  const requests: { method: string; url: string }[] = [];
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const path = url.pathname;
+    const method = init?.method ?? "GET";
+    requests.push({ method, url: path + url.search });
+    const fault = readFaultResponse(options, path + url.search, method);
+    if (fault) return Promise.resolve(fault);
     if (init?.method === "POST") {
       posted.push({ path, body: String(init.body ?? "") });
       return Promise.resolve(postResult(path, options));
@@ -119,16 +151,7 @@ function stubSession(options: StubSessionOptions = {}) {
       );
     }
     if (path === "/skills/generate/failures") {
-      if (historyError) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: historyError.error }), {
-            status: historyError.status,
-          }),
-        );
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({ failures: failures ?? [] }), { status: 200 }),
-      );
+      return Promise.resolve(historyResponse(historyError, failures ?? []));
     }
     if (path.startsWith("/api/skills/catalog")) {
       return Promise.resolve(
@@ -175,7 +198,7 @@ function stubSession(options: StubSessionOptions = {}) {
       }),
     );
   });
-  return { posted, searchGets };
+  return { posted, searchGets, requests };
 }
 
 async function submitSearch(text: string) {
@@ -243,11 +266,17 @@ test("GEN-008: a session that expires while generating says 需要登入, not th
 
   expect(posted).toHaveLength(1);
   expect(container.textContent).not.toContain("not authenticated");
+  expect(container.textContent).toContain("目前的任務描述、流程圖與參考選擇不會自動保存");
+  await act(async () => generationButton("選取任務描述以便複製").click());
+  expect(document.activeElement).toBe(task);
+  expect(task.selectionStart).toBe(0);
+  expect(task.selectionEnd).toBe("寫一個摘要器".length);
+  expect(task.value).toBe("寫一個摘要器");
+  expect(posted).toHaveLength(1);
 });
 
 test.each([
   [429, "太多請求了，請在 7 秒後再試。"],
-  [503, "平台暫停中，這次沒有呼叫模型、也沒有花錢。請稍後再試。"],
   [400, "其中一個參考的 Skill 無法使用，請換一個再試一次。"],
 ])("a generation refused with %i shows the server's own sentence %s", async (status, said) => {
   stubSession({ features: { generate_skill: true }, generateError: { status, error: said } });
@@ -268,23 +297,37 @@ test.each([
 });
 
 test.each([
-  [500, "請檢查連線後再試一次"],
+  [500, "生成結果尚未確認"],
   [409, "已經有一個生成在進行，等它完成後再試一次"],
   [429, "送出太頻繁了，請稍等一下再試"],
-  [502, "模型服務這次沒有回應，沒有建立任何東西"],
-  [503, "暫時無法確認生成額度，這次沒有扣用任何額度"],
+  [502, "生成結果尚未確認"],
+  [503, "生成結果尚未確認"],
 ])(
   "GEN-008: a generation failing with %i says %s instead of the server error",
   async (status, said) => {
-    stubSession({
+    const { posted } = stubSession({
       features: { generate_skill: true },
-      generateError: { status, error: "provider unavailable" },
+      generateError: {
+        status,
+        error:
+          status === 503
+            ? "平台暫停中，這次沒有呼叫模型、也沒有花錢。請稍後再試。"
+            : "provider unavailable",
+      },
     });
     await render();
     await act(async () => {
       await router.navigate({ to: "/", search: { q: "寫一個摘要器" } });
     });
     await waitFor(() => container.querySelector("#generate-task") !== null);
+    const draft = container.querySelector<HTMLTextAreaElement>("#generate-task")!.value;
+    queryClient.setQueryData(queryKeys.skills.own, {
+      skills: [],
+      total: 0,
+      limit: 100,
+      truncated: false,
+    });
+    expect(queryClient.getQueryState(queryKeys.skills.own)?.isInvalidated).toBe(false);
 
     await act(async () => {
       container
@@ -296,6 +339,15 @@ test.each([
     await waitFor(() => (container.textContent ?? "").includes(said));
 
     expect(container.textContent).not.toContain("provider unavailable");
+    if (status >= 500) {
+      expect(container.textContent).not.toContain("沒有建立任何");
+      expect(container.textContent).not.toContain("這次沒有呼叫模型");
+      expect(container.querySelector('a[target="_blank"][href="/library"]')).not.toBeNull();
+      expect(container.querySelector('[aria-label="生成結果"]')).toBe(document.activeElement);
+      expect(container.querySelector<HTMLTextAreaElement>("#generate-task")?.value).toBe(draft);
+      expect(queryClient.getQueryState(queryKeys.skills.own)?.isInvalidated).toBe(true);
+    }
+    expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
   },
 );
 
@@ -351,13 +403,74 @@ test("GEN-003: past failures are readable, and the task description is not among
   expect(text).toContain("這裡沒有記下你當時輸入的任務描述");
 });
 
-test("GEN-003: a workspace with no failures is shown no history section", async () => {
+test("a cached generation history error explains its offline retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const path = "/skills/generate/failures";
+  const readFault = { path, active: false };
+  const options: StubSessionOptions = {
+    features: { generate_skill: true },
+    failures: [
+      {
+        occurred_at: "2026-08-23T10:00:00Z",
+        failure: "blocked",
+        attempts: 1,
+        codes: ["name-invalid"],
+      },
+    ],
+    readFault,
+  };
+  const { requests } = stubSession(options);
+  await render();
+  await submitSearch("沒有人做過的事");
+  const key = queryKeys.generate.failures;
+  await waitFor(() => queryClient.getQueryState(key)?.status === "success");
+  expect(container.textContent).toContain("最近沒有成功的生成（1 次）");
+  const readsBeforeError = requests.filter((request) => request.url === path).length;
+  expect(readsBeforeError).toBeGreaterThan(0);
+
+  readFault.active = true;
+  await act(async () => queryClient.refetchQueries({ queryKey: key }));
+  await waitFor(() => queryClient.getQueryState(key)?.status === "error");
+  expect(queryClient.getQueryState(key)?.data).toBeDefined();
+  const readsAfterError = requests.filter((request) => request.url === path).length;
+
+  await act(async () => onlineManager.setOnline(false));
+  const retry = container.querySelector<HTMLButtonElement>("#generate-history button");
+  expect(retry).not.toBeNull();
+  await act(async () => retry!.click());
+  const waiting = "等待連線以重新讀取生成失敗紀錄；恢復連線後會繼續讀取。";
+  await waitFor(
+    () =>
+      queryClient.getQueryState(key)?.fetchStatus === "paused" &&
+      container.textContent?.includes(waiting) === true,
+  );
+  expect(container.textContent).toContain("過去的生成紀錄讀取失敗");
+  expect(container.querySelector("#generate-history")).toBe(document.activeElement);
+  expect(container.textContent).not.toContain("最近沒有成功的生成（1 次）");
+  expect(requests.filter((request) => request.url === path)).toHaveLength(readsAfterError);
+  expect(requests.every((request) => request.method === "GET")).toBe(true);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(key)?.status === "success" &&
+      !container.textContent?.includes(waiting),
+  );
+  expect(requests.filter((request) => request.url === path).length).toBeGreaterThan(
+    readsAfterError,
+  );
+  expect(container.textContent).toContain("name-invalid");
+  expect(requests.every((request) => request.method === "GET")).toBe(true);
+});
+
+test("GEN-003: an empty generation history is stated without an expandable list", async () => {
   stubSession({ features: { generate_skill: true } });
   await render();
   await submitSearch("沒有人做過的事");
 
   expect(container.textContent).toContain("讓平台依你的描述做一個");
   expect(container.textContent).not.toContain("最近沒有成功的生成");
+  expect(container.textContent).toContain("目前沒有生成失敗紀錄。");
 });
 
 test("GEN-008: the bounds the server enforces are stated before the button, and the cost is a sourced estimate", async () => {
@@ -442,8 +555,8 @@ test("GEN-008: a successful generation does not re-run the search behind it", as
     features: { generate_skill: true },
     failures: [],
     generateResult: {
-      skill_id: "sk-1",
-      version_id: "ver-1",
+      skill_id: SKILL,
+      version_id: VERSION,
       version_number: 1,
       content_hash: "hash-1",
       duplicate: false,
@@ -468,14 +581,14 @@ test("GEN-008: a successful generation does not re-run the search behind it", as
   const versionLink = Array.from(container.querySelectorAll("a")).find((link) =>
     link.textContent?.includes("開啟 v1 並繼續驗證"),
   );
-  expect(versionLink?.getAttribute("href")).toBe("/skills/sk-1/versions/ver-1");
+  expect(versionLink?.getAttribute("href")).toBe(`/skills/${SKILL}/versions/${VERSION}`);
   const testCaseLink = Array.from(container.querySelectorAll("a")).find((link) =>
     link.textContent?.includes("先建立測試題再試跑"),
   );
   const testCaseURL = new URL(testCaseLink!.href);
   expect(testCaseURL.pathname).toBe("/lab/test-cases");
-  expect(testCaseURL.searchParams.get("skill")).toBe("sk-1");
-  expect(testCaseURL.searchParams.get("version")).toBe("ver-1");
+  expect(testCaseURL.searchParams.get("skill")).toBe(SKILL);
+  expect(testCaseURL.searchParams.get("version")).toBe(VERSION);
 });
 
 test("設計 §3 第 9 條：生成失敗底下的發現分組是它的內容，不是它的兄弟", async () => {
@@ -799,7 +912,7 @@ test("GEN-005: a FileReader error is shown as an alert and nothing is posted whi
   expect(submitBtn.disabled).toBe(true);
   expect(fileInput.disabled).toBe(true);
   expect(container.querySelector('[role="status"]')?.textContent).toContain("正在讀取流程圖");
-  expect(submitBtn.getAttribute("aria-describedby")).toBe("generate-diagram-reading");
+  expect(submitBtn.getAttribute("aria-describedby")).toBe("generate-why-disabled");
 
   await act(async () => {
     readers.at(-1)!.onerror?.();
@@ -875,7 +988,11 @@ test("GEN-006: an empty reference search is stated instead of rendering unexplai
     setter.call(input, "沒有這個項目");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await waitFor(() => (container.textContent ?? "").includes("目錄裡沒有符合的小工具"));
+  await waitFor(
+    () =>
+      container.textContent?.includes("目錄裡沒有符合的小工具") === true &&
+      container.textContent.includes("資產庫裡沒有符合項目"),
+  );
 
   expect(container.textContent).toContain("資產庫裡沒有符合項目");
 });
@@ -896,11 +1013,341 @@ test("GEN-006: reference search and owned-skill failures are not presented as em
     setter.call(input, "分析報表");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await waitFor(() => (container.textContent ?? "").includes("暫時無法讀取參考小工具的搜尋結果"));
+  await waitFor(
+    () =>
+      container.textContent?.includes("暫時無法讀取參考小工具的搜尋結果") === true &&
+      container.textContent.includes("暫時無法讀取資產庫中的小工具"),
+  );
 
   expect(container.textContent).toContain("暫時無法讀取資產庫中的小工具");
   expect(container.textContent).not.toContain("search backend unavailable");
   expect(container.textContent).not.toContain("workspace backend unavailable");
+});
+
+test("the reference picker explains both cold reads while offline", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const session = stubSession({
+    features: { generate_skill: true },
+    referenceSearch: {
+      query: "沒有這個項目",
+      result: { ...NO_RESULTS, query: "沒有這個項目" },
+      ownSkills: { skills: [], total: 0, limit: 24, truncated: false },
+    },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  await act(async () => onlineManager.setOnline(false));
+  const input = container.querySelector<HTMLInputElement>("#generate-reference-query")!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, "沒有這個項目");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await waitFor(
+    () =>
+      container.textContent?.includes(
+        "等待連線以讀取參考小工具的搜尋結果；恢復連線後會繼續讀取。",
+      ) && container.textContent.includes("等待連線以讀取資產庫中的小工具；恢復連線後會繼續讀取。"),
+  );
+  expect(
+    queryClient.getQueryState(queryKeys.skills.search("沒有這個項目", {}, "reference"))
+      ?.fetchStatus,
+  ).toBe("paused");
+  expect(queryClient.getQueryState(queryKeys.skills.ownPages(24))?.fetchStatus).toBe("paused");
+  expect(container.querySelectorAll(".skeleton")).toHaveLength(0);
+  expect(container.textContent).not.toContain("載入資產庫中的小工具");
+  expect(session.requests.some((request) => request.method === "POST")).toBe(false);
+  expect(
+    session.requests.filter(
+      (request) =>
+        request.url.startsWith("/api/skills/search") && request.url.includes("purpose=reference"),
+    ),
+  ).toHaveLength(0);
+  expect(session.requests.filter((request) => request.url.startsWith("/skills?")).length).toBe(0);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      container.textContent?.includes("目錄裡沒有符合的小工具") &&
+      container.textContent.includes("資產庫裡沒有符合項目"),
+  );
+  expect(
+    session.requests.filter(
+      (request) =>
+        request.url.startsWith("/api/skills/search") && request.url.includes("purpose=reference"),
+    ),
+  ).toHaveLength(1);
+  expect(session.requests.filter((request) => request.url.startsWith("/skills?"))).toHaveLength(1);
+  expect(container.textContent).not.toContain("等待連線以讀取參考小工具的搜尋結果");
+  expect(container.textContent).not.toContain("等待連線以讀取資產庫中的小工具");
+});
+
+test("cached empty reference results are not conclusions while the picker is paused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const session = stubSession({
+    features: { generate_skill: true },
+    referenceSearch: {
+      query: "沒有這個項目",
+      result: { ...NO_RESULTS, query: "沒有這個項目" },
+      ownSkills: { skills: [], total: 0, limit: 24, truncated: false },
+    },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const input = container.querySelector<HTMLInputElement>("#generate-reference-query")!;
+  const setQuery = async (query: string) => {
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, query);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await setQuery("沒有這個項目");
+  await waitFor(
+    () =>
+      container.textContent?.includes("目錄裡沒有符合的小工具") &&
+      container.textContent.includes("資產庫裡沒有符合項目"),
+  );
+  await setQuery("");
+  await waitFor(() => container.querySelector("#reference-search-heading") === null);
+  const searchReads = session.requests.filter(
+    (request) =>
+      request.url.startsWith("/api/skills/search") && request.url.includes("purpose=reference"),
+  ).length;
+  const ownReads = session.requests.filter((request) => request.url.startsWith("/skills?")).length;
+  await act(async () => onlineManager.setOnline(false));
+  await setQuery("沒有這個項目");
+  await waitFor(
+    () =>
+      container.textContent?.includes(
+        "等待連線以讀取參考小工具的搜尋結果；恢復連線後會繼續讀取。",
+      ) && container.textContent.includes("等待連線以讀取資產庫中的小工具；恢復連線後會繼續讀取。"),
+  );
+  expect(container.textContent).not.toContain("目錄裡沒有符合的小工具");
+  expect(container.textContent).not.toContain("資產庫裡沒有符合項目");
+  expect(
+    queryClient.getQueryState(queryKeys.skills.search("沒有這個項目", {}, "reference"))
+      ?.fetchStatus,
+  ).toBe("paused");
+  expect(queryClient.getQueryState(queryKeys.skills.ownPages(24))?.fetchStatus).toBe("paused");
+  expect(
+    session.requests.filter(
+      (request) =>
+        request.url.startsWith("/api/skills/search") && request.url.includes("purpose=reference"),
+    ),
+  ).toHaveLength(searchReads);
+  expect(session.requests.filter((request) => request.url.startsWith("/skills?")).length).toBe(
+    ownReads,
+  );
+  expect(session.requests.some((request) => request.method === "POST")).toBe(false);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      container.textContent?.includes("目錄裡沒有符合的小工具") &&
+      container.textContent.includes("資產庫裡沒有符合項目"),
+  );
+  expect(
+    session.requests.filter(
+      (request) =>
+        request.url.startsWith("/api/skills/search") && request.url.includes("purpose=reference"),
+    ).length,
+  ).toBeGreaterThan(searchReads);
+  expect(
+    session.requests.filter((request) => request.url.startsWith("/skills?")).length,
+  ).toBeGreaterThan(ownReads);
+});
+
+test("a cached reference-search error explains its paused retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const readFault = { path: "", active: false };
+  const session = stubSession({
+    features: { generate_skill: true },
+    referenceSearch: {
+      query: "沒有這個項目",
+      result: { ...NO_RESULTS, query: "沒有這個項目" },
+      ownSkills: { skills: [], total: 0, limit: 24, truncated: false },
+    },
+    readFault,
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const input = container.querySelector<HTMLInputElement>("#generate-reference-query")!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, "沒有這個項目");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await waitFor(() => container.textContent?.includes("目錄裡沒有符合的小工具"));
+  readFault.path = session.requests.find((request) =>
+    request.url.includes("purpose=reference"),
+  )!.url;
+  readFault.active = true;
+  const queryKey = queryKeys.skills.search("沒有這個項目", {}, "reference");
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey });
+  });
+  await waitFor(() => container.textContent?.includes("暫時無法讀取參考小工具的搜尋結果"));
+  const readsBeforePause = session.requests.filter(
+    (request) => request.url === readFault.path,
+  ).length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey });
+  });
+  await waitFor(() =>
+    container.textContent?.includes(
+      "等待連線以重新讀取參考小工具的搜尋結果；恢復連線後會繼續讀取。",
+    ),
+  );
+  expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+  expect(container.textContent).toContain("暫時無法讀取參考小工具的搜尋結果");
+  expect(session.requests.filter((request) => request.url === readFault.path)).toHaveLength(
+    readsBeforePause,
+  );
+  expect(session.requests.some((request) => request.method === "POST")).toBe(false);
+
+  readFault.active = false;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => container.textContent?.includes("目錄裡沒有符合的小工具"));
+  expect(container.textContent).not.toContain("等待連線以重新讀取參考小工具的搜尋結果");
+  expect(
+    session.requests.filter((request) => request.url === readFault.path).length,
+  ).toBeGreaterThan(readsBeforePause);
+});
+
+test("a cached owned-skills error explains its paused retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const readFault = { path: "", active: false };
+  const session = stubSession({
+    features: { generate_skill: true },
+    referenceSearch: {
+      query: "沒有這個項目",
+      result: { ...NO_RESULTS, query: "沒有這個項目" },
+      ownSkills: { skills: [], total: 0, limit: 24, truncated: false },
+    },
+    readFault,
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const input = container.querySelector<HTMLInputElement>("#generate-reference-query")!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, "沒有這個項目");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await waitFor(() => container.textContent?.includes("資產庫裡沒有符合項目"));
+  readFault.path = session.requests.find((request) => request.url.startsWith("/skills?"))!.url;
+  readFault.active = true;
+  const queryKey = queryKeys.skills.ownPages(24);
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey });
+  });
+  await waitFor(() => container.textContent?.includes("暫時無法讀取資產庫中的小工具"));
+  const readsBeforePause = session.requests.filter(
+    (request) => request.url === readFault.path,
+  ).length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey });
+  });
+  await waitFor(() =>
+    container.textContent?.includes("等待連線以重新讀取資產庫中的小工具；恢復連線後會繼續讀取。"),
+  );
+  expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+  expect(container.textContent).toContain("暫時無法讀取資產庫中的小工具");
+  expect(session.requests.filter((request) => request.url === readFault.path)).toHaveLength(
+    readsBeforePause,
+  );
+  expect(session.requests.some((request) => request.method === "POST")).toBe(false);
+
+  readFault.active = false;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => container.textContent?.includes("資產庫裡沒有符合項目"));
+  expect(container.textContent).not.toContain("等待連線以重新讀取資產庫中的小工具");
+  expect(
+    session.requests.filter((request) => request.url === readFault.path).length,
+  ).toBeGreaterThan(readsBeforePause);
+});
+
+test("a paused next-page read keeps owned references and disables load more", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fixture = (
+    platformResponse("/skills").body as {
+      skills: { skill_id: string; name: string; summary: string }[];
+    }
+  ).skills[0];
+  const session = stubSession({
+    features: { generate_skill: true },
+    referenceSearch: {
+      query: "PDF",
+      result: { ...NO_RESULTS, query: "PDF" },
+      ownSkills: {
+        skills: [{ ...fixture, name: "PDF workflow reference", summary: "A reference" }],
+        total: 2,
+        limit: 1,
+        truncated: true,
+      },
+    },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const input = container.querySelector<HTMLInputElement>("#generate-reference-query")!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, "PDF");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await waitFor(() => container.textContent?.includes("PDF workflow reference"));
+  const loadMore = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "載入更多小工具",
+  )!;
+  expect(loadMore).not.toBeNull();
+  const referenceRow = Array.from(container.querySelectorAll(".download-item")).find((row) =>
+    row.textContent?.includes("PDF workflow reference"),
+  )!;
+  const loadedCount = Array.from(container.querySelectorAll(".note")).find((note) =>
+    note.textContent?.includes("已載入 1 個小工具"),
+  )!;
+  expect(referenceRow).not.toBeNull();
+  expect(loadedCount).not.toBeNull();
+  expect(
+    referenceRow.compareDocumentPosition(loadedCount) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    referenceRow.compareDocumentPosition(loadMore) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  const priorPageReads = session.requests.filter((request) =>
+    request.url.startsWith("/skills?"),
+  ).length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => loadMore.click());
+  await waitFor(() => loadMore.textContent === "等待連線…");
+  expect(loadMore.disabled).toBe(true);
+  expect(container.textContent).toContain("PDF workflow reference");
+  expect(
+    referenceRow.compareDocumentPosition(loadedCount) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    referenceRow.compareDocumentPosition(loadMore) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(session.requests.filter((request) => request.url.startsWith("/skills?")).length).toBe(
+    priorPageReads,
+  );
+  expect(session.requests.some((request) => request.method === "POST")).toBe(false);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => loadMore.textContent === "載入更多小工具");
+  expect(loadMore.disabled).toBe(false);
+  expect(
+    referenceRow.compareDocumentPosition(loadedCount) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    referenceRow.compareDocumentPosition(loadMore) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    session.requests.filter((request) => request.url.startsWith("/skills?")).length,
+  ).toBeGreaterThan(priorPageReads);
 });
 
 test("GEN-005: removing a diagram then re-selecting the same file shows it again", async () => {
@@ -918,7 +1365,7 @@ test("GEN-005: removing a diagram then re-selecting the same file shows it again
 
   await act(async () => {
     Array.from(container.querySelectorAll("button"))
-      .find((b) => b.textContent === "移除")!
+      .find((b) => b.textContent === "移除流程圖")!
       .click();
   });
   expect(container.textContent).not.toContain("已選擇 flow.png");
@@ -947,12 +1394,12 @@ test("a removed diagram leaves no selected line and no remove button behind", as
 
   await act(async () => {
     Array.from(container.querySelectorAll("button"))
-      .find((b) => b.textContent === "移除")!
+      .find((b) => b.textContent === "移除流程圖")!
       .click();
   });
   expect(container.textContent).not.toContain("已選擇");
   expect(Array.from(container.querySelectorAll("button")).map((b) => b.textContent)).not.toContain(
-    "移除",
+    "移除流程圖",
   );
 });
 
@@ -1141,13 +1588,375 @@ const ALLOWANCE = {
   limits: { daily: 10, window: 20, window_days: 30 },
 };
 
+const REJECTED_GENERATION = {
+  errors: [{ severity: "error", code: "skill-md-missing", message: "套件根目錄找不到 SKILL.md" }],
+  warnings: [],
+  infos: [],
+};
+
+function generationButton(label: string): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (candidate) => candidate.textContent === label,
+  );
+  expect(button).toBeDefined();
+  return button!;
+}
+
+test("a generation write and history read share one login explanation without losing the draft", async () => {
+  const { posted } = stubSession({
+    features: { generate_skill: true },
+    historyError: { status: 401, error: "not authenticated" },
+    generateError: { status: 401, error: "not authenticated" },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const task = container.querySelector<HTMLTextAreaElement>("#generate-task")!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(task, "請保留這份未送出的會議摘要需求");
+    task.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => container.querySelector('[aria-label="生成結果"]') !== null);
+  expect(
+    Array.from(container.querySelectorAll('[role="status"]')).filter((element) =>
+      element.textContent?.includes("需要登入"),
+    ),
+  ).toHaveLength(1);
+  expect(container.querySelector('[aria-label="生成結果"]')).toBe(document.activeElement);
+  expect(task.value).toBe("請保留這份未送出的會議摘要需求");
+  expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
+  expect(container.textContent).not.toContain("not authenticated");
+});
+
+test.each<[string, StubSessionOptions, string]>([
+  ["uncertain", { generateError: { status: 500, error: "internal error" } }, "生成結果尚未確認"],
+  [
+    "rejected",
+    { generateRejection: { ...REJECTED_GENERATION, attempts: 1 } },
+    "生成失敗：套件被擋下",
+  ],
+])(
+  "read authentication does not hide an %s generation outcome",
+  async (_name, outcome, message) => {
+    const { posted } = stubSession({
+      features: { generate_skill: true },
+      historyError: { status: 401, error: "not authenticated" },
+      ...outcome,
+    });
+    await render();
+    await submitSearch("沒有人做過的事");
+    await act(async () => generationButton("生成一個小工具").click());
+    await waitFor(
+      () =>
+        container.querySelector('[aria-label="生成結果"]')?.textContent?.includes(message) === true,
+    );
+    expect(
+      Array.from(container.querySelectorAll('[role="status"]')).filter((element) =>
+        element.textContent?.includes("需要登入"),
+      ),
+    ).toHaveLength(1);
+    expect(container.querySelectorAll('a[href*="/auth/github/login"]')).toHaveLength(1);
+    expect(container.querySelector('[aria-label="生成結果"]')).toBe(document.activeElement);
+    expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
+  },
+);
+
 test.each([
-  ["an enforced allowance", ALLOWANCE, true],
-  ["no allowance in this deployment", undefined, false],
-  ["a malformed allowance reply", { skills: [] }, false],
+  ["one", 1, "這次生成嘗試了 1 次，沒有自動重試。"],
+  ["two", 2, "這次生成嘗試了 2 次，仍未通過檢查。"],
+  ["missing", undefined, "生成嘗試次數尚未確認"],
+  ["null", null, "生成嘗試次數尚未確認"],
+  ["zero", 0, "生成嘗試次數尚未確認"],
+  ["negative", -1, "生成嘗試次數尚未確認"],
+  ["excess", 3, "生成嘗試次數尚未確認"],
+  ["fractional", 1.5, "生成嘗試次數尚未確認"],
+  ["unsafe", Number.MAX_SAFE_INTEGER + 1, "生成嘗試次數尚未確認"],
+  ["string", "2", "生成嘗試次數尚未確認"],
+])(
+  "generation rejection keeps its findings while %s attempt count is explained",
+  async (_label, attempts, expected) => {
+    stubSession({
+      features: { generate_skill: true },
+      generateRejection: { ...REJECTED_GENERATION, attempts },
+    });
+    await render();
+    await submitSearch("沒有人做過的事");
+    await act(async () => generationButton("生成一個小工具").click());
+    await waitFor(() => container.textContent?.includes(String(expected)) === true);
+    const result = container.querySelector('[aria-label="生成結果"]');
+    expect(result?.textContent).toContain("套件根目錄找不到 SKILL.md");
+    expect(result?.textContent).not.toContain("同一段描述再送一次會得到同樣的結果");
+    expect(generationButton("使用目前輸入重新生成").disabled).toBe(false);
+  },
+);
+
+test("a generation retry requires current input and submits the edited task", async () => {
+  const { posted } = stubSession({
+    features: { generate_skill: true },
+    generateRejection: { ...REJECTED_GENERATION, attempts: 1 },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => container.textContent?.includes("使用目前輸入重新生成") === true);
+  const task = container.querySelector<HTMLTextAreaElement>("#generate-task")!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(task, "");
+    task.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(generationButton("生成一個小工具").disabled).toBe(true);
+  expect(generationButton("使用目前輸入重新生成").disabled).toBe(true);
+  expect(generationButton("使用目前輸入重新生成").getAttribute("aria-describedby")).toBe(
+    "generate-retry-blocked",
+  );
+  expect(container.querySelector("#generate-retry-blocked")?.textContent).toBe(
+    "任務描述與流程圖至少要有一個。",
+  );
+  await act(async () => generationButton("使用目前輸入重新生成").click());
+  expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
+  await act(async () => {
+    setter.call(task, "將新的會議記錄整理成待辦");
+    task.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => generationButton("使用目前輸入重新生成").click());
+  await waitFor(() => posted.filter((request) => request.path === "/skills/generate").length === 2);
+  expect(
+    JSON.parse(posted.filter((request) => request.path === "/skills/generate")[1].body),
+  ).toEqual({ task_description: "將新的會議記錄整理成待辦" });
+});
+
+test("generation login preparation is absent when neither operation nor reads require login", async () => {
+  stubSession({
+    features: { generate_skill: true },
+    historyError: { status: 503, error: "history unavailable" },
+    generateError: { status: 403, error: "forbidden" },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => container.querySelector('[aria-label="生成結果"]') !== null);
+  expect(container.querySelectorAll('a[href*="/auth/github/login"]')).toHaveLength(0);
+  expect(
+    Array.from(container.querySelectorAll("button")).filter(
+      (button) => button.textContent === "選取任務描述以便複製",
+    ),
+  ).toHaveLength(0);
+  expect(container.textContent).not.toContain("目前的任務描述、流程圖與參考選擇不會自動保存");
+});
+
+test("search read failure and recovery retain the current generation draft and outcome", async () => {
+  const readFault = { path: "", active: false };
+  const { posted, searchGets } = stubSession({
+    features: { generate_skill: true },
+    generateError: { status: 500, error: "internal error" },
+    readFault,
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const task = container.querySelector<HTMLTextAreaElement>("#generate-task")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+      task,
+      "保留正在編輯的任務與生成結果",
+    );
+    task.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => container.textContent?.includes("生成結果尚未確認") === true);
+  readFault.path = searchGets[0];
+  readFault.active = true;
+  await act(async () => {
+    await queryClient.refetchQueries({
+      queryKey: queryKeys.skills.search("沒有人做過的事", {}),
+      exact: true,
+    });
+  });
+  await waitFor(() => container.textContent?.includes("暫時無法讀取搜尋結果") === true);
+  expect(container.querySelector("#generate-task")).toBe(task);
+  expect(task.value).toBe("保留正在編輯的任務與生成結果");
+  expect(container.textContent).toContain("生成結果尚未確認");
+  expect(container.textContent).not.toContain("沒有夠接近的小工具。");
+  await act(async () => {
+    await queryClient.refetchQueries({
+      queryKey: queryKeys.skills.search("沒有人做過的事", {}),
+      exact: true,
+    });
+  });
+  await waitFor(() => container.textContent?.includes("沒有夠接近的小工具。") === true);
+  expect(container.querySelector("#generate-task")).toBe(task);
+  expect(container.textContent).toContain("生成結果尚未確認");
+  expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
+});
+
+test("a cached different search starts its own generation task without the previous outcome", async () => {
+  const { posted } = stubSession({
+    features: { generate_skill: true },
+    generateError: { status: 500, error: "internal error" },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const previousTask = container.querySelector<HTMLTextAreaElement>("#generate-task")!;
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => container.textContent?.includes("生成結果尚未確認") === true);
+  await act(async () => {
+    queryClient.setQueryData(queryKeys.skills.search("整理付款紀錄", {}), {
+      ...NO_RESULTS,
+      query: "整理付款紀錄",
+    });
+  });
+  await submitSearch("整理付款紀錄");
+  expect(container.querySelector<HTMLTextAreaElement>("#generate-task")?.value).toBe(
+    "整理付款紀錄",
+  );
+  expect(container.querySelector("#generate-task")).not.toBe(previousTask);
+  expect(container.textContent).not.toContain("生成結果尚未確認");
+  expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
+});
+
+test("a late generation response belongs to the previous search task", async () => {
+  const { posted } = stubSession({
+    features: { generate_skill: true },
+    generateError: { status: 500, error: "internal error" },
+  });
+  const server = globalThis.fetch;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const response = await server(input, init);
+    if (String(input) === "/skills/generate" && init?.method === "POST") await gate;
+    return response;
+  });
+  try {
+    await render();
+    await submitSearch("沒有人做過的事");
+    await act(async () => generationButton("生成一個小工具").click());
+    await waitFor(() => posted.length === 1);
+    await submitSearch("整理付款紀錄");
+    await waitFor(
+      () =>
+        container.querySelector<HTMLTextAreaElement>("#generate-task")?.value === "整理付款紀錄",
+    );
+    expect(container.textContent).not.toContain("生成中…");
+    await act(async () => release());
+    await waitFor(() => queryClient.isMutating() === 0);
+    expect(container.textContent).not.toContain("生成結果尚未確認");
+    expect(container.querySelector<HTMLTextAreaElement>("#generate-task")?.value).toBe(
+      "整理付款紀錄",
+    );
+    expect(posted).toHaveLength(1);
+  } finally {
+    release();
+  }
+});
+
+test("an offered generation survives matching results but still requires its exposure flag", async () => {
+  stubSession({ features: { generate_skill: true } });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const task = container.querySelector<HTMLTextAreaElement>("#generate-task")!;
+  await act(async () => {
+    queryClient.setQueryData(queryKeys.skills.search("沒有人做過的事", {}), {
+      ...SEARCH,
+      query: "沒有人做過的事",
+    });
+  });
+  await waitFor(() => container.textContent?.includes("不代表最新搜尋沒有符合的小工具") === true);
+  expect(container.querySelector("#generate-task")).toBe(task);
+  expect(container.textContent).not.toContain("沒有夠接近的小工具。");
+  await act(async () => {
+    queryClient.setQueryData(queryKeys.me, { ...SESSION, features: { generate_skill: false } });
+  });
+  await waitFor(() => container.querySelector("#generate-task") === null);
+  await act(async () => {
+    queryClient.setQueryData(queryKeys.me, { ...SESSION, features: { generate_skill: true } });
+  });
+  await waitFor(() => container.querySelector('a[href="/workspace/creations"]') !== null);
+  expect(container.querySelector("#generate-task")).toBeNull();
+  await act(async () => {
+    queryClient.setQueryData(queryKeys.skills.search("沒有人做過的事", {}), NO_RESULTS);
+  });
+  await waitFor(() => container.querySelector("#generate-task") !== null);
+});
+
+test("clearing a selected generation diagram removes it from the current request", async () => {
+  const { posted } = stubSession({ features: { generate_skill: true } });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const input = container.querySelector<HTMLInputElement>("#generate-diagram-file")!;
+  const file = new File([new Uint8Array([137, 80, 78, 71])], "selected.png", { type: "image/png" });
+  await act(async () => {
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await waitFor(() => container.textContent?.includes("已選擇 selected.png") === true);
+  await act(async () => {
+    Object.defineProperty(input, "files", { value: [], configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(container.textContent).not.toContain("已選擇 selected.png");
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => posted.some((request) => request.path === "/skills/generate"));
+  expect(JSON.parse(posted.find((request) => request.path === "/skills/generate")!.body)).toEqual({
+    task_description: "沒有人做過的事",
+  });
+});
+
+test("an empty generation diagram is refused before reading or sending", async () => {
+  const { generateDiagramProblem } = await import("./generate.model");
+  expect(generateDiagramProblem(new File([], "empty.png", { type: "image/png" }))).toBe(
+    "圖片是空檔案，請重新選擇。",
+  );
+  expect(
+    generateDiagramProblem(new File([new Uint8Array([1])], "one-byte.png", { type: "image/png" })),
+  ).toBeUndefined();
+});
+
+test("an invalid diagram blocks both generation controls until explicitly removed", async () => {
+  const { posted } = stubSession({
+    features: { generate_skill: true },
+    generateRejection: { ...REJECTED_GENERATION, attempts: 1 },
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  await act(async () => generationButton("生成一個小工具").click());
+  await waitFor(() => container.textContent?.includes("使用目前輸入重新生成") === true);
+  const input = container.querySelector<HTMLInputElement>("#generate-diagram-file")!;
+  await act(async () => {
+    Object.defineProperty(input, "files", {
+      value: [new File(["GIF"], "wrong.gif", { type: "image/gif" })],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(generationButton("生成一個小工具").disabled).toBe(true);
+  expect(generationButton("使用目前輸入重新生成").disabled).toBe(true);
+  expect(container.querySelector("#generate-retry-blocked")?.textContent).toBe(
+    "圖片格式需為 PNG、JPEG 或 WebP。",
+  );
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.getAttribute("aria-describedby")).toContain("generate-diagram-error");
+  await act(async () => generationButton("移除流程圖").click());
+  expect(document.activeElement).toBe(input);
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  expect(container.querySelector("#generate-diagram-error")).toBeNull();
+  expect(generationButton("生成一個小工具").disabled).toBe(false);
+  expect(generationButton("使用目前輸入重新生成").disabled).toBe(false);
+  expect(posted.filter((request) => request.path === "/skills/generate")).toHaveLength(1);
+});
+
+test.each([
+  [
+    "an enforced allowance",
+    ALLOWANCE,
+    "今天還能生成 7 次（每天 10 次）；這 30 天內還有 18 次（共 20 次）",
+  ],
+  ["no allowance in this deployment", undefined, "此部署不適用免費生成額度。"],
+  ["a malformed allowance reply", { skills: [] }, "暫時無法讀取生成額度。"],
 ])(
   "GEN-008: the form states the free allowance only when it is read: %s",
-  async (_name, allowance, shown) => {
+  async (_name, allowance, expected) => {
     stubSession({ features: { generate_skill: true }, allowance });
     await render();
     await act(async () => {
@@ -1155,12 +1964,65 @@ test.each([
     });
     await waitFor(() => container.querySelector("#generate-task") !== null);
     await waitFor(() => (container.textContent ?? "").includes("預估成本"));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
-    const text = container.textContent ?? "";
-    expect(text.includes("今天還能生成 7 次（每天 10 次）；這 30 天內還有 18 次（共 20 次）")).toBe(
-      shown,
-    );
-    expect(text.includes("免費生成額度")).toBe(shown);
+    await waitFor(() => container.textContent?.includes(expected) === true);
+    if (allowance !== ALLOWANCE) expect(container.textContent).not.toContain("今天還能生成");
+    expect(container.textContent).toContain("免費生成額度");
   },
 );
+
+test("a cached allowance stays unknown during failure and an offline read-only retry", async () => {
+  const path = "/skills/generate/allowance";
+  const readFault = { path, active: false };
+  const { requests } = stubSession({
+    features: { generate_skill: true },
+    allowance: ALLOWANCE,
+    readFault,
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  await waitFor(() => container.textContent?.includes("今天還能生成 7 次") === true);
+  readFault.active = true;
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.generate.allowance }));
+  await waitFor(() => container.textContent?.includes("暫時無法讀取生成額度。") === true);
+  expect(container.textContent).not.toContain("今天還能生成");
+  const reads = requests.filter((request) => request.url === path).length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>("#generate-allowance button")!.click(),
+  );
+  await waitFor(() => container.textContent?.includes("等待連線以重新讀取生成額度") === true);
+  expect(container.querySelector("#generate-allowance")).toBe(document.activeElement);
+  expect(requests.filter((request) => request.url === path)).toHaveLength(reads);
+  expect(container.textContent).not.toContain("今天還能生成");
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => container.textContent?.includes("今天還能生成 7 次") === true);
+  expect(requests.filter((request) => request.url === path)).toHaveLength(reads + 1);
+  expect(requests.every((request) => request.method === "GET")).toBe(true);
+  expect(container.querySelector<HTMLTextAreaElement>("#generate-task")?.value).toBe(
+    "沒有人做過的事",
+  );
+});
+
+test("a cached successful history is not a conclusion while its next read is paused", async () => {
+  const { requests } = stubSession({
+    features: { generate_skill: true },
+    failures: [{ occurred_at: "2026-11-10T00:00:00Z", failure: "quota", attempts: 0 }],
+  });
+  await render();
+  await submitSearch("沒有人做過的事");
+  await waitFor(() => container.textContent?.includes("最近沒有成功的生成（1 次）") === true);
+  const before = requests.filter((request) => request.url === "/skills/generate/failures").length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.generate.failures }));
+  await waitFor(() => container.textContent?.includes("等待連線以讀取生成失敗紀錄…") === true);
+  expect(container.textContent).not.toContain("最近沒有成功的生成（1 次）");
+  expect(requests.filter((request) => request.url === "/skills/generate/failures")).toHaveLength(
+    before,
+  );
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => container.textContent?.includes("最近沒有成功的生成（1 次）") === true);
+  expect(requests.filter((request) => request.url === "/skills/generate/failures")).toHaveLength(
+    before + 1,
+  );
+  expect(requests.every((request) => request.method === "GET")).toBe(true);
+});

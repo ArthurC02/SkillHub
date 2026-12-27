@@ -42,6 +42,7 @@ export function WorkspaceHome() {
         heading="工作台"
         error={me.error}
         what="工作區首頁"
+        paused={me.fetchStatus === "paused"}
         retry={() => void me.refetch()}
         retrying={me.isFetching}
       />
@@ -145,7 +146,9 @@ function WorkspaceHomeContent({
               </ul>
             ))}
           <p className="workspace-home-more">
-            <Link to="/activity">查看全部活動</Link>
+            <Link tabIndex={0} to="/activity">
+              查看全部活動
+            </Link>
           </p>
         </section>
       </div>
@@ -172,7 +175,7 @@ function WorkspaceAssets() {
           </h2>
           <p className="note">從一個小工具開始，繼續建構、驗證或發佈。</p>
         </div>
-        <Link className="action-secondary" to="/library">
+        <Link tabIndex={0} className="action-secondary" to="/library">
           打開資產庫
         </Link>
       </header>
@@ -192,10 +195,10 @@ function WorkspaceAssets() {
             <div className="workspace-home-empty">
               <p>資產庫目前是空的。先從 Catalog 找一個，或匯入現成套件。</p>
               <div className="workspace-home-actions">
-                <Link className="action-secondary" to="/" search={{}}>
+                <Link tabIndex={0} className="action-secondary" to="/" search={{}}>
                   探索 Catalog
                 </Link>
-                <Link className="action-secondary" to="/workspace/import">
+                <Link tabIndex={0} className="action-secondary" to="/workspace/import">
                   匯入套件
                 </Link>
               </div>
@@ -205,7 +208,7 @@ function WorkspaceAssets() {
           <ul className="workspace-home-assets">
             {owned.map((skill) => (
               <li key={skill.skill_id}>
-                <Link to="/skills/$skillId" params={{ skillId: skill.skill_id }}>
+                <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: skill.skill_id }}>
                   <span className="workspace-home-monogram" aria-hidden="true">
                     {Array.from(skill.name)[0] ?? "?"}
                   </span>
@@ -228,7 +231,10 @@ function RunEmptyState({ kind, hasMore }: { kind: "attention" | "active"; hasMor
   return (
     <p>
       最近 50 筆沒有{state}的試跑；更早的狀態請到
-      <Link to="/activity">全部活動</Link>查看。
+      <Link tabIndex={0} to="/activity">
+        全部活動
+      </Link>
+      查看。
     </p>
   );
 }
@@ -259,7 +265,7 @@ function PublicationContinuations() {
           </h2>
           <p className="note">延續已建立的 Publication，或回到它目前最新的 Release。</p>
         </div>
-        <Link className="action-secondary" to="/workspace/downloads">
+        <Link tabIndex={0} className="action-secondary" to="/workspace/downloads">
           查看全部發佈
         </Link>
       </header>
@@ -304,6 +310,7 @@ function PublicationItem({ publication }: { publication: OwnerPublicationSummary
           <p className="note">
             最新 Release：
             <Link
+              tabIndex={0}
               to="/skills/$skillId/versions/$versionId"
               params={{ skillId: publication.skill_id, versionId: release.version_id }}
             >
@@ -316,6 +323,7 @@ function PublicationItem({ publication }: { publication: OwnerPublicationSummary
         )}
       </div>
       <Link
+        tabIndex={0}
         className="action-secondary"
         to="/workspace/downloads"
         search={{ publication: `${publication.publisher}/${publication.name}` }}
@@ -423,7 +431,12 @@ function CreationItem({ session }: { session: CreationSession }) {
           <Timestamp at={session.updated_at} relative />
         </p>
       </div>
-      <Link className="action-secondary" to="/workspace/creations" search={{ session: session.id }}>
+      <Link
+        tabIndex={0}
+        className="action-secondary"
+        to="/workspace/creations"
+        search={{ session: session.id }}
+      >
         {creationAction(session.state)}
       </Link>
     </li>
@@ -444,7 +457,12 @@ function RunItem({ run, action }: { run: RunListItem; action: string }) {
         <p className="note">執行狀態：{runStatusLabel(run.status)}</p>
         <RunVerdict verdict={run.evaluation} />
       </div>
-      <Link className="action-secondary" to="/runs/$runId" params={{ runId: run.run_id }}>
+      <Link
+        tabIndex={0}
+        className="action-secondary"
+        to="/runs/$runId"
+        params={{ runId: run.run_id }}
+      >
         {action}
       </Link>
     </li>

@@ -51,7 +51,7 @@ for (const { phase, failure } of scenarios) {
       const index = page.locator(".test-case-index");
       const rows = index.locator("[data-role=evidence] > li");
       const name = page.getByLabel("名稱", { exact: true });
-      const prompt = page.getByLabel("User Prompt", { exact: true });
+      const prompt = page.getByLabel("任務提示（User Prompt）", { exact: true });
       if (phase !== "initial") {
         await expect(rows).toHaveCount(phase === "next" ? 50 : 1);
         await name.fill("kept new test-case name");

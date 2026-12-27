@@ -185,7 +185,12 @@ function ExistingCopyHint({
   return (
     <p className="note">
       你的工作區已經有這個小工具的複本：
-      <Link to="/skills/$skillId" params={{ skillId: copies[0].skill_id }} ref={copyRef}>
+      <Link
+        tabIndex={0}
+        to="/skills/$skillId"
+        params={{ skillId: copies[0].skill_id }}
+        ref={copyRef}
+      >
         {copies[0].name}
       </Link>
       {copies.length > 1
@@ -226,17 +231,22 @@ function ForkResult({
             {forkErrorMessage(fork.error)}
           </p>
           {uncertain && (
-            <Link to="/library" target="_blank" rel="noopener">
+            <Link tabIndex={0} to="/library" target="_blank" rel="noopener">
               另開資產庫確認複製結果
             </Link>
           )}
-          {nameConflict && <Link to="/library">前往資產庫整理副本</Link>}
+          {nameConflict && (
+            <Link tabIndex={0} to="/library">
+              前往資產庫整理副本
+            </Link>
+          )}
         </ReadFailure>
       )}
       {fork.isSuccess && (
         <p role="status">
           已複製到你的工作區：
           <Link
+            tabIndex={0}
             ref={receipt}
             to="/skills/$skillId/versions/$versionId"
             params={{ skillId: fork.data.skill_id, versionId: fork.data.version_id }}
@@ -245,6 +255,7 @@ function ForkResult({
           </Link>
           ，或
           <Link
+            tabIndex={0}
             to="/skills/$skillId/package"
             params={{ skillId: fork.data.skill_id }}
             search={{ version: fork.data.version_id }}

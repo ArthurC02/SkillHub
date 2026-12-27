@@ -11,7 +11,7 @@ export function SuggestionDiffView({ suggestionId }: { suggestionId: string }) {
   return (
     <section id={id} tabIndex={-1} aria-label="建議差異">
       {diff.isPending ? (
-        <Loading what="差異" />
+        <Loading what="差異" paused={diff.fetchStatus === "paused"} />
       ) : diff.error ? (
         <ReadFailure
           error={diff.error}
@@ -23,6 +23,7 @@ export function SuggestionDiffView({ suggestionId }: { suggestionId: string }) {
             section?.scrollIntoView({ block: "center" });
           }}
           retrying={diff.isFetching}
+          paused={diff.fetchStatus === "paused"}
         />
       ) : (
         <>

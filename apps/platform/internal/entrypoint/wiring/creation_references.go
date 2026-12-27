@@ -12,18 +12,32 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	ingest "github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission/mcptools"
 	catalog "github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
 	trace "github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
 )
 
 func WireCreationReferenceReads(s *creation.Service, versions *ingest.Service, search *catalog.Service) {
+	s.ModelReads.MCPTools = func(ctx context.Context) ([]creation.MCPTool, error) {
+		tools, err := mcptools.Active(ctx, s.Pool)
+		if err != nil {
+			return nil, err
+		}
+		result := make([]creation.MCPTool, 0, len(tools))
+		for _, tool := range tools {
+			result = append(result, creation.MCPTool{
+				Reference: tool.Reference(), Purpose: tool.Purpose, Parameters: tool.Parameters,
+			})
+		}
+		return result, nil
+	}
 	s.ValidateDraft = func(ctx context.Context, draft creation.GeneratedSkill) (string, string, bool, error) {
 		check, err := versions.ValidateCreationDraft(ctx, GeneratedSkillForIngest(draft))
 		return check.ContentHash, check.Report, check.Blocked, err
 	}
 	s.Mask = (&trace.Masker{}).MaskString
 	s.ResolveReference = referenceResolver(versions, search)
-	s.ReadReferenceContent = referenceContentReader(versions)
+	s.ModelReads.ReferenceContent = referenceContentReader(versions)
 	s.SearchReferences = func(ctx context.Context, ws identity.Workspace, query string) ([]creation.Reference, error) {
 		ids, err := search.CreationReferenceIDs(ctx, query)
 		if err != nil {

@@ -2,6 +2,7 @@ import { act } from "react";
 import { expect, test, vi } from "vitest";
 import * as contractLimits from "@skillhub/api-client-ts/limits";
 import { queryClient } from "../../core/api/queryClient";
+import { getOperatorAuditLog } from "./admin.service";
 import { ADMIN_AUDIT_LOG, ADMIN_DISPATCH, ADMIN_ROSTERS } from "../../testing/fixtures/platform";
 import {
   type Reply,
@@ -694,6 +695,254 @@ test("OPS-005: unreadable rosters hide cached membership and recover on retry", 
   expect(reads).toBe(4);
 });
 
+test.each([
+  {
+    value: "known",
+    action: "credit.grant",
+    resource: "credit_entry",
+    actionText: "授予點數",
+    resourceText: "點數分錄",
+  },
+  {
+    value: "future-action",
+    action: "future-action",
+    resource: "future-resource",
+    actionText: "future-action",
+    resourceText: "future-resource",
+  },
+  {
+    value: "constructor",
+    action: "constructor",
+    resource: "constructor",
+    actionText: "constructor",
+    resourceText: "constructor",
+  },
+  {
+    value: "__proto__",
+    action: "__proto__",
+    resource: "__proto__",
+    actionText: "__proto__",
+    resourceText: "__proto__",
+  },
+])("audit labels preserve $value without changing the record", async (scenario) => {
+  stub(true, (path) =>
+    path === "/admin/audit-log"
+      ? {
+          body: {
+            events: [
+              {
+                ...ADMIN_AUDIT_LOG.events[0],
+                action: scenario.action,
+                resource_type: scenario.resource,
+              },
+            ],
+          },
+          status: 200,
+        }
+      : undefined,
+  );
+  await mountAt("/admin/audit-log");
+  await waitFor(() => container.querySelectorAll("tbody tr").length === 1);
+  const row = field<HTMLTableRowElement>("tbody tr");
+  expect(row.querySelector('[data-label="動作"]')?.textContent).toBe(scenario.actionText);
+  expect(row.querySelector('[data-label="對象"]')?.textContent).toContain(
+    scenario.resourceText + " f1111111-1111-4111-8111-111111111111",
+  );
+  expect(row.querySelector("time")?.dateTime).toBe("2026-09-10T08:00:00Z");
+  expect(row.querySelector('[data-label="對象"] code')?.textContent).toBe(
+    "f1111111-1111-4111-8111-111111111111",
+  );
+  expect(row.querySelector("details")?.textContent).toContain("beta reward");
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
+const auditEvent = ADMIN_AUDIT_LOG.events[0];
+
+test.each([
+  ["empty page", { events: [] }],
+  ["person", { events: [auditEvent] }],
+  [
+    "nullable identities",
+    {
+      events: [
+        {
+          ...auditEvent,
+          actor_user_id: null,
+          actor_agent_id: null,
+          resource_id: null,
+          workspace_id: null,
+        },
+      ],
+    },
+  ],
+  [
+    "agent",
+    {
+      events: [
+        {
+          ...auditEvent,
+          actor_kind: "agent",
+          actor_user_id: null,
+          actor_agent_id: "e7777777-7777-4777-8777-777777777777",
+        },
+      ],
+    },
+  ],
+  ["system", { events: [{ ...auditEvent, actor_kind: "system", actor_user_id: null }] }],
+  [
+    "uppercase UUID",
+    { events: [{ ...auditEvent, resource_id: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" }] },
+  ],
+  [
+    "cursor and extra fields",
+    {
+      events: [
+        {
+          ...auditEvent,
+          extra_fact: "retained",
+          metadata: { nested: [true, null, { key: "value" }] },
+        },
+      ],
+      next_cursor: "x",
+      extra_page: "retained",
+    },
+  ],
+])("the audit reader preserves a valid %s", async (_name, body) => {
+  stub(true, (path) => (path === "/admin/audit-log" ? { body, status: 200 } : undefined));
+  await expect(getOperatorAuditLog("")).resolves.toEqual(body);
+  expect(calls.map((call) => call.url)).toEqual(["/admin/audit-log?limit=50"]);
+});
+
+test.each([
+  ["null event", null],
+  ["array event", []],
+  ["unknown actor", { ...auditEvent, actor_kind: "future-actor" }],
+  ["missing actor", { ...auditEvent, actor_kind: undefined }],
+  ["unreadable action", { ...auditEvent, action: {} }],
+  ["unreadable resource type", { ...auditEvent, resource_type: [] }],
+  ["invalid person UUID", { ...auditEvent, actor_user_id: "u-1" }],
+  ["invalid agent UUID", { ...auditEvent, actor_agent_id: "agent-7" }],
+  ["invalid resource UUID", { ...auditEvent, resource_id: "resource-1" }],
+  ["invalid Workspace UUID", { ...auditEvent, workspace_id: "workspace-1" }],
+  ["missing identity", { ...auditEvent, actor_user_id: undefined }],
+  ["missing time", { ...auditEvent, occurred_at: undefined }],
+  ["invalid time", { ...auditEvent, occurred_at: "not-a-date" }],
+  ["null metadata", { ...auditEvent, metadata: null }],
+  ["missing metadata", { ...auditEvent, metadata: undefined }],
+  ["array metadata", { ...auditEvent, metadata: [] }],
+  ["text metadata", { ...auditEvent, metadata: "unreadable" }],
+])("the audit reader refuses the whole page for an %s", async (_name, event) => {
+  stub(true, (path) =>
+    path === "/admin/audit-log"
+      ? { body: { events: [auditEvent, event] }, status: 200 }
+      : undefined,
+  );
+  await expect(getOperatorAuditLog("")).rejects.toThrow("Invalid audit log response");
+});
+
+test.each([
+  ["null page", null],
+  ["array page", []],
+  ["missing list", {}],
+  ["non-array list", { events: {} }],
+  ["null cursor", { events: [], next_cursor: null }],
+  ["numeric cursor", { events: [], next_cursor: 123 }],
+  ["empty cursor", { events: [], next_cursor: "" }],
+])(
+  "the audit reader refuses an %s instead of reporting an empty last page",
+  async (_name, body) => {
+    stub(true, (path) => (path === "/admin/audit-log" ? { body, status: 200 } : undefined));
+    await expect(getOperatorAuditLog("")).rejects.toThrow("Invalid audit log response");
+  },
+);
+
+test("the audit reader forwards the opaque cursor without an offset", async () => {
+  stub(true, (path) =>
+    path === "/admin/audit-log" ? { body: { events: [] }, status: 200 } : undefined,
+  );
+  await expect(getOperatorAuditLog("at:50/次")).resolves.toEqual({ events: [] });
+  expect(calls.map((call) => call.url)).toEqual([
+    "/admin/audit-log?limit=50&cursor=at%3A50%2F%E6%AC%A1",
+  ]);
+});
+
+test("an unreadable audit refresh withdraws actor claims and recovers locally", async () => {
+  let current: unknown = ADMIN_AUDIT_LOG;
+  stub(true, (path) => (path === "/admin/audit-log" ? { body: current, status: 200 } : undefined));
+  await mountAt("/admin/audit-log");
+  await waitFor(has("授予點數"));
+  current = { events: [{ ...auditEvent, actor_kind: "future-actor" }] };
+  await click(button("重新整理"));
+  await waitFor(has("暫時無法讀取動作紀錄"));
+  expect(container.querySelector("table")).toBeNull();
+  expect(has("平台自動")()).toBe(false);
+  expect(has("動作紀錄：0 筆。")()).toBe(false);
+  current = ADMIN_AUDIT_LOG;
+  await click(button("再試一次"));
+  await waitFor(has("授予點數"));
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(has("暫時無法讀取動作紀錄")()).toBe(false);
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
+test("an unreadable next audit page keeps earlier evidence and retries the same cursor", async () => {
+  let malformed = true;
+  stub(true, (path, _method, url) => {
+    if (path !== "/admin/audit-log") return undefined;
+    if (new URL(url, "http://localhost").searchParams.has("cursor"))
+      return {
+        body: {
+          events: [
+            { ...ADMIN_AUDIT_LOG.events[1], actor_kind: malformed ? "future-actor" : "person" },
+          ],
+        },
+        status: 200,
+      };
+    return { body: { events: [auditEvent], next_cursor: "next/2" }, status: 200 };
+  });
+  await mountAt("/admin/audit-log");
+  await waitFor(has("授予點數"));
+  await click(button("載入更多"));
+  await waitFor(has("後續紀錄暫時無法讀取"));
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(has("查詢帳號")()).toBe(false);
+  malformed = false;
+  await click(button("重試載入更多"));
+  await waitFor(has("查詢帳號"));
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(has("後續紀錄暫時無法讀取")()).toBe(false);
+  expect(
+    calls.filter((call) => call.url.startsWith("/admin/audit-log")).map((call) => call.url),
+  ).toEqual([
+    "/admin/audit-log?limit=50",
+    "/admin/audit-log?limit=50&cursor=next%2F2",
+    "/admin/audit-log?limit=50&cursor=next%2F2",
+  ]);
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
+test.each(["person", "agent"])(
+  "a nullable %s audit identity is named rather than left blank",
+  async (actor_kind) => {
+    stub(true, (path) =>
+      path === "/admin/audit-log"
+        ? {
+            body: {
+              events: [{ ...auditEvent, actor_kind, actor_user_id: null, actor_agent_id: null }],
+            },
+            status: 200,
+          }
+        : undefined,
+    );
+    await mountAt("/admin/audit-log");
+    await waitFor(() => container.querySelectorAll("tbody tr").length === 1);
+    expect(field('[data-label="行為者"]').textContent).toBe(
+      actor_kind === "agent" ? "平台 Agent 未記錄識別碼" : "未記錄識別碼",
+    );
+    expect(has("平台自動")()).toBe(false);
+  },
+);
+
 test("OPS-006: the audit log names actions in words and folds the metadata", async () => {
   stub(true);
   await mountAt("/admin/audit-log");
@@ -807,7 +1056,7 @@ test("OPS-006: a halt the platform declared by itself names the platform as the 
                 actor_agent_id: null,
                 action: "dispatch.halted",
                 resource_type: "dispatch",
-                resource_id: "h-1",
+                resource_id: "d1111111-1111-4111-8111-111111111111",
                 workspace_id: null,
                 occurred_at: "2026-09-10T08:00:00Z",
                 metadata: { target: "all", source: "orphan_threshold", reason: "orphans" },
@@ -833,10 +1082,10 @@ test("OPS-011: an action one of the platform's agents took names the agent, not 
               {
                 actor_kind: "agent",
                 actor_user_id: null,
-                actor_agent_id: "agent-7",
+                actor_agent_id: "e7777777-7777-4777-8777-777777777777",
                 action: "dispatch.halted",
                 resource_type: "dispatch",
-                resource_id: "h-2",
+                resource_id: "d2222222-2222-4222-8222-222222222222",
                 workspace_id: null,
                 occurred_at: "2026-09-10T08:00:00Z",
                 metadata: {},
@@ -849,7 +1098,7 @@ test("OPS-011: an action one of the platform's agents took names the agent, not 
   );
   await mountAt("/admin/audit-log");
   await waitFor(has("停止派送"));
-  expect(has("平台 Agent agent-7")()).toBe(true);
+  expect(has("平台 Agent e7777777-7777-4777-8777-777777777777")()).toBe(true);
   expect(has("平台自動")()).toBe(false);
 });
 

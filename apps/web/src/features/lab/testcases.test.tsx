@@ -6,7 +6,7 @@ import { queryClient } from "../../core/api/queryClient";
 import { queryKeys } from "../../core/api/queryKeys";
 import { TestCaseDetail } from "./test-cases/TestCaseDetail.page";
 import { TestCaseList } from "./test-cases/TestCaseList.page";
-import type { TestCase } from "./testcases.service";
+import { deleteTestCase, type TestCase } from "./testcases.service";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
 import {
   ME,
@@ -21,7 +21,9 @@ let root: Root;
 
 beforeEach(() => {
   queryClient.clear();
+  onlineManager.setOnline(true);
   listSearch = {};
+  detailParams = { testCaseId: TEST_CASE };
   navigations.length = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -31,6 +33,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 const TEST_CASE = "33333333-3333-3333-3333-333333333333";
@@ -38,6 +41,7 @@ const SKILL = "11111111-1111-1111-1111-111111111111";
 const VERSION = "22222222-2222-2222-2222-222222222222";
 const OTHER_VERSION = "55555555-5555-5555-5555-555555555555";
 const OTHER_SKILL = "44444444-4444-4444-4444-444444444444";
+let detailParams = { testCaseId: TEST_CASE };
 
 vi.mock("../evaluation/components/CheckFlow", () => ({ CheckFlow: () => null }));
 
@@ -45,7 +49,8 @@ let listSearch: { skill?: string; version?: string } = {};
 const navigations: unknown[] = [];
 
 vi.mock("@tanstack/react-router", () => ({
-  useParams: () => ({ testCaseId: TEST_CASE }),
+  useBlocker: () => undefined,
+  useParams: () => detailParams,
   useNavigate: () => (options: unknown) => {
     navigations.push(options);
     return Promise.resolve();
@@ -129,6 +134,8 @@ type Overrides = {
   create?: { status: number; error: string };
   skills?: { skill_id: string; name: string; summary: string }[];
   versions?: typeof SKILL_VERSIONS;
+  skillDetail?: { skill_id: string; name: string; summary: string };
+  failure?: { path: string; active: boolean };
 };
 
 function json(body: unknown, status = 200) {
@@ -140,10 +147,17 @@ function json(body: unknown, status = 200) {
   );
 }
 
-type PlatformRequest = { url: string; path: string; method: string };
+type PlatformRequest = { url: string; path: string; method: string; body?: string };
 
 function platformHandlers(over: Overrides, removedRef: { removed: boolean }) {
   return [
+    (req: PlatformRequest) => {
+      if (over.failure?.active && req.method === "GET" && req.path === over.failure.path) {
+        over.failure.active = false;
+        return json({ error: "temporary read failure" }, 503);
+      }
+      return undefined;
+    },
     (req: PlatformRequest) => (req.path === "/me" ? json(ME) : undefined),
     (req: PlatformRequest) =>
       req.path === "/evaluation/check-kinds" ? json(CHECK_KINDS) : undefined,
@@ -186,7 +200,9 @@ function platformHandlers(over: Overrides, removedRef: { removed: boolean }) {
         : undefined,
     (req: PlatformRequest) =>
       req.path === `/api/skills/${SKILL}`
-        ? json({ skill_id: SKILL, name: "去重複工具", summary: "整理重複資料。" })
+        ? json(
+            over.skillDetail ?? { skill_id: SKILL, name: "去重複工具", summary: "整理重複資料。" },
+          )
         : undefined,
     (req: PlatformRequest) =>
       req.path === `/skills/${SKILL}/versions`
@@ -195,7 +211,7 @@ function platformHandlers(over: Overrides, removedRef: { removed: boolean }) {
     (req: PlatformRequest) => {
       if (req.method !== "POST" || req.path !== "/test-cases") return undefined;
       if (over.create) return json({ error: over.create.error }, over.create.status);
-      return json(draft, 201);
+      return json({ ...draft, ...JSON.parse(req.body ?? "{}") }, 201);
     },
     (req: PlatformRequest) =>
       req.path === "/test-cases" ? json({ test_cases: over.testCases ?? [] }) : undefined,
@@ -205,7 +221,7 @@ function platformHandlers(over: Overrides, removedRef: { removed: boolean }) {
       return json({
         deleted: true,
         datasets_deleted: 2,
-        note: "測試題與它上傳的檔案已移除，檔案本身也刪了；過去試跑紀錄的快照仍保留 Prompt、驗收條件，以及每個檔案的檔名與內容雜湊。",
+        note: "Test Case 與它上傳的檔案已停止提供；實際儲存清理由平台處理；過去 Run 的快照仍保留 Prompt、驗收條件，以及每個檔案的檔名與內容雜湊。",
       });
     },
     (req: PlatformRequest) =>
@@ -225,7 +241,7 @@ function stubPlatform(over: Overrides = {}) {
     const path = url.split("?")[0];
     const method = init?.method ?? "GET";
     calls.push({ url, method, body: init?.body as string | undefined });
-    const req: PlatformRequest = { url, path, method };
+    const req: PlatformRequest = { url, path, method, body: init?.body as string | undefined };
     for (const handle of handlers) {
       const result = handle(req);
       if (result) return result;
@@ -263,6 +279,125 @@ function waitFor(done: () => boolean, timeoutMs = DEFAULT_WAIT_MS) {
 
 const text = () => container.textContent ?? "";
 
+async function verifyPausedReadFailure({
+  overrides,
+  key,
+  path,
+  ready,
+  recovered,
+  wait,
+  recover,
+}: {
+  overrides: Overrides;
+  key: readonly unknown[];
+  path: string;
+  ready: string;
+  recovered: string;
+  wait: string;
+  recover: () => void;
+}) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls = stubPlatform(overrides);
+  await render();
+  await waitFor(
+    () => queryClient.getQueryState(key)?.status === "success" && text().includes(ready),
+  );
+  const readsBeforeError = calls.filter(
+    (call) => call.method === "GET" && call.url === path,
+  ).length;
+  expect(readsBeforeError).toBeGreaterThan(0);
+
+  if (!overrides.failure) throw new Error("a failure phase is required");
+  overrides.failure.active = true;
+  await act(async () => queryClient.refetchQueries({ queryKey: key }));
+  await waitFor(() => queryClient.getQueryState(key)?.status === "error");
+  expect(queryClient.getQueryState(key)?.data).toBeDefined();
+  await waitFor(() => container.querySelector('[role="alert"]') !== null);
+  const readsAfterError = calls.filter((call) => call.method === "GET" && call.url === path).length;
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => queryClient.refetchQueries({ queryKey: key }));
+  await waitFor(
+    () => queryClient.getQueryState(key)?.fetchStatus === "paused" && text().includes(wait),
+  );
+  expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  expect(queryClient.getQueryState(key)?.status).toBe("error");
+  expect(queryClient.getQueryState(key)?.data).toBeDefined();
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call.method === "GET" && call.url === path)).toHaveLength(
+    readsAfterError,
+  );
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+
+  recover();
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(key)?.status === "success" &&
+      text().includes(recovered) &&
+      !text().includes(wait),
+  );
+  expect(calls.filter((call) => call.method === "GET" && call.url === path).length).toBeGreaterThan(
+    readsAfterError,
+  );
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+}
+
+test("a cached test case read error says it is waiting before the retry resumes", async () => {
+  const overrides: Overrides = {
+    failure: { path: `/test-cases/${TEST_CASE}`, active: false },
+    testCase: { ...draft, name: "initial test case" },
+  };
+  await verifyPausedReadFailure({
+    overrides,
+    key: queryKeys.testCases.detail(TEST_CASE),
+    path: `/test-cases/${TEST_CASE}`,
+    ready: "initial test case",
+    recovered: "recovered test case",
+    wait: "等待連線以重新讀取測試題；恢復連線後會繼續讀取。",
+    recover: () => {
+      overrides.testCase = { ...draft, name: "recovered test case" };
+    },
+  });
+});
+
+test("a cached skill read error says it is waiting before the retry resumes", async () => {
+  const overrides: Overrides = {
+    failure: { path: `/api/skills/${SKILL}`, active: false },
+    skillDetail: { skill_id: SKILL, name: "initial skill", summary: "initial summary" },
+  };
+  await verifyPausedReadFailure({
+    overrides,
+    key: queryKeys.skills.detail(SKILL),
+    path: `/api/skills/${SKILL}`,
+    ready: "initial skill",
+    recovered: "recovered skill",
+    wait: "等待連線以重新讀取這個小工具；恢復連線後會繼續讀取。",
+    recover: () => {
+      overrides.skillDetail = { skill_id: SKILL, name: "recovered skill", summary: "updated" };
+    },
+  });
+});
+
+test("a cached Version list read error waits before it can resume", async () => {
+  listSearch = { version: VERSION };
+  const overrides: Overrides = {
+    failure: { path: `/skills/${SKILL}/versions`, active: false },
+    versions: SKILL_VERSIONS,
+  };
+  await verifyPausedReadFailure({
+    overrides,
+    key: queryKeys.skills.versions(SKILL),
+    path: `/skills/${SKILL}/versions`,
+    ready: "v2",
+    recovered: "v2",
+    wait: "等待連線以重新讀取Version 清單；恢復連線後會繼續讀取。",
+    recover: () => {
+      overrides.versions = SKILL_VERSIONS;
+    },
+  });
+});
+
 test("the 測試題 Dataset entry preserves the exact 測試題 and Version", async () => {
   listSearch = { version: VERSION };
   stubPlatform();
@@ -291,6 +426,7 @@ test("the 測試題 workbench names the URL-selected 小工具, Version and 測�
 });
 
 test("the 測試題 workbench puts execution after its editable design and before history", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   listSearch = { version: VERSION };
   stubPlatform({ runs: [RUN] });
   await render();
@@ -308,6 +444,19 @@ test("the 測試題 workbench puts execution after its editable design and befor
     "執行歷史",
   ];
   expect(headings.filter((heading) => heading && journey.includes(heading))).toEqual(journey);
+  const jump = Array.from(container.querySelectorAll<HTMLAnchorElement>("a")).find(
+    (link) => link.textContent === "前往試跑前確認",
+  );
+  expect(jump?.getAttribute("href")).toBe("#test-case-next-step-title");
+  expect(container.querySelector("#test-case-next-step-title")?.getAttribute("tabindex")).toBe(
+    "-1",
+  );
+  expect(container.querySelector('h3 label[for="new-criterion"]')?.textContent).toBe(
+    "新增驗收條件",
+  );
+  expect(container.querySelector('label[for="edit-prompt"]')?.textContent).toBe(
+    "任務提示（User Prompt）",
+  );
 });
 
 test("the 測試題 workbench keeps design primary and supporting actions in a rail", async () => {
@@ -370,6 +519,21 @@ async function submitNewTestCase(skillId: string) {
   await act(async () => button("建立").click());
   await waitFor(() => navigations.length > 0);
 }
+
+test("a new test-case prompt has a Chinese task label and a non-prefilled example", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  listSearch = { skill: SKILL };
+  stubPlatform();
+  await renderList();
+  await waitFor(() => container.querySelector<HTMLSelectElement>("#tc-skill")?.value === SKILL);
+
+  expect(container.querySelector('label[for="tc-prompt"]')?.textContent).toBe(
+    "任務提示（User Prompt）",
+  );
+  const prompt = container.querySelector<HTMLTextAreaElement>("#tc-prompt");
+  expect(prompt?.value).toBe("");
+  expect(prompt?.placeholder).toBe("例如：把會議記錄整理成三項待辦，並列出負責人。");
+});
 
 test.each(["", "   "])(
   "a blank test-case name %j explains the disabled create action",
@@ -454,8 +618,14 @@ test("02:TEST-001 第 3 條 a user can add, delete and withdraw the confirmation
 });
 
 test("EVAL-014 a criterion is added with its designed check only once every node is complete", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const calls = stubPlatform();
   await render();
+
+  const disclosure = container.querySelector<HTMLDetailsElement>("details");
+  expect(disclosure).not.toBeNull();
+  expect(disclosure?.open).toBe(false);
+  expect(container.textContent).toContain("未自訂時交給評審模型依文字判定。");
 
   await act(async () =>
     setValue(container.querySelector<HTMLInputElement>("#new-criterion")!, "提到總數"),
@@ -468,6 +638,8 @@ test("EVAL-014 a criterion is added with its designed check only once every node
     ),
   );
   await act(async () => button("開始設計").click());
+  await waitFor(() => disclosure?.open === true);
+  expect(disclosure?.open).toBe(true);
   await waitFor(() => container.textContent!.includes("有空白的值"));
 
   expect(button("新增").disabled).toBe(true);
@@ -477,6 +649,17 @@ test("EVAL-014 a criterion is added with its designed check only once every node
   await act(async () =>
     setValue(container.querySelector<HTMLInputElement>("#check-node-0-value-0")!, " 42 "),
   );
+  await act(async () => {
+    disclosure!.open = false;
+    disclosure!.dispatchEvent(new Event("toggle"));
+  });
+  expect(disclosure?.open).toBe(false);
+  expect(container.querySelector<HTMLInputElement>("#check-node-0-value-0")?.value).toBe(" 42 ");
+  await act(async () => {
+    disclosure!.open = true;
+    disclosure!.dispatchEvent(new Event("toggle"));
+  });
+  expect(container.querySelector<HTMLInputElement>("#check-node-0-value-0")?.value).toBe(" 42 ");
   expect(button("新增").disabled).toBe(false);
   await act(async () => button("新增").click());
 
@@ -486,6 +669,39 @@ test("EVAL-014 a criterion is added with its designed check only once every node
     text: "提到總數",
     check: { kind: "contains_values", values: ["42"] },
   });
+});
+
+test("a plain-text criterion can be added without opening or sending a check", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls = stubPlatform();
+  await render();
+  const disclosure = container.querySelector<HTMLDetailsElement>("details");
+  expect(disclosure).not.toBeNull();
+  expect(disclosure?.open).toBe(false);
+
+  await act(async () =>
+    setValue(container.querySelector<HTMLInputElement>("#new-criterion")!, "列出三項待辦"),
+  );
+  await act(async () => button("新增").click());
+
+  await waitFor(() =>
+    calls.some((call) => call.method === "POST" && call.url.endsWith("/criteria")),
+  );
+  const added = calls.find((call) => call.method === "POST" && call.url.endsWith("/criteria"));
+  expect(JSON.parse(added?.body ?? "{}")).toEqual({ source: "user", text: "列出三項待辦" });
+  expect(disclosure?.open).toBe(false);
+});
+
+test("the optional suggestion button describes its actual usage charge and manual alternative", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stubPlatform();
+  await render();
+
+  const suggest = button("請系統建議（選用）");
+  const note = container.querySelector("#criterion-suggest-cost-note");
+  expect(note?.textContent).toBe("可直接手動新增；請系統建議會按實際模型用量扣點。");
+  expect(descriptionOf(suggest)).toContain("可直接手動新增；請系統建議會按實際模型用量扣點。");
+  expect(suggest.disabled).toBe(false);
 });
 
 test("CONTENT-007 a rubric line is written against a criterion and saved with its version", async () => {
@@ -1096,7 +1312,10 @@ test.each([
   stubPlatform({ testCase: { ...draft, acceptance_criteria: criteriaOf(n) } });
   await render();
 
-  expect(button("請系統建議（選用）").disabled).toBe(full);
+  const suggest = button("請系統建議（選用）");
+  expect(suggest.disabled).toBe(full);
+  expect(descriptionOf(suggest)).toContain("可直接手動新增；請系統建議會按實際模型用量扣點。");
+  if (full) expect(descriptionOf(suggest)).toContain("刪掉幾條才能再新增或請系統建議。");
   expect((container.textContent ?? "").includes("刪掉幾條才能再新增或請系統建議")).toBe(full);
 });
 
@@ -1379,7 +1598,7 @@ test("02:WS-002 deleting states its scope before it runs and its actual reach af
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
 
   await act(async () => button("確認刪除整個測試題").click());
-  await waitFor(() => (container.textContent ?? "").includes("已刪除這個測試題"));
+  await waitFor(() => (container.textContent ?? "").includes("已刪除「去重複列」"));
   const sent = calls.find((c) => c.method === "DELETE");
   expect(sent?.url).toContain(`/test-cases/${TEST_CASE}`);
 
@@ -1397,11 +1616,291 @@ test("02:WS-002 deleting a test case does not ask the server for it again", asyn
 
   await act(async () => button("刪除整個測試題").click());
   await act(async () => button("確認刪除整個測試題").click());
-  await waitFor(() => (container.textContent ?? "").includes("已刪除這個測試題"));
+  await waitFor(() => (container.textContent ?? "").includes("已刪除「去重複列」"));
 
   expect(fetched()).toBe(before);
   expect(container.textContent).not.toContain("找不到這個測試題");
 });
+
+const deletionReceipt = {
+  deleted: true,
+  datasets_deleted: 2,
+  note: "Test Case 與它上傳的檔案已停止提供；實際儲存清理由平台處理；過去 Run 的快照仍保留 Prompt、驗收條件，以及每個檔案的檔名與內容雜湊。",
+};
+
+test.each([
+  ["null", null],
+  ["array", [deletionReceipt]],
+  ["unconfirmed flag", { ...deletionReceipt, deleted: false }],
+  ["negative count", { ...deletionReceipt, datasets_deleted: -1 }],
+  ["fractional count", { ...deletionReceipt, datasets_deleted: 0.5 }],
+  ["untyped count", { ...deletionReceipt, datasets_deleted: "2" }],
+  ["unsafe count", { ...deletionReceipt, datasets_deleted: 9007199254740992 }],
+  ["missing count", { deleted: true, note: deletionReceipt.note }],
+  ["missing note", { deleted: true, datasets_deleted: 2 }],
+])("a %s Test Case deletion receipt cannot confirm completion", async (_, response) => {
+  vi.stubGlobal("fetch", () => json(response));
+  await expect(deleteTestCase(TEST_CASE)).rejects.toThrow("Invalid test case deletion response");
+});
+
+test.each([0, 9007199254740991])(
+  "a Test Case deletion receipt accepts the safe count %s without losing extensions",
+  async (count) => {
+    const response = { ...deletionReceipt, datasets_deleted: count, extension: "preserved" };
+    const fetch = vi.fn(() => json(response));
+    vi.stubGlobal("fetch", fetch);
+    await expect(deleteTestCase(TEST_CASE)).resolves.toEqual(response);
+    expect(fetch.mock.calls[0]).toEqual([
+      `/test-cases/${TEST_CASE}`,
+      expect.objectContaining({ method: "DELETE" }),
+    ]);
+  },
+);
+
+test("confirmed Test Case deletion names the target and focuses an accurate completion receipt", async () => {
+  const calls = stubPlatform({ runs: [] });
+  await render();
+  await act(async () => button("刪除整個測試題").click());
+  const scope = container.querySelector(".confirm-scope");
+  expect(scope?.textContent).toContain("去重複列");
+  expect(scope?.textContent).toContain("實際儲存清理由平台處理");
+  expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(0);
+  await act(async () => button("確認刪除整個測試題").click());
+  await waitFor(() => container.querySelector("h1")?.textContent?.includes("已刪除") === true);
+  expect(container.querySelector("h1")?.textContent).toBe("已刪除「去重複列」");
+  const result = container.querySelector('[aria-label="刪除測試題結果"]');
+  expect(result?.textContent).toContain("2 個上傳檔案已停止提供");
+  expect(result?.textContent).not.toContain("檔案本體也已移除");
+  expect(document.activeElement).toBe(result);
+  expect(calls.filter((call) => call.method === "DELETE").map((call) => call.url)).toEqual([
+    `/test-cases/${TEST_CASE}`,
+  ]);
+});
+
+test.each([
+  { outcome: "server failure after commit", committed: true, network: false, malformed: false },
+  { outcome: "server failure before commit", committed: false, network: false, malformed: false },
+  { outcome: "network failure after commit", committed: true, network: true, malformed: false },
+  { outcome: "malformed success after commit", committed: true, network: false, malformed: true },
+])(
+  "an unconfirmed Test Case $outcome rereads its own detail without claiming deletion",
+  async ({ committed, network, malformed }) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    stubPlatform({ runs: [] });
+    const respond = globalThis.fetch;
+    let sent = false;
+    let reads = 0;
+    let writes = 0;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      if (String(input) === `/test-cases/${TEST_CASE}`) {
+        if (init?.method === "DELETE") {
+          sent = true;
+          writes++;
+          if (network) return Promise.reject(new TypeError("connection lost"));
+          return malformed
+            ? json({ ...deletionReceipt, deleted: false })
+            : json({ error: "unavailable" }, 503);
+        }
+        reads++;
+        return sent && committed ? json({ error: "not found" }, 404) : json(draft);
+      }
+      return respond(input, init);
+    });
+    await render();
+    const name = container.querySelector<HTMLInputElement>("#edit-name")!;
+    await act(async () => setValue(name, "kept draft"));
+    await act(async () => button("刪除整個測試題").click());
+    await act(async () => button("確認刪除整個測試題").click());
+    await waitFor(
+      () =>
+        text().includes("操作結果尚未確認") ||
+        text().includes("刪除結果尚未確認") ||
+        text().includes("找不到這個測試題"),
+    );
+    expect(reads).toBe(2);
+    expect(writes).toBe(1);
+    const result = container.querySelector('[aria-label="刪除測試題結果"]');
+    expect(result?.textContent).toContain("「去重複列」的刪除結果尚未確認");
+    expect(document.activeElement).toBe(result);
+    expect(text()).not.toContain("已刪除「");
+    expect(text().includes("找不到這個測試題")).toBe(committed);
+    if (!committed)
+      expect(container.querySelector<HTMLInputElement>("#edit-name")?.value).toBe("kept draft");
+  },
+);
+
+test("Test Case deletion preserves later focus and resets a rejected receipt on fresh confirmation", async () => {
+  stubPlatform({ runs: [] });
+  const respond = globalThis.fetch;
+  let finish!: (response: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  let reads = 0;
+  let writes = 0;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input) === `/test-cases/${TEST_CASE}`) {
+      if (init?.method === "DELETE") {
+        writes++;
+        return held;
+      }
+      reads++;
+    }
+    return respond(input, init);
+  });
+  await render();
+  await act(async () => button("刪除整個測試題").click());
+  await act(async () => button("確認刪除整個測試題").click());
+  await waitFor(() => writes === 1);
+  const field = container.querySelector<HTMLInputElement>("#edit-name")!;
+  await act(async () => field.focus());
+  await act(async () =>
+    finish(new Response(JSON.stringify({ error: "無法刪除這個測試題" }), { status: 403 })),
+  );
+  await waitFor(() => text().includes("無法刪除這個測試題"));
+  expect(reads).toBe(1);
+  expect(document.activeElement).toBe(field);
+  expect(container.querySelector('[aria-label="刪除測試題結果"]')?.textContent).toContain(
+    "去重複列",
+  );
+  await act(async () => button("取消").click());
+  await act(async () => button("刪除整個測試題").click());
+  expect(container.querySelector('[aria-label="刪除測試題結果"]')).toBeNull();
+  expect(writes).toBe(1);
+});
+
+test("a failed Test Case reread retains the unknown deletion and recovers its unsaved draft before manual retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stubPlatform({ runs: [] });
+  const respond = globalThis.fetch;
+  let failedRead = false;
+  let writes = 0;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input) !== `/test-cases/${TEST_CASE}`) return respond(input, init);
+    if (init?.method === "DELETE") {
+      writes++;
+      if (writes === 1) {
+        failedRead = true;
+        return json({ error: "unavailable" }, 503);
+      }
+      return json(deletionReceipt);
+    }
+    return failedRead ? json({ error: "unavailable" }, 503) : json(draft);
+  });
+  await render();
+  const name = container.querySelector<HTMLInputElement>("#edit-name")!;
+  await act(async () => setValue(name, "kept deletion draft"));
+  await act(async () => button("刪除整個測試題").click());
+  await act(async () => button("確認刪除整個測試題").click());
+  await waitFor(() => text().includes("刪除結果尚未確認"));
+  expect(text()).toContain("暫時無法讀取測試題");
+  expect(name.value).toBe("kept deletion draft");
+  expect(container.querySelector<HTMLElement>(".test-case-detail-page")?.hidden).toBe(true);
+  expect(container.querySelector('[aria-label="刪除測試題結果"]')?.closest("[hidden]")).toBeNull();
+  expect(writes).toBe(1);
+  failedRead = false;
+  await act(async () => button("再試一次").click());
+  await waitFor(
+    () => container.querySelector<HTMLElement>(".test-case-detail-page")?.hidden === false,
+  );
+  expect(container.querySelector("#edit-name")).toBe(name);
+  expect(name.value).toBe("kept deletion draft");
+  await act(async () => button("取消").click());
+  await act(async () => button("刪除整個測試題").click());
+  await waitFor(() => container.querySelector('[aria-label="刪除測試題結果"]') === null);
+  expect(writes).toBe(1);
+  await act(async () => button("確認刪除整個測試題").click());
+  await waitFor(() => container.querySelector("h1")?.textContent === "已刪除「去重複列」");
+  expect(writes).toBe(2);
+});
+
+test("offline Test Case deletion verification explains the wait and resumes only its read", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stubPlatform({ runs: [] });
+  const respond = globalThis.fetch;
+  let reads = 0;
+  let writes = 0;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input) === `/test-cases/${TEST_CASE}`) {
+      if (init?.method === "DELETE") {
+        writes++;
+        onlineManager.setOnline(false);
+        return json({ error: "unavailable" }, 503);
+      }
+      reads++;
+    }
+    return respond(input, init);
+  });
+  await render();
+  await act(async () => button("刪除整個測試題").click());
+  try {
+    await act(async () => button("確認刪除整個測試題").click());
+    await waitFor(
+      () =>
+        queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.fetchStatus === "paused",
+    );
+    await waitFor(() => text().includes("刪除結果尚未確認"));
+    expect(text()).toContain("等待連線以重新讀取「去重複列」；目前無法確認最新內容");
+    expect(reads).toBe(1);
+    expect(writes).toBe(1);
+    expect(button("確認刪除整個測試題").disabled).toBe(true);
+    expect(
+      container.querySelector(
+        `#${button("確認刪除整個測試題").getAttribute("aria-describedby")?.split(" ").at(-1)}`,
+      )?.textContent,
+    ).toContain("讀取完成後才能再次刪除");
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+  await waitFor(() => text().includes("刪除結果尚未確認"));
+  await waitFor(
+    () => queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.fetchStatus === "idle",
+  );
+  await waitFor(() => !text().includes("等待連線以重新讀取"));
+  expect(reads).toBe(2);
+  expect(writes).toBe(1);
+});
+
+test.each([false, true])(
+  "changing Test Case isolates a deletion that is pending=%s",
+  async (pending) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    stubPlatform({ runs: [] });
+    const respond = globalThis.fetch;
+    let finish!: (response: Response) => void;
+    const held = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      if (String(input) === `/test-cases/${OTHER_SKILL}`)
+        return json({ ...draft, test_case_id: OTHER_SKILL, name: "另一個測試題" });
+      if (pending && String(input) === `/test-cases/${TEST_CASE}` && init?.method === "DELETE")
+        return held;
+      return respond(input, init);
+    });
+    await render();
+    await act(async () => button("刪除整個測試題").click());
+    await act(async () => button("確認刪除整個測試題").click());
+    await waitFor(() => (pending ? queryClient.isMutating() === 1 : text().includes("已刪除")));
+    await act(async () => {
+      detailParams = { testCaseId: OTHER_SKILL };
+      root.render(
+        <StrictMode>
+          <QueryClientProvider client={queryClient}>
+            <TestCaseDetail />
+          </QueryClientProvider>
+        </StrictMode>,
+      );
+    });
+    if (pending) await act(async () => finish(new Response(JSON.stringify(deletionReceipt))));
+    await waitFor(
+      () => queryClient.isMutating() === 0 && container.querySelector("[data-loading]") === null,
+    );
+    expect(container.querySelector("h1")?.textContent).toBe("另一個測試題");
+    expect(container.querySelector('[aria-label="刪除測試題結果"]')).toBeNull();
+    expect(button("刪除整個測試題").disabled).toBe(false);
+  },
+);
 
 const LIST_ROW = {
   ...draft,
@@ -1648,7 +2147,7 @@ test.each(datasetReadinessCases)(
     const section = container.querySelector<HTMLElement>('[aria-label="測試資料"]')!;
     await waitFor(() =>
       empty
-        ? section.textContent?.includes("還沒有上傳任何檔案。") === true
+        ? section.textContent?.includes("目前沒有可用的檔案。可以上傳檔案，再繼續試跑。") === true
         : section.querySelectorAll(".file-tree > li").length === 1,
     );
     const name = container.querySelector<HTMLInputElement>("#edit-name")!;
@@ -1661,7 +2160,7 @@ test.each(datasetReadinessCases)(
       });
       const waiting = phase === "paused" ? "等待連線以讀取檔案清單" : "載入檔案清單中";
       await waitFor(() => section.textContent?.includes(waiting) === true);
-      expect(section.textContent).not.toContain("還沒有上傳任何檔案。");
+      expect(section.textContent).not.toContain("目前沒有可用的檔案。可以上傳檔案，再繼續試跑。");
       expect(section.textContent).not.toMatch(/目前 \d+ 個檔案/);
       expect(section.querySelectorAll(".file-tree > li")).toHaveLength(0);
       expect(reads).toBe(phase === "paused" ? 1 : 2);

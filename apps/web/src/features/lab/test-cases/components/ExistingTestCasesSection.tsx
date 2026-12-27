@@ -37,7 +37,7 @@ export function ExistingTestCasesSection({
         <p className="note" role="status">
           只顯示 <strong>{rows[0]?.skill_name || ownedSkillName || "某一個小工具"}</strong> 的 Test
           Case。{" "}
-          <Link to="/lab/test-cases" search={{ skill: undefined, version: undefined }}>
+          <Link tabIndex={0} to="/lab/test-cases" search={{ skill: undefined, version: undefined }}>
             顯示全部
           </Link>
         </p>
@@ -65,6 +65,7 @@ export function ExistingTestCasesSection({
             {rows.map((tc) => (
               <li key={tc.test_case_id} className="search-result">
                 <Link
+                  tabIndex={0}
                   to="/lab/test-cases/$testCaseId"
                   params={{ testCaseId: tc.test_case_id }}
                   search={{ version }}

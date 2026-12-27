@@ -18,7 +18,7 @@ export function GeneralMode({
   general: UseQueryResult<TraceSummary>;
 }) {
   const { data, isPending, error } = general;
-  if (isPending) return <Loading what="執行紀錄" />;
+  if (isPending) return <Loading what="執行紀錄" paused={general.fetchStatus === "paused"} />;
   if (error)
     return (
       <ReadFailure
@@ -26,6 +26,7 @@ export function GeneralMode({
         what="執行紀錄"
         retry={() => void general.refetch()}
         retrying={general.isFetching}
+        paused={general.fetchStatus === "paused"}
         focusTarget="run-trace-heading"
       >
         <p role="alert">無法讀取執行紀錄。</p>

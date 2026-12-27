@@ -141,9 +141,4 @@
     gap: 32px;
     align-items: start;
   }
-
-  .version-workspace-rail {
-    position: sticky;
-    top: 16px;
-  }
 }

@@ -379,7 +379,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-const deleteTestCaseNote = "Test Case 與它上傳的檔案已移除，檔案本身也刪了；" +
+const deleteTestCaseNote = "Test Case 與它上傳的檔案已停止提供；實際儲存清理由平台處理；" +
 	"過去 Run 的快照仍保留 Prompt、驗收條件，以及每個檔案的檔名與內容雜湊。"
 
 func (h *Handler) AddCriterion(w http.ResponseWriter, r *http.Request) {

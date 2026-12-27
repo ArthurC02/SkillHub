@@ -56,6 +56,7 @@ MVP 用 Prometheus 文字格式，各服務自己曝露，沒有 push gateway、
 | --- | --- | --- |
 | `skillhub_run_cleanup_backlog` | gauge | — |
 | `skillhub_orphan_scan_total` | counter | `provider`、`result` |
+| `skillhub_orphan_scan_finished_total`   | counter | —                                                                               |
 | `skillhub_orphan_sandbox_total` | counter | `provider`、`action`（destroyed／failed） |
 | `skillhub_orphan_sandbox_persistent` | gauge | `provider` |
 | `skillhub_gateway_revoke_failed_total` | counter | — |
@@ -95,7 +96,9 @@ MVP 用 Prometheus 文字格式，各服務自己曝露，沒有 push gateway、
 
 **掛法**：`task dev:observability` 起一個 Prometheus（`infra/compose/docker-compose.yml` 的 `observability` profile），設定在 [`prometheus.yml`](prometheus.yml)，`rule_files` 指向本目錄的 `alerts.yml`，UI 在 `127.0.0.1:9095`。
 
-**規則曾經寫好而沒有任何東西載入它們。** 指標寫了、規則寫了、門檻由[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)定值了，而中間沒有 evaluator——**X-02～X-04 因此沒有觸發路徑，缺的不是門檻是求值**。載入由 `promtool check rules` 與實際 `/api/v1/rules` 各驗一次。**現為 7 群組 33 條**（`skillhub-run-funnel`、`skillhub-provider-health`、`skillhub-cleanup-and-leaks`、`skillhub-trace-pipeline`、`skillhub-foundation-signals`、`skillhub-model-gateway`、`skillhub-database`）。後兩群讀的是部署在控制平面上的探測與 exporter（blackbox-exporter 對閘道健康端點的 `probe_success`；postgres-exporter 的 `pg_up`、`pg_stat_archiver_*`），不是平台程式自報的指標。條數會再長，**以 `alerts.yml` 的列為準，本檔的數字只是當下的快照**。
+**規則曾經寫好而沒有任何東西載入它們。** 指標寫了、規則寫了、門檻由[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)定值了，而中間沒有 evaluator——**X-02～X-04 因此沒有觸發路徑，缺的不是門檻是求值**。載入由 `promtool check rules` 與實際 `/api/v1/rules` 各驗一次；目前完整規則與群組清單以 [`alerts.yml`](alerts.yml) 為準。`skillhub-model-gateway` 與 `skillhub-database` 讀的是部署在控制平面上的探測與 exporter（blackbox-exporter 對閘道健康端點的 `probe_success`；postgres-exporter 的 `pg_up`、`pg_stat_archiver_*`），不是平台程式自報的指標。
+
+`skillhub_orphan_scan_finished_total` 記錄 worker 的掃描嘗試返回次數，包含沒有設定 provider 或掃描回傳錯誤；它表示工作有返回，不表示掃描成功。這與逐 provider 結果指標分開，讓告警也能辨識尚未返回的掃描或沒有 provider series 的情況。
 
 **scrape 目標是宿主機不是別的容器**：`cmd/api` 與 `cmd/worker` 跑在開發者機器上（compose 裡還沒有它們，見 CORE-001 的 TODO），而兩者讀**同一個** `METRICS_ADDR`——同一台機器上要給兩個值（`:9090` 與 `:9091`），否則後起的那個綁不上。`sandboxd` 故意不列為 target：它的 `/metrics` 要 bearer，沒有 token 檔的 scrape 只會拿到 401，而**一個永遠 down 的 target 讀起來跟服務掛了一模一樣**。
 

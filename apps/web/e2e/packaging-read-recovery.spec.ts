@@ -34,7 +34,9 @@ test("a failed preview refresh withdraws packaging permission and retries the se
   await expect(build).toBeEnabled();
   await build.click();
   try {
-    await expect(page.getByRole("alert").filter({ hasText: "套件沒有建立成功" })).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "這次建立套件的請求未獲接受" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("status").filter({ hasText: "正在重新讀取打包預覽" }),
     ).toBeVisible();

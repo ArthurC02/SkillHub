@@ -8,7 +8,7 @@ import { useSkillDetail, useSkillVersions } from "../../skill";
 import { useTestCase } from "../testcases.service";
 import { PreflightShell } from "./components/PreflightShell";
 import { PreflightFacts } from "./components/PreflightFacts";
-import { RunStartControl } from "./components/RunStartControl";
+import { RunStartControl, RunStartOutcome } from "./components/RunStartControl";
 import { ApiError } from "../../../core/api/client";
 import { NOT_INVITED_SENTENCE, runCeilingCredits } from "./preflight.model";
 import "./RunPreflight.page.css";
@@ -23,16 +23,18 @@ type PreflightProps = {
 };
 
 export function RunPreflight() {
-  const { skillId: skill = "", testCaseId: testCase = "" } = useParams({
+  const { skillId = "", testCaseId = "" } = useParams({
     strict: false,
   }) as RunPreflightParams;
-  const { version: linkedVersion = "", against } = useSearch({
+  const { version = "", against } = useSearch({
     strict: false,
   }) as RunPreflightSearch;
-  // Search params change without remounting the route; the key starts a fresh form.
+  const skill = skillId.toLowerCase();
+  const testCase = testCaseId.toLowerCase();
+  const linkedVersion = version.toLowerCase();
   return (
     <Preflight
-      key={`${skill}|${linkedVersion}|${testCase}`}
+      key={`${skill}|${testCase}`}
       skill={skill}
       linkedVersion={linkedVersion}
       testCase={testCase}
@@ -57,22 +59,29 @@ function PreflightReadFailure({ preflight }: { preflight: ReturnType<typeof useP
       what="權限摘要"
       retry={() => void preflight.refetch()}
       retrying={preflight.fetchStatus !== "idle"}
+      paused={preflight.fetchStatus === "paused"}
       focusTarget="preflight-heading"
     />
   );
 }
 
-function Preflight({ skill, linkedVersion, testCase, against }: PreflightProps) {
-  const navigate = useNavigate();
-  const version = linkedVersion;
+function Preflight({ skill, linkedVersion: version, testCase, against }: PreflightProps) {
+  const navigate = useNavigate({ from: "/skills/$skillId/test-cases/$testCaseId/runs/new" });
   const me = useMe();
   const testCaseInfo = useTestCase(testCase);
   const skillInfo = useSkillDetail(skill);
   const versions = useSkillVersions(skill);
-  const contextMatches = testCaseInfo.data?.skill_id === skill;
-  const versionKnown = versions.data?.versions.some((item) => item.version_id === version) ?? false;
-  const preflight = usePreflight(skill, version, testCase, contextMatches && versionKnown);
-  const start = useConfirmAndStartRun(skill, version, testCase);
+  const contextMatches =
+    typeof testCaseInfo.data?.skill_id === "string" &&
+    testCaseInfo.data.skill_id.toLowerCase() === skill;
+  const versionKnown =
+    versions.data?.versions.some((item) => item.version_id.toLowerCase() === version) ?? false;
+  const contextReady =
+    contextMatches &&
+    versionKnown &&
+    [testCaseInfo, versions].every((query) => query.isSuccess && query.fetchStatus === "idle");
+  const preflight = usePreflight(skill, version, testCase, contextReady);
+  const start = useConfirmAndStartRun(skill, testCase);
 
   if (unauthenticated(me.error)) {
     return (
@@ -83,28 +92,25 @@ function Preflight({ skill, linkedVersion, testCase, against }: PreflightProps) 
     );
   }
 
-  const criteria = testCaseInfo.data?.acceptance_criteria.length;
-
   const shellProps = {
     skill,
     version,
     skillInfo,
     testCaseInfo,
-    criteria,
+    criteria: testCaseInfo.data?.acceptance_criteria.length,
+    starting: start.isPending,
+    outcome: <RunStartOutcome {...{ start, skill, version, against }} />,
     onPick: (id: string) => {
-      start.reset();
       void navigate({
-        to: "/skills/$skillId/test-cases/$testCaseId/runs/new",
-        params: { skillId: skill, testCaseId: testCase },
         search: { version: id, against },
       });
     },
   };
 
-  if (testCaseInfo.isPending)
+  if (testCaseInfo.isPending || testCaseInfo.fetchStatus !== "idle")
     return (
       <PreflightShell {...shellProps}>
-        <Loading what="測試題脈絡" />
+        <Loading what="測試題脈絡" paused={testCaseInfo.fetchStatus === "paused"} />
       </PreflightShell>
     );
   if (testCaseInfo.error)
@@ -122,13 +128,13 @@ function Preflight({ skill, linkedVersion, testCase, against }: PreflightProps) 
   if (version === "")
     return (
       <PreflightShell {...shellProps}>
-        <p>請先在上面選一個小工具 Version，才有權限摘要可以看。</p>
+        <p>請先選擇小工具 Version，再核對權限摘要。</p>
       </PreflightShell>
     );
-  if (versions.isPending)
+  if (versions.isPending || versions.fetchStatus !== "idle")
     return (
       <PreflightShell {...shellProps}>
-        <p className="note">正在確認這個 Version 是否屬於目前的小工具。</p>
+        <VersionCheckNote paused={versions.fetchStatus === "paused"} />
       </PreflightShell>
     );
   if (versions.error)
@@ -145,37 +151,43 @@ function Preflight({ skill, linkedVersion, testCase, against }: PreflightProps) 
         </p>
       </PreflightShell>
     );
-  if (preflight.isPending)
-    return (
-      <PreflightShell {...shellProps}>
-        <Loading what="權限摘要" />
-      </PreflightShell>
-    );
-  if (preflight.error) {
-    return (
-      <PreflightShell {...shellProps}>
-        <PreflightReadFailure preflight={preflight} />
-      </PreflightShell>
-    );
-  }
-
-  const {
-    summary,
-    summary_hash: hash,
-    estimated_cost: cost,
-    quota,
-    blocked,
-    notes,
-  } = preflight.data;
-  const ceiling = runCeilingCredits(preflight.data.ceiling_credits);
-
   return (
     <PreflightShell {...shellProps}>
+      <PermissionSummary {...{ preflight, start, version }} />
+    </PreflightShell>
+  );
+}
+
+function PermissionSummary({
+  preflight,
+  start,
+  version,
+}: {
+  preflight: ReturnType<typeof usePreflight>;
+  start: ReturnType<typeof useConfirmAndStartRun>;
+  version: string;
+}) {
+  if (preflight.isPending)
+    return <Loading what="權限摘要" paused={preflight.fetchStatus === "paused"} />;
+  if (preflight.error) return <PreflightReadFailure preflight={preflight} />;
+  if (preflight.fetchStatus !== "idle")
+    return <Loading what="權限摘要" paused={preflight.fetchStatus === "paused"} />;
+
+  const facts = preflight.data;
+  const ceiling = runCeilingCredits(facts.ceiling_credits);
+
+  return (
+    <>
       <p>以下是這次試跑可以接觸的範圍。確認後才會開始執行。</p>
 
-      <PreflightFacts summary={summary} cost={cost} ceiling={ceiling} quota={quota} />
+      <PreflightFacts
+        summary={facts.summary}
+        cost={facts.estimated_cost}
+        ceiling={ceiling}
+        quota={facts.quota}
+      />
 
-      {notes.map((n) => (
+      {facts.notes.map((n) => (
         <p key={n} className="notice">
           {n}
         </p>
@@ -183,12 +195,22 @@ function Preflight({ skill, linkedVersion, testCase, against }: PreflightProps) 
 
       <RunStartControl
         start={start}
-        hash={hash}
-        blocked={blocked}
+        version={version}
+        hash={facts.summary_hash}
+        blocked={facts.blocked}
         ceiling={ceiling}
-        against={against}
       />
-    </PreflightShell>
+    </>
+  );
+}
+
+function VersionCheckNote({ paused }: { paused: boolean }) {
+  return (
+    <p className="note">
+      {paused
+        ? "等待連線以確認這個版本；恢復連線後會繼續讀取。"
+        : "正在確認這個 Version 是否屬於目前的小工具。"}
+    </p>
   );
 }
 

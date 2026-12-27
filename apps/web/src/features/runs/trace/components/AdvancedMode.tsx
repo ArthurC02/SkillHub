@@ -35,7 +35,7 @@ export function AdvancedMode({ runId, active }: { runId: string; active: boolean
       params: { runId },
       search: (prev) => ({ ...prev, events: next.length ? next.join(",") : undefined }),
     });
-  const { data, isPending, isFetching, error, refetch } = useTrace(
+  const { data, isPending, isFetching, fetchStatus, error, refetch } = useTrace(
     runId,
     "advanced",
     active,
@@ -46,7 +46,10 @@ export function AdvancedMode({ runId, active }: { runId: string; active: boolean
     if (wasActive.current && !active) void refetch();
     wasActive.current = active;
   }, [active, refetch]);
-  if (isPending) return <Loading what="原始事件（一頁最多 1,000 筆，資料量大）" />;
+  if (isPending)
+    return (
+      <Loading what="原始事件（一頁最多 1,000 筆，資料量大）" paused={fetchStatus === "paused"} />
+    );
   if (error)
     return (
       <ReadFailure
@@ -54,6 +57,7 @@ export function AdvancedMode({ runId, active }: { runId: string; active: boolean
         what="執行紀錄"
         retry={() => void refetch()}
         retrying={isFetching}
+        paused={fetchStatus === "paused"}
         focusTarget="run-trace-heading"
       >
         <p role="alert">無法讀取執行紀錄。</p>
@@ -64,6 +68,11 @@ export function AdvancedMode({ runId, active }: { runId: string; active: boolean
   return (
     <div>
       <IncompleteNotice complete={trace.complete} />
+      {fetchStatus === "paused" && (
+        <p className="note" role="status">
+          等待連線以更新原始事件；目前顯示上次取得的內容。
+        </p>
+      )}
       <p className="note" data-role="teaching">
         分頁依平台接收順序排列；每頁內依事件時間排序。這能讓執行中的 Trace 不漏掉較晚送達的事件。
       </p>
@@ -95,8 +104,12 @@ export function AdvancedMode({ runId, active }: { runId: string; active: boolean
             沒有更多事件。
           </span>
         )}{" "}
-        <button type="button" disabled={isFetching} onClick={() => void refetch()}>
-          {isFetching ? "重新整理中…" : "重新整理 Trace"}
+        <button
+          type="button"
+          disabled={isFetching || fetchStatus === "paused"}
+          onClick={() => void refetch()}
+        >
+          {fetchStatus === "paused" ? "等待連線…" : isFetching ? "重新整理中…" : "重新整理 Trace"}
         </button>
       </nav>
 

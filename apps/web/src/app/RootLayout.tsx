@@ -4,7 +4,9 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type FocusEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { FeedbackLauncher } from "./shell/FeedbackLauncher";
@@ -47,25 +49,7 @@ function useHeaderClearance() {
   return headerRef;
 }
 
-export function RootLayout({ children }: { children: ReactNode }) {
-  useSessionBoundary();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const navigate = useNavigate();
-  const me = useMe();
-  const generateExposed = useGenerateEntryPoint();
-  const creationExposed = useCreationEntryPoint();
-  const [query, setQuery] = useState("");
-  const previousPathname = useRef(pathname);
-  const headerRef = useHeaderClearance();
-
-  useLayoutEffect(() => {
-    if (previousPathname.current === pathname) return;
-    previousPathname.current = pathname;
-    if (!window.location.hash) {
-      document.getElementById("main-content")?.focus({ preventScroll: true });
-    }
-  }, [pathname]);
-
+function usePageTitle(pathname: string) {
   useEffect(() => {
     const main = document.querySelector("#main-content");
     if (!main) return;
@@ -78,6 +62,98 @@ export function RootLayout({ children }: { children: ReactNode }) {
     observer.observe(main, { childList: true, subtree: true, characterData: true });
     return () => observer.disconnect();
   }, [pathname]);
+}
+
+function useContentFocus(pathname: string, searchStr: string) {
+  const navigation = performance.getEntriesByType?.("navigation")[0] as
+    PerformanceNavigationTiming | undefined;
+  const previous = useRef({
+    pathname: navigation?.type === "back_forward" ? undefined : pathname,
+    searchStr,
+  });
+  useLayoutEffect(() => {
+    const changedPage = previous.current.pathname !== pathname;
+    const removedControl =
+      previous.current.searchStr !== searchStr && document.activeElement === document.body;
+    previous.current = { pathname, searchStr };
+    if ((changedPage || removedControl) && !window.location.hash) {
+      const main = document.getElementById("main-content");
+      const active = document.activeElement;
+      if (!main?.contains(active) || active?.getAttribute("aria-current") !== "location")
+        main?.focus({ preventScroll: true });
+    }
+  }, [pathname, searchStr]);
+}
+
+function capturePointerFocus(pointerFocus: RefObject<boolean>) {
+  pointerFocus.current = true;
+  requestAnimationFrame(() => {
+    pointerFocus.current = false;
+  });
+}
+
+function revealFieldsetContext(target: HTMLElement, headerBottom: number) {
+  const group = target.closest("fieldset");
+  const groupBounds = group?.getBoundingClientRect();
+  if (
+    groupBounds &&
+    groupBounds.height <= innerHeight - headerBottom - HEADER_SCROLL_GAP &&
+    (groupBounds.top < headerBottom || groupBounds.bottom > innerHeight)
+  ) {
+    group?.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }
+}
+
+function revealContentControl(
+  { target }: FocusEvent<HTMLElement>,
+  pointerFocus: RefObject<boolean>,
+) {
+  if (pointerFocus.current) return;
+  if (
+    target instanceof HTMLElement &&
+    target.matches("a, button, input, select, textarea, summary")
+  ) {
+    if (target instanceof HTMLAnchorElement) {
+      target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (document.activeElement !== target || pointerFocus.current) return;
+      const headerBottom =
+        document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
+      revealFieldsetContext(target, headerBottom);
+      const label =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLSelectElement ||
+        target instanceof HTMLTextAreaElement
+          ? target.labels?.[0]
+          : undefined;
+      const labelBounds = label?.getBoundingClientRect();
+      if (labelBounds && labelBounds.height > 0 && labelBounds.top < headerBottom) {
+        label?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
+      const bounds = target.getBoundingClientRect();
+      if (bounds.top < headerBottom || bounds.bottom > innerHeight) {
+        target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
+    });
+  }
+}
+
+export function RootLayout({ children }: { children: ReactNode }) {
+  useSessionBoundary();
+  const { pathname, searchStr = "" } = useRouterState({
+    select: (s) => s.resolvedLocation ?? s.location,
+  });
+  const navigate = useNavigate();
+  const me = useMe();
+  const generateExposed = useGenerateEntryPoint();
+  const creationExposed = useCreationEntryPoint();
+  const [query, setQuery] = useState("");
+  const headerRef = useHeaderClearance();
+  const pointerFocus = useRef(false);
+  usePageTitle(pathname);
+  useContentFocus(pathname, searchStr);
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -91,11 +167,11 @@ export function RootLayout({ children }: { children: ReactNode }) {
         className="app-shell platform-shell"
         data-chat={pathname === "/workspace/creations" || undefined}
       >
-        <a className="skip-link" href="#main-content">
+        <a className="skip-link" href="#main-content" tabIndex={0}>
           跳到主要內容
         </a>
         <header className="app-header" ref={headerRef}>
-          <Link to="/" className="app-title">
+          <Link to="/" className="app-title" tabIndex={0}>
             Skill Hub
           </Link>
           <AuthControls />
@@ -125,21 +201,36 @@ export function RootLayout({ children }: { children: ReactNode }) {
               </span>
             </div>
             <nav className="app-nav" aria-label="主要導覽">
-              <Link to="/workspace" activeOptions={{ exact: true }}>
+              <Link to="/workspace" activeOptions={{ exact: true }} tabIndex={0}>
                 工作台
               </Link>
-              <Link to="/" activeOptions={{ exact: true }}>
+              <Link to="/" activeOptions={{ exact: true }} tabIndex={0}>
                 探索
               </Link>
-              <Link to="/library">資產庫</Link>
-              {generateExposed && <Link to="/workspace/creations">Studio</Link>}
-              <Link to="/activity">活動</Link>
-              <Link to="/workspace/downloads">發佈</Link>
+              <Link to="/library" tabIndex={0}>
+                資產庫
+              </Link>
+              {generateExposed && (
+                <Link to="/workspace/creations" tabIndex={0}>
+                  Studio
+                </Link>
+              )}
+              <Link to="/activity" tabIndex={0}>
+                活動
+              </Link>
+              <Link to="/workspace/downloads" tabIndex={0}>
+                發佈
+              </Link>
               <NavScrollCue />
             </nav>
           </aside>
           <div className="app-content">
-            <main id="main-content" tabIndex={-1}>
+            <main
+              id="main-content"
+              tabIndex={-1}
+              onPointerDownCapture={() => capturePointerFocus(pointerFocus)}
+              onFocusCapture={(event) => revealContentControl(event, pointerFocus)}
+            >
               <CleanModeNotice admin={pathname === "/admin" || pathname.startsWith("/admin/")} />
               <LoginFailureNotice />
               <BetaInviteNotice />
@@ -148,9 +239,13 @@ export function RootLayout({ children }: { children: ReactNode }) {
             <footer className="app-footer">
               <FeedbackLauncher pathname={pathname} />
               <p className="note">
-                <Link to="/policy">資料保存政策</Link>
+                <Link to="/policy" tabIndex={0}>
+                  資料保存政策
+                </Link>
                 {" ｜ "}
-                <Link to="/workspace/account">帳號與刪除</Link>
+                <Link to="/workspace/account" tabIndex={0}>
+                  帳號與刪除
+                </Link>
               </p>
               <details className="note">
                 <summary>Build 識別碼</summary>

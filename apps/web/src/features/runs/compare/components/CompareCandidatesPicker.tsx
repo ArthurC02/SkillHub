@@ -79,6 +79,7 @@ function CandidateList({
         focusTarget="run-comparison-heading"
       />
     );
+  if (candidates.length === 0 && siblingsPaused) return <Loading what="可比較的試跑紀錄" paused />;
   if (candidates.length === 0) {
     return <p>這個測試題目前只有這一次試跑紀錄，沒有同一個測試題的其他試跑紀錄可選。</p>;
   }
@@ -146,6 +147,7 @@ function CandidateRow({
       <p>
         Version：
         <Link
+          tabIndex={0}
           to="/skills/$skillId/versions/$versionId"
           params={{ skillId: run.skill_id, versionId: run.skill_version_id }}
         >
@@ -171,6 +173,7 @@ function CandidateRow({
       {run.status_reason && <p className="note">{run.status_reason}</p>}
       <p>
         <Link
+          tabIndex={0}
           to="/runs/$runId"
           params={{ runId: run.run_id }}
           target="_blank"

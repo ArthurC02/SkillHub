@@ -2,6 +2,10 @@ export function dispatchState(status: { dispatching: boolean; halts: readonly un
   return !status.dispatching ? "stopped" : status.halts.length > 0 ? "partial" : "normal";
 }
 
+export function labelFor(value: string, labels: Readonly<Record<string, string>>): string {
+  return Object.hasOwn(labels, value) ? labels[value]! : value;
+}
+
 export const ENTRY_KIND: Record<string, string> = {
   debit: "扣點",
   grant: "授予",

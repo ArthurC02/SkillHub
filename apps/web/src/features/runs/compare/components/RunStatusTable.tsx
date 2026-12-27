@@ -14,7 +14,7 @@ function RunStatusHeader({ sides }: { sides: ComparisonSide[] }) {
         <th scope="col">項目</th>
         {sides.map((side, index) => (
           <th key={side.run_id} scope="col">
-            <Link to="/runs/$runId" params={{ runId: side.run_id }}>
+            <Link tabIndex={0} to="/runs/$runId" params={{ runId: side.run_id }}>
               {SIDE_LABEL[index]} 試跑紀錄
             </Link>
           </th>
@@ -57,6 +57,7 @@ export function RunStatusTable({ sides }: { sides: ComparisonSide[] }) {
             {sides.map((s) => (
               <td key={s.run_id}>
                 <Link
+                  tabIndex={0}
                   to="/skills/$skillId/versions/$versionId"
                   params={{ skillId: s.skill_id, versionId: s.skill_version_id }}
                 >

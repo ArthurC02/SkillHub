@@ -64,6 +64,7 @@
 
 .test-case-next-step > h2 {
   margin-block: 0 12px;
+  scroll-margin-top: var(--app-header-clearance, 0px);
 }
 
 .test-case-detail-layout {
@@ -78,11 +79,6 @@
   display: grid;
   gap: 20px;
   min-width: 0;
-}
-
-.test-case-detail-rail {
-  position: sticky;
-  top: var(--app-header-clearance, 16px);
 }
 
 #test-case-datasets-heading {
@@ -127,10 +123,6 @@
 @media (max-width: 1024px) {
   .test-case-detail-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .test-case-detail-rail {
-    position: static;
   }
 }
 

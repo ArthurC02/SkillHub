@@ -17,6 +17,7 @@ export function GenerateSucceeded({
         <Link
           to="/skills/$skillId/versions/$versionId"
           params={{ skillId: result.skill_id, versionId: result.version_id }}
+          tabIndex={0}
         >
           開啟 v{result.version_number} 並繼續驗證
         </Link>

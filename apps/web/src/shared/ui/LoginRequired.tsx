@@ -19,6 +19,7 @@ export function ReadFailure({
   children,
   retry,
   retrying = false,
+  paused = false,
   focusTarget,
 }: {
   error: unknown;
@@ -26,6 +27,7 @@ export function ReadFailure({
   children?: ReactNode;
   retry?: () => void;
   retrying?: boolean;
+  paused?: boolean;
   focusTarget?: string;
 }) {
   const blockedOperation = useRef<HTMLParagraphElement>(null);
@@ -42,6 +44,11 @@ export function ReadFailure({
   if (unauthenticated(error)) return <LoginRequired what={what} />;
   return (
     <>
+      {paused && (
+        <p className="note" role="status">
+          等待連線以重新讀取{what}；恢復連線後會繼續讀取。
+        </p>
+      )}
       {children || (
         <p role="alert">
           {`暫時無法讀取${what}。`}
@@ -51,13 +58,13 @@ export function ReadFailure({
       {retry && (
         <button
           type="button"
-          disabled={retrying}
+          disabled={retrying || paused}
           onClick={() => {
             retry();
             if (focusTarget) document.getElementById(focusTarget)?.focus();
           }}
         >
-          {retrying ? "重新讀取中…" : "再試一次"}
+          {paused ? "等待連線…" : retrying ? "重新讀取中…" : "再試一次"}
         </button>
       )}
     </>
@@ -70,6 +77,7 @@ export function PageReadFailure({
   what,
   retry,
   retrying,
+  paused = false,
   children,
 }: {
   heading: string;
@@ -77,6 +85,7 @@ export function PageReadFailure({
   what: string;
   retry?: () => void;
   retrying?: boolean;
+  paused?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -87,6 +96,7 @@ export function PageReadFailure({
         what={what}
         retry={retry}
         retrying={retrying}
+        paused={paused}
         focusTarget="main-content"
       >
         {children}

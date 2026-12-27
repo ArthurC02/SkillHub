@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -152,6 +153,40 @@ func TestTheCallbackSendsAnEmailTakenSignupBackToTheAppNamingWhy(t *testing.T) {
 	for _, c := range w.Result().Cookies() {
 		if c.Name == sessionCookie && c.Value != "" {
 			t.Errorf("a refused sign-up still set a session cookie")
+		}
+	}
+}
+
+func TestTheCallbackCreatesARealSessionAndResumesTheOriginalTask(t *testing.T) {
+	pool := signupPool(t)
+	s := &Service{Pool: pool, OAuth: fixedIdentityProvider{githubIdentity(uuid.NewString() + "@example.test")}}
+	h := &Handler{Service: s, AppURL: "https://app.example.test/", Secure: true}
+	for _, target := range []string{"/skills/one?version=v1#copy", ""} {
+		r := httptest.NewRequest(http.MethodGet, "/auth/github/callback?code=c&state=abc", nil)
+		r.AddCookie(&http.Cookie{Name: stateCookie, Value: "abc"})
+		if target != "" {
+			r.AddCookie(&http.Cookie{Name: loginReturnCookie, Value: "abc." + base64.RawURLEncoding.EncodeToString([]byte(target))})
+		}
+		w := httptest.NewRecorder()
+		h.finishLogin(w, r)
+		want := h.AppURL
+		if target != "" {
+			want = "https://app.example.test" + target
+		}
+		if w.Code != http.StatusFound || w.Header().Get("Location") != want {
+			t.Fatalf("successful callback = %d %s, want 302 %s", w.Code, w.Header().Get("Location"), want)
+		}
+		var token string
+		for _, c := range w.Result().Cookies() {
+			if c.Name == sessionCookie {
+				token = c.Value
+			}
+		}
+		if token == "" {
+			t.Fatal("successful callback has no session")
+		}
+		if _, err := s.UserForToken(context.Background(), token); err != nil {
+			t.Fatalf("callback session is not usable: %v", err)
 		}
 	}
 }

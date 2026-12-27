@@ -1,3 +1,5 @@
+import { serviceChildEnv } from "./env.mjs";
+
 export function gatewayAdminKey(deployment) {
   return deployment.SKILLHUB_MODEL_GATEWAY_KEY || deployment.LITELLM_MASTER_KEY;
 }
@@ -95,9 +97,13 @@ export async function mintServiceKey({
 }
 
 export function llmChildEnv(base, key) {
-  const env = { ...base };
+  const env = serviceChildEnv(base);
   delete env.LITELLM_MASTER_KEY;
   delete env.SKILLHUB_MODEL_GATEWAY_KEY;
+  delete env.DATABASE_URL;
+  delete env.SKILLHUB_PURGE_DATABASE_URL;
+  delete env.OBJSTORE_ACCESS_KEY;
+  delete env.OBJSTORE_SECRET_KEY;
   if (key) env.LITELLM_API_KEY = key;
   else delete env.LITELLM_API_KEY;
   return env;

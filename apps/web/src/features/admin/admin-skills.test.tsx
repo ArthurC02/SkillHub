@@ -1,4 +1,8 @@
-import { expect, test } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { act } from "react";
+import { expect, test, vi } from "vitest";
+import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
 import { ADMIN_SKILLS, SKILL } from "../../testing/fixtures/platform";
 import {
   container,
@@ -14,6 +18,36 @@ import {
   click,
   submit,
 } from "./testing/harness";
+
+test.each([
+  ["allowed", "可以再散布"],
+  ["future-policy", "future-policy"],
+  ["constructor", "constructor"],
+  ["__proto__", "__proto__"],
+])(
+  "governance label preserves %s without selecting a verdict",
+  async (redistribution, expected) => {
+    stub(true, (path) =>
+      path === "/admin/skills"
+        ? {
+            body: { skills: [{ ...ADMIN_SKILLS.skills[0], redistribution }] },
+            status: 200,
+          }
+        : undefined,
+    );
+    await mountAt("/admin/skills", { q: SKILL });
+    await waitFor(has("查到 1 筆小工具。"));
+    const badge = Array.from(container.querySelectorAll(".badge")).find((element) =>
+      element.textContent?.startsWith("再散布："),
+    );
+    expect(badge?.textContent).toBe(`再散布：${expected}`);
+    expect(has("PDF Summariser")()).toBe(true);
+    expect(has(SKILL)()).toBe(true);
+    await click(field("#admin-skill-redistribution summary"));
+    expect(field<HTMLSelectElement>("#admin-redistribution-value").value).toBe("");
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
 
 test("OPS-004: takedown of the one skill found takes a reason and a second click", async () => {
   stub(true);
@@ -188,6 +222,55 @@ test("OPS-004: governance search states how many skills were found", async () =>
   stub(true);
   await mountAt("/admin/skills", { q: SKILL });
   await waitFor(has("查到 1 筆小工具。"));
+});
+
+test("an empty governance query does not wait for a disabled read", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stub(true);
+  await mountAt("/admin/skills");
+  await waitFor(has("輸入 ID 或名稱"));
+  expect(container.querySelector("[data-loading]")).toBeNull();
+  expect(calls.some((call) => call.url.startsWith("/admin/skills"))).toBe(false);
+});
+
+test("a paused governance refresh hides stale actions until the search is current again", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stub(true);
+  await mountAt("/admin/skills", { q: SKILL });
+  await waitFor(has("對「PDF Summariser」的動作"));
+  expect(container.querySelector("#admin-skill-takedown")).not.toBeNull();
+  await act(async () => onlineManager.setOnline(false));
+  try {
+    await click(button("重新整理治理狀態"));
+    await waitFor(
+      () => queryClient.getQueryState(queryKeys.admin.skillSearch(SKILL))?.fetchStatus === "paused",
+    );
+    await waitFor(() =>
+      Array.from(container.querySelectorAll("button")).some(
+        (item) => item.textContent === "等待連線…",
+      ),
+    );
+    expect(button("等待連線…").getAttribute("aria-disabled")).toBe("true");
+    expect(container.querySelector(".download-list")).toBeNull();
+    expect(container.querySelector("#admin-skill-takedown")).toBeNull();
+    expect(
+      calls.filter(
+        (call) => call.method === "GET" && call.url.startsWith(`/admin/skills?q=${SKILL}`),
+      ),
+    ).toHaveLength(1);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(has("對「PDF Summariser」的動作"));
+    expect(button("重新整理治理狀態").getAttribute("aria-disabled")).toBe("false");
+    expect(
+      calls.filter(
+        (call) => call.method === "GET" && call.url.startsWith(`/admin/skills?q=${SKILL}`),
+      ),
+    ).toHaveLength(2);
+    expect(calls.some((call) => call.method !== "GET")).toBe(false);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
 });
 
 test("OPS-004: governance choices stay scannable without hiding takedown scope", async () => {

@@ -14,20 +14,14 @@ export function Findings({
     ["資訊", findings.infos],
   ] as const;
 
-  if (groups.every(([, items]) => items.length === 0)) {
-    return (
-      <p className="note">
-        靜態檢查跑完了，沒有任何發現——這是「掃過了，沒掃到」，不是「沒掃」。它讀套件內容、不執行其中的
-        Script，<strong>既不是人工審查，也不是簽章驗證</strong>
-        ：MVP 的套件不帶數位簽章，平台也不驗簽（
-        是明文的「不做」），所以簽章這一項不是還沒驗，是這裡永遠不會有人替你驗。
-      </p>
-    );
-  }
-
   return (
     <div>
-      <p className="note">這份清單來自靜態檢查；平台沒有執行套件 Script，也不代表安全保證。</p>
+      <p className="note" data-role="caveat">
+        {groups.every(([, items]) => items.length === 0)
+          ? "靜態檢查跑完了，沒有任何發現。平台沒有執行套件 Script，這不代表安全保證。"
+          : "這份清單來自靜態檢查；平台沒有執行套件 Script，也不代表安全保證。"}
+        <strong>靜態檢查不包含人工審查或簽章驗證；平台不為套件加上數位簽章，也不驗簽。</strong>
+      </p>
       {groups.map(([label, items]) =>
         items.length ? (
           <section key={label}>

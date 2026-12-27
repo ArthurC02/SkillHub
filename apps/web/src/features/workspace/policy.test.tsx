@@ -1,15 +1,17 @@
 import { StrictMode, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { queryKeys } from "../../core/api/queryKeys";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { DataPolicy } from "./policy/DataPolicy.page";
-import { pollUntil } from "../../testing/poll";
+import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  onlineManager.setOnline(true);
   queryClient.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -19,6 +21,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -152,4 +155,214 @@ test("丙-154② a configured retention window prints the number, not 尚未定�
 
   expect(text()).toContain("90 天");
   expect(text()).not.toContain("尚未定值");
+});
+
+test("a paused cached policy is withheld until the server confirms the current policy", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: { method: string; url: string }[] = [];
+  let recovered = false;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, "");
+    const method = init?.method?.toUpperCase() ?? "GET";
+    calls.push({ method, url });
+    return json(
+      recovered
+        ? {
+            collecting: true,
+            retention_days: 90,
+            events: [{ ...EVENTS[0], name: "recovered_policy_event" }],
+            note: "recovered policy note",
+            feedback: { ...FEEDBACK, retention_days: 90 },
+          }
+        : {
+            collecting: false,
+            retention_days: 0,
+            events: EVENTS,
+            note: "no free-text column",
+            feedback: FEEDBACK,
+          },
+    );
+  });
+
+  await render(
+    <DataPolicy />,
+    () =>
+      queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status === "success" &&
+      text().includes("目前不收集") &&
+      text().includes("search_performed"),
+  );
+  const readsBeforePause = calls.filter((call) => call.url === "/policy/data-retention").length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.dataRetentionPolicy }));
+  await pollUntil(
+    () => queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.fetchStatus === "paused",
+    () => `${queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.fetchStatus}; ${text()}`,
+    DEFAULT_WAIT_MS,
+  );
+
+  const waiting = "等待連線以讀取分析事件政策；恢復連線後會繼續讀取。";
+  await pollUntil(
+    () => text().includes(waiting),
+    () => text(),
+    DEFAULT_WAIT_MS,
+  );
+  expect(text()).not.toContain("目前不收集");
+  expect(text()).not.toContain("search_performed");
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call.url === "/policy/data-retention")).toHaveLength(
+    readsBeforePause,
+  );
+
+  recovered = true;
+  await act(async () => onlineManager.setOnline(true));
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status === "success" &&
+      text().includes("recovered_policy_event") &&
+      text().includes("90 天") &&
+      !text().includes(waiting),
+    () => `${queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status}; ${text()}`,
+    DEFAULT_WAIT_MS,
+  );
+  expect(calls.filter((call) => call.url === "/policy/data-retention").length).toBeGreaterThan(
+    readsBeforePause,
+  );
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+test("a cached policy error stays visible while its offline retry is paused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: { method: string; url: string }[] = [];
+  let failNext = false;
+  let recovered = false;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, "");
+    const method = init?.method?.toUpperCase() ?? "GET";
+    calls.push({ method, url });
+    if (url === "/policy/data-retention" && failNext) {
+      failNext = false;
+      return json({ error: "temporary policy failure" }, 503);
+    }
+    return json(
+      recovered
+        ? {
+            collecting: true,
+            retention_days: 90,
+            events: [{ ...EVENTS[0], name: "recovered_error_policy_event" }],
+            note: "recovered policy note",
+            feedback: { ...FEEDBACK, retention_days: 90 },
+          }
+        : {
+            collecting: false,
+            retention_days: 0,
+            events: EVENTS,
+            note: "no free-text column",
+            feedback: FEEDBACK,
+          },
+    );
+  });
+
+  await render(
+    <DataPolicy />,
+    () =>
+      queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status === "success" &&
+      text().includes("目前不收集") &&
+      text().includes("search_performed"),
+  );
+  expect(text()).toContain("目前不收集");
+  failNext = true;
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.dataRetentionPolicy }));
+  await pollUntil(
+    () => queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status === "error",
+    () => `${queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status}; ${text()}`,
+    DEFAULT_WAIT_MS,
+  );
+  expect(queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.data).toBeDefined();
+  await pollUntil(
+    () => container.querySelector('[role="alert"]') !== null,
+    () => text(),
+    DEFAULT_WAIT_MS,
+  );
+  expect(text()).not.toContain("目前不收集");
+  expect(text()).not.toContain("search_performed");
+
+  const readsAfterError = calls.filter((call) => call.url === "/policy/data-retention").length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.dataRetentionPolicy }));
+  await pollUntil(
+    () => queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.fetchStatus === "paused",
+    () => `${queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.fetchStatus}; ${text()}`,
+    DEFAULT_WAIT_MS,
+  );
+  const waiting = "等待連線以重新讀取分析事件政策；恢復連線後會繼續讀取。";
+  await pollUntil(
+    () => text().includes(waiting),
+    () => text(),
+    DEFAULT_WAIT_MS,
+  );
+  expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  expect(
+    Array.from(container.querySelectorAll('[role="status"]')).filter(
+      (status) => status.textContent === waiting,
+    ),
+  ).toHaveLength(1);
+  expect(text()).not.toContain("目前不收集");
+  expect(text()).not.toContain("search_performed");
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call.url === "/policy/data-retention")).toHaveLength(
+    readsAfterError,
+  );
+
+  recovered = true;
+  await act(async () => onlineManager.setOnline(true));
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status === "success" &&
+      text().includes("recovered_error_policy_event") &&
+      text().includes("90 天") &&
+      !text().includes(waiting),
+    () => `${queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.status}; ${text()}`,
+    DEFAULT_WAIT_MS,
+  );
+  expect(calls.filter((call) => call.url === "/policy/data-retention").length).toBeGreaterThan(
+    readsAfterError,
+  );
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+test("offline retention policy names the paused read and resumes it when online", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", (input: string) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, "");
+    calls.push(url);
+    return json({
+      collecting: false,
+      retention_days: 0,
+      events: EVENTS,
+      note: "no free-text column",
+      feedback: FEEDBACK,
+    });
+  });
+  onlineManager.setOnline(false);
+
+  await render(
+    <DataPolicy />,
+    () => queryClient.getQueryState(queryKeys.dataRetentionPolicy)?.fetchStatus === "paused",
+  );
+
+  const waiting = "等待連線以讀取分析事件政策；恢復連線後會繼續讀取。";
+  expect(text()).toContain(waiting);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+
+  await act(async () => onlineManager.setOnline(true));
+  await pollUntil(
+    () => text().includes("search_performed") && !text().includes(waiting),
+    () => text(),
+    DEFAULT_WAIT_MS,
+  );
+  expect(calls).toEqual(["/policy/data-retention"]);
+  expect(text()).toContain("search_performed");
+  expect(text()).not.toContain(waiting);
 });

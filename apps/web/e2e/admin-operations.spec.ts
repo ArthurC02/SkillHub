@@ -580,7 +580,7 @@ test("an Agent proposal read can recover in place on a phone", async ({ page }, 
 
   await expect(page.getByRole("alert")).toContainText("暫時無法讀取這個提案");
   await expect(page.getByRole("button", { name: "再試一次" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "會發生什麼" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "提出時的預覽" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("agent-proposal-read-failed-phone.png") });
   try {
     await page.getByRole("button", { name: "再試一次" }).click();
@@ -590,7 +590,7 @@ test("an Agent proposal read can recover in place on a phone", async ({ page }, 
   } finally {
     finishRetry();
   }
-  await expect(page.getByRole("heading", { name: "會發生什麼" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "提出時的預覽" })).toBeVisible();
   await expect(page.getByRole("button", { name: "再試一次" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "這個提案" })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

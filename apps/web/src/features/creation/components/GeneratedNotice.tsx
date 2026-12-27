@@ -10,7 +10,7 @@ export function GeneratedNotice({ skillId, versionId }: { skillId?: string; vers
         {skillId ? (
           <>
             {" "}
-            <Link to="/lab/test-cases" search={{ skill: skillId, version: versionId }}>
+            <Link to="/lab/test-cases" search={{ skill: skillId, version: versionId }} tabIndex={0}>
               先建立測試題再試跑
             </Link>
             ，才會有第一份證據。

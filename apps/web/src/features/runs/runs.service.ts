@@ -1,5 +1,5 @@
 import type { Labelled } from "../../core/api/types";
-import { TERMINAL_RUN_STATUSES, type RunStatus } from "./trace.service";
+import { RUN_STATUSES, TERMINAL_RUN_STATUSES, type RunStatus } from "./trace.service";
 import { useEffect } from "react";
 import {
   useInfiniteQuery,
@@ -9,10 +9,7 @@ import {
   type InfiniteData,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import {
-  apiFetch,
-  isWriteResultUnknown as isContinuationResultUnknown,
-} from "../../core/api/client";
+import { apiFetch, isWriteResultUnknown } from "../../core/api/client";
 export { isWriteResultUnknown as isContinuationResultUnknown } from "../../core/api/client";
 import { queryKeys } from "../../core/api/queryKeys";
 
@@ -53,10 +50,22 @@ export type Run = {
   continuation?: ContinuationRoom;
 };
 
-export function continuationRoomOf(run: Run | undefined): ContinuationRoom | undefined {
-  const room = run?.continuation;
-  if (!room || typeof room.answered !== "boolean") return undefined;
-  return Number.isInteger(room.rounds_left) && room.rounds_left >= 0 ? room : undefined;
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+function isContinuationRoom(value: unknown): value is ContinuationRoom {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const room = value as Partial<ContinuationRoom>;
+  return (
+    typeof room.answered === "boolean" &&
+    typeof room.rounds_left === "number" &&
+    Number.isSafeInteger(room.rounds_left) &&
+    room.rounds_left >= 0
+  );
 }
 
 export function useRunDetailFollowsTrace(
@@ -71,16 +80,76 @@ export function useRunDetailFollowsTrace(
   }, [traceStatus, detailStatus, refetch]);
 }
 
+function isRunTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isRunTransition(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const transition = value as Partial<NonNullable<Run["transitions"]>[number]>;
+  return (
+    typeof transition.to_status === "string" &&
+    isRunTimestamp(transition.occurred_at) &&
+    [transition.from_status, transition.reason].every(
+      (field) => field === undefined || typeof field === "string",
+    )
+  );
+}
+
+function isRunAttempt(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const attempt = value as Partial<NonNullable<Run["attempts"]>[number]>;
+  return (
+    isUuid(attempt.run_attempt_id) &&
+    Number.isSafeInteger(attempt.attempt_number) &&
+    typeof attempt.provider === "string" &&
+    [attempt.provider_run_id, attempt.error_class, attempt.error_message].every(
+      (field) => field === undefined || typeof field === "string",
+    ) &&
+    [attempt.started_at, attempt.finished_at].every(
+      (field) => field === undefined || isRunTimestamp(field),
+    )
+  );
+}
+
+function hasRunMetadata(run: Partial<Run>): boolean {
+  return (
+    typeof run.status === "string" &&
+    RUN_STATUSES.includes(run.status) &&
+    typeof run.provider === "string" &&
+    isRunTimestamp(run.created_at) &&
+    (run.skill_withheld === undefined || typeof run.skill_withheld === "boolean") &&
+    (run.status_reason === undefined || typeof run.status_reason === "string") &&
+    [run.cancel_requested_at, run.started_at, run.finished_at].every(
+      (field) => field === undefined || isRunTimestamp(field),
+    ) &&
+    (run.transitions === undefined ||
+      (Array.isArray(run.transitions) && run.transitions.every(isRunTransition))) &&
+    (run.attempts === undefined ||
+      (Array.isArray(run.attempts) && run.attempts.every(isRunAttempt)))
+  );
+}
+
+function isRunDetail(value: unknown): value is Run {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const run = value as Partial<Run>;
+  return (
+    hasRunMetadata(run) &&
+    isUuid(run.run_id) &&
+    [run.skill_id, run.skill_version_id, run.test_case_snapshot_id].every(isUuid) &&
+    (run.test_case_id === undefined || isUuid(run.test_case_id)) &&
+    isRunLabel(run.cleanup_status) &&
+    (run.failure_class === undefined || isRunLabel(run.failure_class)) &&
+    (run.continuation === undefined || isContinuationRoom(run.continuation))
+  );
+}
+
 export function useRun(runId: string) {
   return useQuery({
     queryKey: queryKeys.runs.detail(runId),
     queryFn: async () => {
-      const run = await apiFetch<Run>(`/runs/${runId}`);
-      if (
-        !run ||
-        typeof run.run_id !== "string" ||
-        run.run_id.toLowerCase() !== runId.toLowerCase()
-      )
+      const run = await apiFetch<unknown>(`/runs/${runId}`);
+      if (!isRunDetail(run) || run.run_id.toLowerCase() !== runId.toLowerCase())
         throw new Error("Invalid Run response");
       return run;
     },
@@ -88,21 +157,29 @@ export function useRun(runId: string) {
   });
 }
 
-export function cancelRun(runId: string) {
-  return apiFetch<Run & { note?: string }>(`/runs/${runId}/cancel`, { method: "POST" });
+export async function cancelRun(runId: string) {
+  const result = await apiFetch<{ run_id: string; note?: string }>(`/runs/${runId}/cancel`, {
+    method: "POST",
+  });
+  if (
+    !result ||
+    typeof result.run_id !== "string" ||
+    result.run_id.toLowerCase() !== runId.toLowerCase() ||
+    (result.note !== undefined && typeof result.note !== "string")
+  )
+    throw new Error("Invalid cancellation response");
+  return result;
 }
 
 export function useCancelRun(runId: string) {
   const client = useQueryClient();
-  const refreshTrace = () => client.invalidateQueries({ queryKey: queryKeys.trace.run(runId) });
   return useMutation({
     mutationFn: () => cancelRun(runId),
-    onSuccess: () =>
+    onSettled: () =>
       Promise.all([
-        refreshTrace(),
+        client.invalidateQueries({ queryKey: queryKeys.trace.run(runId) }),
         client.invalidateQueries({ queryKey: queryKeys.runs.detail(runId) }),
       ]),
-    onError: refreshTrace,
   });
 }
 
@@ -116,8 +193,7 @@ export async function continueRun(runId: string, answers: string[]) {
     !next ||
     typeof next !== "object" ||
     !("run_id" in next) ||
-    typeof next.run_id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(next.run_id) ||
+    !isUuid(next.run_id) ||
     next.run_id.toLowerCase() === runId.toLowerCase()
   )
     throw new Error("Invalid continuation Run response");
@@ -130,7 +206,8 @@ export function useContinueRun(runId: string) {
     mutationFn: (answers: string[]) => continueRun(runId, answers),
     onSettled: (_result, error) => {
       void client.invalidateQueries({ queryKey: queryKeys.trace.run(runId) });
-      if (!error || isContinuationResultUnknown(error)) {
+      void client.invalidateQueries({ queryKey: queryKeys.runs.detail(runId) });
+      if (!error || isWriteResultUnknown(error)) {
         void client.invalidateQueries({ queryKey: queryKeys.runs.lists });
         void client.invalidateQueries({ queryKey: queryKeys.activity });
         void client.invalidateQueries({ queryKey: queryKeys.credits });
@@ -162,7 +239,7 @@ function isRunLabel(value: unknown): value is Labelled {
   return (
     typeof label.value === "string" &&
     typeof label.label === "string" &&
-    (label.note === undefined || typeof label.note === "string")
+    typeof label.note === "string"
   );
 }
 
@@ -277,6 +354,10 @@ export function useDeleteRunArtifact(runId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (artifactId: string) => deleteRunArtifact(runId, artifactId),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.runs.artifacts(runId) }),
+    onSettled: (_result, error) => {
+      if (!error || isWriteResultUnknown(error)) {
+        return client.invalidateQueries({ queryKey: queryKeys.runs.artifacts(runId) });
+      }
+    },
   });
 }

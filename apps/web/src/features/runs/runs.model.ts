@@ -23,7 +23,7 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
 };
 
 export function runStatusLabel(status: string): string {
-  return RUN_STATUS_LABEL[status as RunStatus] ?? status;
+  return Object.hasOwn(RUN_STATUS_LABEL, status) ? RUN_STATUS_LABEL[status as RunStatus] : status;
 }
 
 export function runActivityGroup(status: string, verdict: string): RunActivityGroup {
@@ -45,3 +45,7 @@ export const CLEANUP_BADGE: Record<string, string> = {
   cleaned: "badge badge-positive",
   failed: "badge badge-danger",
 };
+
+export function runCleanupBadge(value: string): string {
+  return Object.hasOwn(CLEANUP_BADGE, value) ? CLEANUP_BADGE[value]! : "badge badge-unverified";
+}

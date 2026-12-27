@@ -54,7 +54,7 @@
 .publishing-workspace #skill-publications,
 .publishing-workspace #bundle-workspace,
 .publishing-workspace #delivery-history {
-  scroll-margin-top: 24px;
+  scroll-margin-top: calc(var(--app-header-clearance, 0px) + 24px);
 }
 
 .publishing-workspace-grid {
@@ -208,7 +208,7 @@
 .publishing-workspace .download-item[aria-current="location"] {
   border-color: var(--accent-border);
   box-shadow: 0 0 0 2px var(--accent-bg);
-  scroll-margin-block: 24px;
+  scroll-margin-block: calc(var(--app-header-clearance, 0px) + 24px) 24px;
 }
 
 @media (max-width: 840px) {

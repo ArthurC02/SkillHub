@@ -5,7 +5,8 @@ import {
   isWriteResultUnknown as isVersionUploadResultUnknown,
 } from "../../core/api/client";
 import { queryKeys } from "../../core/api/queryKeys";
-import { isCategorizedFindings, isUploadResult } from "../creation";
+import { isCategorizedFindings } from "../../core/api/findings";
+import { isUploadResult } from "../creation";
 
 export async function saveSkillVersion(skillId: string, file: File) {
   const result = await apiFetch<unknown>(`/skills/${skillId}/versions`, {

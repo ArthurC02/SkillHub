@@ -3,6 +3,11 @@ import { useUpdateTestCase } from "../../testcases.service";
 import type { TestCase } from "../../testcases.service";
 import { MAX_NAME_CHARS, MAX_PROMPT_CHARS, oversizeReason } from "../test-cases.model";
 import { MutationError } from "./MutationError";
+import { useTestCaseDraft } from "./TestCaseDraftGuard";
+
+function draftChanged(value: string, saved: string, pending: boolean) {
+  return value !== saved || pending;
+}
 
 export function PromptForm({ testCase }: { testCase: TestCase }) {
   const [draft, setDraft] = useState<{ name?: string; prompt?: string } | null>(null);
@@ -10,6 +15,8 @@ export function PromptForm({ testCase }: { testCase: TestCase }) {
   const prompt = draft?.prompt ?? testCase.user_prompt;
   const sizeReason = oversizeReason(name, prompt);
   const save = useUpdateTestCase(testCase.test_case_id);
+  useTestCaseDraft("edit-name", draftChanged(name, testCase.name, save.isPending));
+  useTestCaseDraft("edit-prompt", draftChanged(prompt, testCase.user_prompt, save.isPending));
 
   return (
     <>
@@ -30,7 +37,7 @@ export function PromptForm({ testCase }: { testCase: TestCase }) {
         <span className="note">名稱最多 {MAX_NAME_CHARS} 個字。</span>
       </p>
       <p className="field">
-        <label htmlFor="edit-prompt">User Prompt</label>
+        <label htmlFor="edit-prompt">任務提示（User Prompt）</label>
         <textarea
           id="edit-prompt"
           rows={5}

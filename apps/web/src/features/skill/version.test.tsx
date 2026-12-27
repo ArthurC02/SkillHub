@@ -1,11 +1,12 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { queryKeys } from "../../core/api/queryKeys";
 import {
   ME,
+  IMPORT_LIMITS,
   OWN_PUBLICATION,
   OWN_PUBLICATIONS,
   OWN_PUBLISHER,
@@ -23,6 +24,7 @@ let container: HTMLDivElement;
 let root: Root;
 let routeVersion = VERSION;
 let routeSkill = SKILL;
+const requestMethods: string[] = [];
 const scrollIntoView = HTMLElement.prototype.scrollIntoView;
 
 const RUN_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -61,6 +63,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  onlineManager.setOnline(true);
   HTMLElement.prototype.scrollIntoView = vi.fn();
   routeSkill = SKILL;
   routeVersion = VERSION;
@@ -73,6 +77,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
   if (scrollIntoView) HTMLElement.prototype.scrollIntoView = scrollIntoView;
   else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
 });
@@ -130,28 +135,28 @@ function stubVersions(
   creation?: { enabled?: boolean; body?: unknown; status?: number },
   downloads: { body?: unknown; status?: number } = { body: { downloads: [] } },
 ) {
+  const skill = skillDetail(routeSkill.toLowerCase(), "PDF Summariser");
+  skill.version = versions.versions[0] ?? skill.version;
+  requestMethods.length = 0;
   const calls: string[] = [];
-  vi.stubGlobal("fetch", (input: string) => {
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const url = String(input).replace(/^https?:\/\/[^/]+/, "");
     calls.push(url);
+    requestMethods.push(init?.method ?? "GET");
     const path = url.split("?")[0];
-    if (path === "/me") {
-      return json({ ...ME, features: { creation_skill: creation?.enabled === true } });
-    }
-    if (path === "/creation-sessions") {
-      return json(creation?.body ?? [], creation?.status ?? 200);
-    }
-    if (path === `/api/skills/${SKILL}`) return json(skillDetail(SKILL, "PDF Summariser"));
-    if (path === `/skills/${SKILL}/versions`) return json(versions);
-    if (path === "/me/publisher") return json(OWN_PUBLISHER);
-    if (path === `/skills/${SKILL}/publication`) return json(OWN_PUBLICATION);
-    if (path === "/me/publications") return json(OWN_PUBLICATIONS);
-    if (path === `/skills/${SKILL}/diff`) return json(VERSION_DIFF);
-    if (path === "/runs") return json(runs.body ?? { error: "unavailable" }, runs.status ?? 200);
-    if (path === "/downloads") {
-      return json(downloads.body ?? { error: "unavailable" }, downloads.status ?? 200);
-    }
-    return json({ error: "not found" }, 404);
+    const routes: Record<string, () => Promise<Response>> = {
+      "/me": () => json({ ...ME, features: { creation_skill: creation?.enabled === true } }),
+      "/creation-sessions": () => json(creation?.body ?? [], creation?.status ?? 200),
+      [`/api/skills/${skill.skill_id}`]: () => json(skill),
+      [`/skills/${skill.skill_id}/versions`]: () => json(versions),
+      "/me/publisher": () => json(OWN_PUBLISHER),
+      [`/skills/${skill.skill_id}/publication`]: () => json(OWN_PUBLICATION),
+      "/me/publications": () => json(OWN_PUBLICATIONS),
+      [`/skills/${skill.skill_id}/diff`]: () => json(VERSION_DIFF),
+      "/runs": () => json(runs.body ?? { error: "unavailable" }, runs.status ?? 200),
+      "/downloads": () => json(downloads.body ?? { error: "unavailable" }, downloads.status ?? 200),
+    };
+    return (routes[path] ?? routes[path.toLowerCase()])?.() ?? json({ error: "not found" }, 404);
   });
   return calls;
 }
@@ -199,7 +204,7 @@ async function render(settled: () => boolean) {
 }
 
 function waitFor(done: () => boolean, timeoutMs = DEFAULT_WAIT_MS) {
-  return pollUntil(done, () => container.textContent, timeoutMs);
+  return pollUntil(done, () => container.textContent, timeoutMs, { flushBeforeFirstCheck: true });
 }
 
 const text = () => container.textContent ?? "";
@@ -245,6 +250,281 @@ test("an owned immutable version becomes one shareable context for validation, p
   expect(text()).not.toContain("Activity");
   expect(text()).not.toContain("Studio 歷程");
 });
+
+const IDENTITY_SKILL = "ab12cd34-ef56-4789-8abc-000000000001";
+const IDENTITY_VERSION = "cd12ab34-ef56-4789-8abc-000000000002";
+
+function stubVersionIdentity(
+  summaryUpper = false,
+  artifactSkillUpper = false,
+  artifactVersionUpper = false,
+) {
+  const selected = {
+    ...SKILL_VERSIONS.versions[0],
+    version_id: summaryUpper ? IDENTITY_VERSION.toUpperCase() : IDENTITY_VERSION,
+  };
+  routeSkill = IDENTITY_SKILL;
+  const calls = stubVersions(
+    { versions: [selected, SKILL_VERSIONS.versions[1]] },
+    { body: { runs: [] } },
+    undefined,
+    {
+      body: {
+        downloads: [
+          downloadArtifact({
+            skill_id: artifactSkillUpper ? IDENTITY_SKILL.toUpperCase() : IDENTITY_SKILL,
+            skill_version_id: artifactVersionUpper
+              ? IDENTITY_VERSION.toUpperCase()
+              : IDENTITY_VERSION,
+          }),
+        ],
+      },
+    },
+  );
+  return { selected, calls };
+}
+
+test.each(Array.from({ length: 8 }, (_, bits) => ({ bits })))(
+  "version UUID identity route case $bits keeps its exact continuation and active version",
+  async ({ bits }) => {
+    const { selected, calls } = stubVersionIdentity(Boolean(bits & 2));
+    routeVersion = bits & 1 ? IDENTITY_VERSION.toUpperCase() : IDENTITY_VERSION;
+    routeSkill = bits & 4 ? IDENTITY_SKILL.toUpperCase() : IDENTITY_SKILL;
+    await render(() => queryClient.isFetching() === 0);
+    expect(text()).toContain("PDF Summariser v2");
+    expect(text()).not.toContain("無法開啟這個版本");
+    expect(
+      container
+        .querySelector(`.version-workspace-list a[aria-current="page"]`)
+        ?.getAttribute("href"),
+    ).toBe(`/skills/${IDENTITY_SKILL}/versions/${selected.version_id}`);
+    expect(
+      container.querySelector(
+        `a[href="/skills/${IDENTITY_SKILL}/package?version=${selected.version_id}"]`,
+      ),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(
+        `a[href="/lab/test-cases?skill=${IDENTITY_SKILL}&version=${selected.version_id}"]`,
+      ),
+    ).not.toBeNull();
+    expect(container.querySelector("#skill-version-file")).not.toBeNull();
+    expect(calls.some((call) => call.includes(`skill_version_id=${selected.version_id}`))).toBe(
+      true,
+    );
+    expect(requestMethods.every((method) => method === "GET")).toBe(true);
+  },
+);
+
+test.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+])(
+  "version UUID identity delivery skillUpper=%s versionUpper=%s keeps the saved package",
+  async (skillUpper, versionUpper) => {
+    stubVersionIdentity(false, skillUpper, versionUpper);
+    routeVersion = IDENTITY_VERSION;
+    await render(() => queryClient.isFetching() === 0);
+    expect(container.querySelectorAll("[data-version-deliverable]")).toHaveLength(1);
+    expect(text()).toContain("pdf-summariser-v2.zip");
+    expect(text()).not.toContain("這一版還沒有交付套件");
+    expect(requestMethods.every((method) => method === "GET")).toBe(true);
+  },
+);
+
+test("version UUID identity case-only navigation retains the upload file and focus", async () => {
+  stubVersionIdentity();
+  routeVersion = IDENTITY_VERSION;
+  await render(() => container.querySelector("#skill-version-file") !== null);
+  await selectVersionFile();
+  const input = container.querySelector<HTMLInputElement>("#skill-version-file")!;
+  input.focus();
+  routeSkill = IDENTITY_SKILL.toUpperCase();
+  routeVersion = IDENTITY_VERSION.toUpperCase();
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <SkillVersion />
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );
+  await settleReads();
+  expect(container.querySelector("#skill-version-file")).toBe(input);
+  expect(input.files?.[0]?.name).toBe("private.zip");
+  expect(document.activeElement).toBe(input);
+  expect(text()).toContain("PDF Summariser v2");
+  expect(requestMethods.every((method) => method === "GET")).toBe(true);
+});
+
+test("version UUID identity unreadable delivery history stays unknown", async () => {
+  stubVersionIdentity();
+  routeVersion = IDENTITY_VERSION.toUpperCase();
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+    String(input).endsWith("/downloads")
+      ? json({ error: "service unavailable" }, 503)
+      : previousFetch(input, init),
+  );
+  await render(() => queryClient.isFetching() === 0);
+  expect(text()).toContain("暫時無法讀取這一版的交付套件");
+  expect(text()).not.toContain("這一版還沒有交付套件");
+  expect(container.querySelectorAll("[data-version-deliverable]")).toHaveLength(0);
+});
+
+test("version UUID identity refreshed casing retains the distribution confirmation", async () => {
+  const { selected } = stubVersionIdentity();
+  routeVersion = IDENTITY_VERSION;
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+    String(input).split("?")[0] === `/api/skills/${IDENTITY_SKILL}`
+      ? json({
+          ...skillDetail(IDENTITY_SKILL, "PDF Summariser"),
+          version: selected,
+          redistribution: { value: "self_supplied" },
+        })
+      : previousFetch(input, init),
+  );
+  const rightsBox = () =>
+    Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find((box) =>
+      box.closest("label")?.textContent?.includes("我有權散布這些內容"),
+    );
+  await render(() => rightsBox() !== undefined);
+  const box = rightsBox()!;
+  await act(async () => box.click());
+  box.focus();
+  await act(async () =>
+    queryClient.setQueryData(queryKeys.skills.versions(IDENTITY_SKILL), {
+      versions: [
+        { ...selected, version_id: IDENTITY_VERSION.toUpperCase() },
+        SKILL_VERSIONS.versions[1],
+      ],
+    }),
+  );
+  await waitFor(() => queryClient.isFetching() === 0);
+  expect(rightsBox()).toBe(box);
+  expect(box.checked).toBe(true);
+  expect(document.activeElement).toBe(box);
+});
+
+test.each([
+  "release",
+  "version",
+  "publication failure",
+  "version failure",
+  "pending",
+  "offline",
+] as const)(
+  "publication release coherence $0 rereads both sources without resending writes",
+  async (mode) => {
+    stubVersions();
+    let recovered = false;
+    let failed = true;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reads = { version: 0, publication: 0 };
+    const writes: string[] = [];
+    const previousFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") writes.push(init.method);
+      const path = String(input).split("?")[0];
+      if (path === `/skills/${SKILL}/versions`) {
+        reads.version++;
+        if (recovered && mode === "pending") await held;
+        if (recovered && failed && mode === "version failure")
+          return json({ error: "service unavailable" }, 503);
+        return json({
+          versions: [
+            {
+              ...SKILL_VERSIONS.versions[0],
+              version_number: !recovered && (mode === "version" || mode === "pending") ? 3 : 2,
+            },
+          ],
+        });
+      }
+      if (path === `/skills/${SKILL}/publication`) {
+        reads.publication++;
+        if (recovered && failed && mode === "publication failure")
+          return json({ error: "service unavailable" }, 503);
+        return json({
+          ...OWN_PUBLICATION,
+          releases: [
+            {
+              ...OWN_PUBLICATION.releases[0],
+              version_number: !recovered && mode !== "version" && mode !== "pending" ? 3 : 2,
+            },
+          ],
+        });
+      }
+      return previousFetch(input, init);
+    });
+    await render(
+      () => text().includes("狀態：已發佈") || text().includes("版本序號與發佈資料對不上"),
+    );
+    expect(text()).toContain("版本序號與發佈資料對不上");
+    expect(text()).not.toContain("已有 Release");
+    await waitFor(() => queryClient.isFetching() === 0);
+    const initialReads = { ...reads };
+    expect(initialReads.version).toBeGreaterThanOrEqual(1);
+    expect(initialReads.publication).toBe(1);
+    const retry = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent === "重新讀取版本與發佈資料",
+    )!;
+    recovered = true;
+    try {
+      if (mode === "offline") onlineManager.setOnline(false);
+      await act(async () => retry.click());
+      if (mode === "pending" || mode === "offline") {
+        await waitFor(
+          () =>
+            queryClient.getQueryState(queryKeys.publishing.ownPublication(SKILL))?.fetchStatus ===
+            (mode === "offline" ? "paused" : "idle"),
+        );
+        expect(retry.disabled).toBe(true);
+        expect(text()).toContain("等待核對完成");
+        expect(text()).not.toContain("已有 Release");
+        expect(writes).toEqual([]);
+        expect(document.activeElement?.textContent).toBe("發佈");
+        if (mode === "pending") release();
+        else await act(async () => onlineManager.setOnline(true));
+      }
+      if (mode === "publication failure" || mode === "version failure") {
+        await waitFor(() =>
+          text().includes(
+            mode === "publication failure" ? "暫時無法讀取發佈狀態" : "暫時無法讀取版本脈絡",
+          ),
+        );
+        expect(text()).not.toContain("已有 Release");
+        expect(text()).not.toContain("還沒有 Release");
+        failed = false;
+        const retrySection =
+          mode === "publication failure"
+            ? Array.from(container.querySelectorAll("h2"))
+                .find((heading) => heading.textContent === "發佈")!
+                .closest("section")!
+            : container;
+        const readRetry = Array.from(
+          retrySection.querySelectorAll<HTMLButtonElement>("button"),
+        ).find((button) => button.textContent === "再試一次")!;
+        await act(async () => readRetry.click());
+      }
+      await waitFor(() => text().includes("v2 已有 Release") && text().includes("已列入 Catalog"));
+      expect(text()).not.toContain("版本序號與發佈資料對不上");
+      expect(text()).toContain("已列入 Catalog");
+      expect(reads.version).toBeGreaterThanOrEqual(initialReads.version + 1);
+      expect(reads.publication).toBeGreaterThanOrEqual(initialReads.publication + 1);
+      expect(writes).toEqual([]);
+    } finally {
+      release();
+      await act(async () => onlineManager.setOnline(true));
+    }
+  },
+);
 
 test("switching to another version asks for the distribution right again", async () => {
   stubVersions();
@@ -498,6 +778,108 @@ async function selectVersionFile() {
   await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
 }
 
+test("an oversized version zip describes its correction on the file input", async () => {
+  stubVersions();
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+    String(input).endsWith("/skills/import/limits")
+      ? json(IMPORT_LIMITS)
+      : previousFetch(input, init),
+  );
+  await render(
+    () =>
+      container.querySelector<HTMLButtonElement>("form.version-upload button")?.disabled === false,
+  );
+  const file = container.querySelector<HTMLInputElement>("#skill-version-file")!;
+  await act(async () => {
+    file.focus();
+    Object.defineProperty(file, "files", {
+      configurable: true,
+      value: [new File([new Uint8Array(IMPORT_LIMITS.max_zip_bytes + 1)], "oversized.zip")],
+    });
+    file.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(file.getAttribute("aria-invalid")).toBe("true");
+  expect(file.getAttribute("aria-describedby")).toBe(`version-upload-${SKILL}-oversize`);
+  expect(container.querySelector(`#version-upload-${SKILL}-oversize`)?.textContent).toContain(
+    "超過 zip 上限",
+  );
+  expect(container.querySelector<HTMLButtonElement>("form.version-upload button")?.disabled).toBe(
+    true,
+  );
+  await act(async () => {
+    Object.defineProperty(file, "files", {
+      configurable: true,
+      value: [new File(["corrected"], "corrected.zip")],
+    });
+    file.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(file.getAttribute("aria-invalid")).toBeNull();
+  expect(file.getAttribute("aria-describedby")).toBeNull();
+  expect(container.querySelector<HTMLButtonElement>("form.version-upload button")?.disabled).toBe(
+    false,
+  );
+  expect(document.activeElement).toBe(file);
+});
+
+test.each(["fetching", "paused", "failed"] as const)(
+  "a %s version limit reread does not judge a file against cached limits",
+  async (state) => {
+    stubVersions();
+    const previousFetch = globalThis.fetch;
+    let refreshing = false;
+    let release!: (response: Response) => void;
+    const held = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      if (!String(input).endsWith("/skills/import/limits")) return previousFetch(input, init);
+      if (!refreshing) return json(IMPORT_LIMITS);
+      return state === "failed" ? json({ error: "service unavailable" }, 503) : held;
+    });
+    await render(
+      () =>
+        container.querySelector<HTMLButtonElement>("form.version-upload button")?.disabled ===
+        false,
+    );
+    const file = container.querySelector<HTMLInputElement>("#skill-version-file")!;
+    await act(async () => {
+      Object.defineProperty(file, "files", {
+        configurable: true,
+        value: [new File([new Uint8Array(IMPORT_LIMITS.max_zip_bytes + 1)], "oversized.zip")],
+      });
+      file.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("超過 zip 上限");
+    refreshing = true;
+    if (state === "paused") onlineManager.setOnline(false);
+    const reread = queryClient.invalidateQueries({ queryKey: queryKeys.skills.importLimits });
+    try {
+      await waitFor(
+        () =>
+          container.textContent?.includes("上傳限制尚未確認") &&
+          (state === "failed"
+            ? queryClient.getQueryState(queryKeys.skills.importLimits)?.status === "error"
+            : queryClient.getQueryState(queryKeys.skills.importLimits)?.fetchStatus === state),
+      );
+      expect(container.textContent).not.toContain("超過 zip 上限");
+      expect(file.getAttribute("aria-invalid")).toBeNull();
+      expect(file.getAttribute("aria-describedby")).toBeNull();
+      expect(
+        container.querySelector<HTMLButtonElement>("form.version-upload button")?.disabled,
+      ).toBe(true);
+      expect(container.textContent).toContain("上傳限制尚未確認");
+    } finally {
+      await act(async () => {
+        release(await json(IMPORT_LIMITS));
+        await queryClient.cancelQueries();
+        onlineManager.setOnline(true);
+        await reread;
+      });
+    }
+  },
+);
+
 test("a cached different skill receives a fresh upload controller", async () => {
   stubVersions();
   await render(() => container.querySelector("#skill-version-file") !== null);
@@ -592,4 +974,126 @@ test("losing the visible version list discards the local file before access is r
   });
   await waitFor(() => queryClient.isMutating() === 0);
   expect(posts).toEqual([]);
+});
+
+test("offline skill detail stays in a paused read state until the request resumes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls = stubVersions();
+  queryClient.setQueryData(queryKeys.me, ME);
+  onlineManager.setOnline(false);
+
+  await render(
+    () => queryClient.getQueryState(queryKeys.skills.detail(SKILL))?.fetchStatus === "paused",
+  );
+
+  const waiting = "等待連線以讀取這個小工具；恢復連線後會繼續讀取。";
+  expect(text()).toContain(waiting);
+  expect(container.querySelector("[data-loading] .loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call === `/api/skills/${SKILL}`)).toHaveLength(0);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.detail(SKILL))?.status === "success" &&
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.status === "success" &&
+      text().includes("PDF Summariser v2") &&
+      !text().includes(waiting),
+  );
+  expect(calls.filter((call) => call === `/api/skills/${SKILL}`)).toHaveLength(1);
+  expect(text()).toContain("PDF Summariser");
+  expect(text()).not.toContain(waiting);
+  expect(requestMethods.every((method) => method === "GET")).toBe(true);
+});
+
+test("offline version history reports the paused list and resumes the version read", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls = stubVersions();
+  queryClient.setQueryData(queryKeys.me, ME);
+  queryClient.setQueryData(queryKeys.skills.detail(SKILL), skillDetail(SKILL, "PDF Summariser"));
+  onlineManager.setOnline(false);
+
+  await render(
+    () => queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.fetchStatus === "paused",
+  );
+
+  const waiting = "等待連線以讀取版本脈絡；恢復連線後會繼續讀取。";
+  expect(text()).toContain(waiting);
+  expect(container.querySelector("[data-loading] .loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call === `/skills/${SKILL}/versions`)).toHaveLength(0);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.status === "success" &&
+      text().includes("PDF Summariser v2") &&
+      !text().includes(waiting),
+  );
+  expect(calls.filter((call) => call === `/skills/${SKILL}/versions`).length).toBeGreaterThan(0);
+  expect(text()).toContain("PDF Summariser v2");
+  expect(text()).not.toContain(waiting);
+  expect(requestMethods.every((method) => method === "GET")).toBe(true);
+});
+
+test("offline deliverables show the paused package read and render the returned artifact", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls = stubVersions(SKILL_VERSIONS, undefined, undefined, {
+    body: { downloads: [downloadArtifact()] },
+  });
+  queryClient.setQueryData(queryKeys.me, ME);
+  queryClient.setQueryData(queryKeys.skills.detail(SKILL), skillDetail(SKILL, "PDF Summariser"));
+  queryClient.setQueryData(queryKeys.skills.versions(SKILL), SKILL_VERSIONS);
+  onlineManager.setOnline(false);
+
+  await render(
+    () => queryClient.getQueryState(queryKeys.packaging.downloads)?.fetchStatus === "paused",
+  );
+  const waiting = "等待連線以讀取這一版的交付套件；恢復連線後會繼續讀取。";
+  expect(text()).toContain(waiting);
+  expect(container.querySelector("[data-loading] .loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call === "/downloads")).toHaveLength(0);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.packaging.downloads)?.status === "success" &&
+      text().includes("pdf-summariser-v2.zip") &&
+      !text().includes(waiting),
+  );
+  expect(calls.filter((call) => call === "/downloads").length).toBeGreaterThan(0);
+  expect(requestMethods.every((method) => method === "GET")).toBe(true);
+  expect(text()).not.toContain(waiting);
+});
+
+test("offline Studio history reports the paused session read and resumes it", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const sessions = creationSession();
+  const calls = stubVersions(SKILL_VERSIONS, undefined, { enabled: true, body: [sessions] });
+  queryClient.setQueryData(queryKeys.me, { ...ME, features: { creation_skill: true } });
+  queryClient.setQueryData(queryKeys.skills.detail(SKILL), skillDetail(SKILL, "PDF Summariser"));
+  queryClient.setQueryData(queryKeys.skills.versions(SKILL), SKILL_VERSIONS);
+  onlineManager.setOnline(false);
+
+  await render(
+    () =>
+      queryClient.getQueryState(queryKeys.creation.sessionsForVersion(VERSION))?.fetchStatus ===
+      "paused",
+  );
+  const waiting = "等待連線以讀取這個版本的 Studio 歷程；恢復連線後會繼續讀取。";
+  expect(text()).toContain(waiting);
+  expect(container.querySelector("[data-loading] .loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call.startsWith("/creation-sessions?version_id=")).length).toBe(0);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.creation.sessionsForVersion(VERSION))?.status ===
+        "success" &&
+      container.querySelectorAll(".version-creation-list li").length === 1 &&
+      !text().includes(waiting),
+  );
+  expect(
+    calls.filter((call) => call.startsWith("/creation-sessions?version_id=")).length,
+  ).toBeGreaterThan(0);
+  expect(requestMethods.every((method) => method === "GET")).toBe(true);
+  expect(text()).not.toContain(waiting);
 });

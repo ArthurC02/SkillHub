@@ -1,10 +1,10 @@
 import AxeBuilder from "./axe";
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { ImportResult } from "../src/core/api/types";
-import { platformResponse, SKILL, VERSION } from "../src/testing/fixtures/platform";
+import { platformResponse, SKILL, SKILL_B, VERSION } from "../src/testing/fixtures/platform";
 import { STATIC_KINDS, stubPlatform } from "./stub";
 
 const RECEIPT: ImportResult = {
@@ -75,6 +75,36 @@ async function importReceiver(mode: string, requests: string[], timeline: string
       incomplete: { ...RECEIPT, excluded_components: undefined },
       empty: { ...RECEIPT, skills: [] },
       "submit-race": null,
+      "repeated-skill": {
+        ...RECEIPT,
+        shape: "tree",
+        skills: [
+          RECEIPT.skills[0],
+          {
+            ...RECEIPT.skills[0],
+            path: "other",
+            version_id: "bbbbbbbb-3333-4333-8333-333333333333",
+          },
+        ],
+      },
+      "repeated-version": {
+        ...RECEIPT,
+        shape: "tree",
+        skills: [RECEIPT.skills[0], { ...RECEIPT.skills[0], path: "other", skill_id: SKILL_B }],
+      },
+      "shape-conflict": {
+        ...RECEIPT,
+        skills: [
+          RECEIPT.skills[0],
+          {
+            ...RECEIPT.skills[0],
+            path: "other",
+            skill_id: SKILL_B,
+            version_id: "bbbbbbbb-3333-4333-8333-333333333333",
+          },
+        ],
+      },
+      "plugin-conflict": { ...RECEIPT, plugin: { name: "desk-tools" } },
     };
     response
       .writeHead(mode === "server" ? 503 : 201, headers)
@@ -157,6 +187,26 @@ async function checkLibraryWithoutLeaving(page: Page) {
   const popup = await popupPromise;
   await expect(popup.getByRole("heading", { name: "資產庫", exact: true })).toBeVisible();
   return popup;
+}
+
+async function expectEarlierSubmission(outcome: Locator, source: string, name: string) {
+  await expect(outcome).toContainText(
+    source === "url" ? `github.com/example/${name}` : `${name}.zip`,
+  );
+  await expect(outcome).toContainText("目前選擇的來源已有變更，尚未送出目前的來源。");
+}
+
+async function verifyRecoveryLayout(page: Page) {
+  await page.evaluate(() => scrollTo(0, 0));
+  const report = await new AxeBuilder({ page }).include("main").analyze();
+  await writeFile(test.info().outputPath("import-outcome-a11y.json"), JSON.stringify(report));
+  expect(report.violations).toEqual([]);
+  expect(report.incomplete).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("import-outcome-phone.png"),
+    fullPage: true,
+  });
 }
 
 async function stubPopupPlatform(page: Page) {
@@ -293,6 +343,10 @@ for (const source of ["url", "zip"]) {
     "incomplete",
     "empty",
     "submit-race",
+    "repeated-skill",
+    "repeated-version",
+    "shape-conflict",
+    "plugin-conflict",
   ]) {
     test(`${source} import with ${mode} outcome keeps its draft and requires a deliberate resend after checking identity`, async ({
       page,
@@ -312,6 +366,9 @@ for (const source of ["url", "zip"]) {
         await page.goto("/workspace/import");
         await expect(page.locator(".auth-name")).toHaveText("tester");
         const submit = page.getByRole("button", { name: "開始匯入", exact: true });
+        const notSent = page.getByRole("alert").filter({
+          hasText: "這次操作尚未送出。請先確認頁首的登入狀態，再自行送出。",
+        });
         await expect(submit).toBeEnabled();
         await chooseDraft(page, source, "first");
         await submit.click();
@@ -328,11 +385,7 @@ for (const source of ["url", "zip"]) {
         if (mode === "submit-race") {
           session.start();
           await startCheckDuringSubmit(page);
-          await expect(
-            page
-              .getByRole("alert")
-              .filter({ hasText: "這次操作尚未送出。請先確認頁首的登入狀態，再自行送出。" }),
-          ).toBeFocused();
+          await expect(notSent).toBeFocused();
         } else {
           const popup = await checkLibraryWithoutLeaving(page);
           session.start();
@@ -350,19 +403,9 @@ for (const source of ["url", "zip"]) {
           .locator(".import-source form")
           .evaluate((form: HTMLFormElement) => form.requestSubmit());
         await expect(failure).toContainText("匯入結果尚未確認");
+        await expectEarlierSubmission(failure, source, "first");
         expect(requests).toHaveLength(1);
-        await page.evaluate(() => scrollTo(0, 0));
-        const report = await new AxeBuilder({ page }).include("main").analyze();
-        await writeFile(test.info().outputPath("import-outcome-a11y.json"), JSON.stringify(report));
-        expect(report.violations).toEqual([]);
-        expect(report.incomplete).toEqual([]);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
-        );
-        await page.screenshot({
-          path: test.info().outputPath("import-outcome-phone.png"),
-          fullPage: true,
-        });
+        await verifyRecoveryLayout(page);
         session.restore();
         await expect(page.locator(".auth-name")).toHaveText("tester");
         await expect(submit).toBeEnabled();
@@ -382,6 +425,9 @@ for (const source of ["url", "zip"]) {
         expect(requests).toHaveLength(1);
         await submit.click();
         await expect(page.getByRole("status").filter({ hasText: "匯入完成" })).toBeVisible();
+        await expect(page.getByRole("status").filter({ hasText: "匯入完成" })).toContainText(
+          source === "url" ? "github.com/example/next" : "next.zip",
+        );
         await expect(
           page.getByRole("link", { name: "開啟 v2 並繼續驗證", exact: true }),
         ).toHaveAttribute("href", `/skills/${SKILL}/versions/${VERSION}`);
@@ -398,13 +444,14 @@ for (const source of ["url", "zip"]) {
         session.start();
         await startCheckDuringSubmit(page);
         await session.pending;
-        await expect(
-          page
-            .getByRole("alert")
-            .filter({ hasText: "這次操作尚未送出。請先確認頁首的登入狀態，再自行送出。" }),
-        ).toBeFocused();
+        await expect(notSent).toBeFocused();
         await expect(failure).toHaveCount(0);
         await expect(page.getByRole("status").filter({ hasText: "匯入完成" })).toBeVisible();
+        await expectEarlierSubmission(
+          page.getByRole("status").filter({ hasText: "匯入完成" }),
+          source,
+          "next",
+        );
         expect(requests).toHaveLength(2);
       } finally {
         timeline.push(`${new Date().toISOString()} teardown`);

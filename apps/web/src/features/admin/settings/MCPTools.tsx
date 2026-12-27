@@ -138,16 +138,23 @@ export function MCPTools() {
         Skill 在 allowed-tools 以 mcp__伺服器__工具
         引用這裡的工具。創作只能選用清單上的工具；匯入的套件引用清單外的名稱會收到警告。試跑不會連到這些伺服器。
       </p>
-      {tools.isPending && <Loading what="MCP 工具清單" />}
-      <ReadFailure error={tools.error} what="MCP 工具清單">
+      {(tools.isPending || (!tools.error && tools.fetchStatus === "paused")) && (
+        <Loading what="MCP 工具清單" paused={tools.fetchStatus === "paused"} />
+      )}
+      <ReadFailure error={tools.error} what="MCP 工具清單" paused={tools.fetchStatus === "paused"}>
         <p role="alert">暫時無法讀取 MCP 工具清單，請再試一次。</p>
-        <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>
-          再讀取 MCP 工具清單
+        <button
+          type="button"
+          disabled={tools.isFetching || tools.fetchStatus === "paused"}
+          onClick={() => void tools.refetch()}
+        >
+          {tools.fetchStatus === "paused" ? "等待連線…" : "再讀取 MCP 工具清單"}
         </button>
       </ReadFailure>
       {tools.data &&
         (tools.data.length === 0 ? (
-          <p>清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。</p>
+          tools.fetchStatus === "idle" &&
+          !tools.error && <p>清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。</p>
         ) : (
           <ul>
             {tools.data.map((tool) => (

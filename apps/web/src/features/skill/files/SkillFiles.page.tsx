@@ -10,7 +10,14 @@ import "./SkillFiles.page.css";
 
 export function SkillFiles() {
   const { skillId } = useParams({ from: "/skills/$skillId/files" });
-  const { data: cachedFiles, isLoading, error, refetch, isFetching } = useSkillFiles(skillId);
+  const {
+    data: cachedFiles,
+    isPending,
+    fetchStatus,
+    error,
+    refetch,
+    isFetching,
+  } = useSkillFiles(skillId);
   const data = error ? undefined : cachedFiles;
   const skillMdBytes = data?.tree.find((entry) => entry.path === "SKILL.md")?.size;
 
@@ -25,7 +32,7 @@ export function SkillFiles() {
       </header>
       <SkillWorkspaceNav skillId={skillId} versionId={data?.version_id} />
 
-      {isLoading && <Loading what="套件檔案清單" />}
+      {isPending && <Loading what="套件檔案清單" paused={fetchStatus === "paused"} />}
       {error instanceof ApiError && error.status === 410 && (
         <p role="alert">這個小工具已從目錄下架，內容不再提供。</p>
       )}
@@ -33,6 +40,7 @@ export function SkillFiles() {
         <ReadFailure
           error={error}
           what="套件檔案清單"
+          paused={fetchStatus === "paused"}
           retry={() => void refetch()}
           retrying={isFetching}
           focusTarget="skill-files-heading"

@@ -9,7 +9,7 @@ export function CleanModeNotice({ admin = false }: { admin?: boolean }) {
     <>
       {admin && (
         <p className="notice">
-          淨測試模式下任何人都能以 operator 登入：這個後台的每一顆按鈕，此刻誰都按得到。
+          淨測試模式若啟用開發登入，任何人都能以 operator 身分登入並操作這個後台。
         </p>
       )}
       <details className="clean-mode-notice">

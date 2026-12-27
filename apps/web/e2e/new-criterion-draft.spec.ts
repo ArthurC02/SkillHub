@@ -99,6 +99,7 @@ for (const scenario of scenarios) {
         await expect(field).toHaveValue("");
         await field.fill("已送出的這一條");
         if (scenario.initialCheck) {
+          await page.getByText("自訂判定方式（選用）", { exact: true }).click();
           await page.getByRole("button", { name: "開始設計", exact: true }).click();
           await checkField.fill(" 42 ");
         }
@@ -110,6 +111,7 @@ for (const scenario of scenarios) {
         await expect(field).toBeEditable();
         if (scenario.edit === "text") await field.fill("下一條草稿");
         else if (scenario.edit === "check") {
+          await page.getByText("自訂判定方式（選用）", { exact: true }).click();
           await page.getByRole("button", { name: "開始設計", exact: true }).click();
           await checkField.fill("下一條的值");
         } else if (scenario.edit === "remove") {

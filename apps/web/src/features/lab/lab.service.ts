@@ -201,13 +201,13 @@ export function usePreflight(
   });
 }
 
-export function confirmPreflight(
+export async function confirmPreflight(
   skillId: string,
   versionId: string,
   testCaseId: string,
   summaryHash: string,
 ) {
-  return apiFetch<{ confirmed: boolean; summary_hash: string }>(
+  const result = await apiFetch<{ confirmed: boolean; summary_hash: string }>(
     `/skills/${skillId}/runs/preflight/confirm`,
     {
       method: "POST",
@@ -219,6 +219,14 @@ export function confirmPreflight(
       }),
     },
   );
+  if (
+    result?.confirmed !== true ||
+    typeof result.summary_hash !== "string" ||
+    result.summary_hash.trim() === "" ||
+    result.summary_hash !== summaryHash
+  )
+    throw new Error("Invalid preflight confirmation response");
+  return result;
 }
 
 export async function startRun(
@@ -237,21 +245,25 @@ export async function startRun(
     }),
   });
   if (!isRunCreated(result)) throw new Error("Invalid run response");
-  return result;
+  return { ...result, run_id: result.run_id.toLowerCase() };
 }
 
 function isRunCreated(value: unknown): value is RunCreated {
   if (!value || typeof value !== "object") return false;
   const run = value as Partial<RunCreated>;
-  return [run.run_id, run.status, run.provider].every(
-    (field) => typeof field === "string" && field.trim().length > 0,
+  return (
+    typeof run.run_id === "string" &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run.run_id) &&
+    [run.status, run.provider].every(
+      (field) => typeof field === "string" && field.trim().length > 0,
+    )
   );
 }
 
-export function useConfirmAndStartRun(skillId: string, versionId: string, testCaseId: string) {
+export function useConfirmAndStartRun(skillId: string, testCaseId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (summaryHash: string) => {
+    mutationFn: async ({ versionId, summaryHash }: { versionId: string; summaryHash: string }) => {
       try {
         await confirmPreflight(skillId, versionId, testCaseId, summaryHash);
       } catch (error) {
@@ -263,7 +275,7 @@ export function useConfirmAndStartRun(skillId: string, versionId: string, testCa
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.runs.lists });
     },
-    onError: (err) =>
+    onError: (err, { versionId }) =>
       err instanceof ApiError && err.status === 422
         ? client.invalidateQueries({
             queryKey: queryKeys.lab.preflight(skillId, versionId, testCaseId),

@@ -57,7 +57,7 @@ function CatalogEmptyState({ narrowing }: { narrowing: boolean }) {
       </p>
       <p>先把現成套件匯入自己的資產庫，再開始驗證或修改。</p>
       <p>
-        <Link className="empty-catalog-cta" to="/workspace/import">
+        <Link tabIndex={0} className="empty-catalog-cta" to="/workspace/import">
           匯入小工具
         </Link>
       </p>
@@ -154,7 +154,7 @@ export function Catalog({
           </div>
           <p className="catalog-create-note">
             已經有自己的小工具？
-            <Link to="/library" hash="create">
+            <Link tabIndex={0} to="/library" hash="create">
               前往資產庫匯入或建立
             </Link>
             。

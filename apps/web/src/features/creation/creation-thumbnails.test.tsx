@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CreationSession } from "./create/components/CreationSession";
 import type { CreationSession as Session } from "./creation.service";
 import { pollUntil } from "../../testing/poll";
+import { CREDIT_BALANCE } from "../../testing/fixtures/platform";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
@@ -100,7 +101,7 @@ async function sendDiagram() {
         return response(posts === 1 ? sample({ id: sent.id }) : sent);
       }
       if (url.endsWith("/creation-sessions/limits")) return response(LIMITS);
-      if (url.endsWith("/me/credits")) return response({ error: "not found" }, 404);
+      if (url.endsWith("/me/credits")) return response(CREDIT_BALANCE);
       return response(url.endsWith("/creation-sessions") ? [] : sent);
     }),
   );

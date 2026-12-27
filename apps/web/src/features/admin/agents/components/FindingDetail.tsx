@@ -109,7 +109,7 @@ export function FindingDetail({ id }: { id: string }) {
           回到待辦
         </Link>
       </p>
-      {detail.isPending && <Loading what="這件事" />}
+      {detail.isPending && <Loading what="這件事" paused={detail.fetchStatus === "paused"} />}
       {move.isSuccess && (
         <p
           id="admin-finding-result"

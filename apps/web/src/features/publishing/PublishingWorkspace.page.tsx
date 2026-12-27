@@ -31,12 +31,12 @@ export function PublishingWorkspace() {
         {conflictingTargets && (
           <p role="alert">
             這個連結同時指定了多個續接位置，因此無法判斷要打開哪一筆。一次只能續接一筆。{" "}
-            <Link to="/workspace/downloads" search={{}}>
+            <Link tabIndex={0} to="/workspace/downloads" search={{}}>
               顯示完整清單
             </Link>
           </p>
         )}
-        <Link className="action" to="/library">
+        <Link tabIndex={0} className="action" to="/library">
           選擇要發佈的小工具
         </Link>
         {showWorkspaceMap && <PublishingWorkspaceMap />}
@@ -44,9 +44,10 @@ export function PublishingWorkspace() {
 
       <div className="publishing-workspace-grid">
         <div className="publishing-workspace-main">
+          {artifact && !conflictingTargets && <Downloads embedded selectedArtifact={artifact} />}
           <PublicationOverview selectedPublication={conflictingTargets ? undefined : publication} />
           <BundleSection selectedVersion={conflictingTargets ? undefined : bundleVersion} />
-          <Downloads embedded selectedArtifact={conflictingTargets ? undefined : artifact} />
+          {(!artifact || conflictingTargets) && <Downloads embedded />}
         </div>
         <aside className="publishing-workspace-rail" aria-label="發佈身分與開始方式">
           <PublisherSection />
@@ -66,14 +67,14 @@ export function PublishingWorkspace() {
 function PublishingWorkspaceMap() {
   return (
     <nav className="publishing-workspace-map" aria-label="發佈工作區導覽">
-      <a href="#skill-publications">
+      <a tabIndex={0} href="#skill-publications">
         <strong>單一小工具</strong>
         <span>不可變版本 → Publication → Release</span>
       </a>
-      <a href="#bundle-workspace">
+      <a tabIndex={0} href="#bundle-workspace">
         <strong>Bundle</strong> <span>成員版本 → Bundle Version → Release</span>
       </a>
-      <a href="#delivery-history">
+      <a tabIndex={0} href="#delivery-history">
         <strong>交付</strong> <span>Artifact → 可得條件 → 下載紀錄</span>
       </a>
     </nav>
@@ -105,7 +106,7 @@ function PublicationOverview({ selectedPublication }: { selectedPublication?: st
       {data && selectedPublication && !selected && !busy && (
         <p role="status" className="note">
           這個工作區目前找不到這筆小工具發佈。它可能已不存在，或目前帳號無法檢視。{" "}
-          <Link to="/workspace/downloads" search={{}}>
+          <Link tabIndex={0} to="/workspace/downloads" search={{}}>
             顯示完整清單
           </Link>
         </p>
@@ -115,7 +116,10 @@ function PublicationOverview({ selectedPublication }: { selectedPublication?: st
         (publications.length === 0 ? (
           !busy && (
             <p role="status">
-              還沒有任何小工具 Publication。先到 <Link to="/library">資產庫</Link>{" "}
+              還沒有任何小工具 Publication。先到{" "}
+              <Link tabIndex={0} to="/library">
+                資產庫
+              </Link>{" "}
               選一個精確版本開始。
             </p>
           )
@@ -143,6 +147,7 @@ function PublicationOverview({ selectedPublication }: { selectedPublication?: st
                   <p>
                     公開位址：
                     <Link
+                      tabIndex={0}
                       to="/p/$publisher/$name"
                       params={{ publisher: publication.publisher, name: publication.name }}
                     >
@@ -153,6 +158,7 @@ function PublicationOverview({ selectedPublication }: { selectedPublication?: st
                     <p>
                       最新 Release：
                       <Link
+                        tabIndex={0}
                         to="/skills/$skillId/versions/$versionId"
                         params={{
                           skillId: publication.skill_id,

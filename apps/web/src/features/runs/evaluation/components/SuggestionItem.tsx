@@ -7,6 +7,8 @@ import type { ImprovementSuggestion } from "../../evaluation.service";
 import { SUGGESTION_CATEGORY_LABEL } from "../evaluation.model";
 import { EvidenceList } from "./EvidenceList";
 import { SuggestionDiffView } from "./SuggestionDiffView";
+import { Link } from "@tanstack/react-router";
+import type { Run } from "../../runs.service";
 
 const DECISION_LABEL = { accepted: "已接受", rejected: "已拒絕", pending: "尚未決定" };
 
@@ -68,11 +70,15 @@ function DecisionFailure({
 export function SuggestionItem({
   suggestion,
   runId,
+  source,
+  receiptVersionId,
   decisionState,
   onDecisionStateChange,
 }: {
   suggestion: ImprovementSuggestion;
   runId: string;
+  source?: Run;
+  receiptVersionId?: string;
   decisionState?: SuggestionDecisionState;
   onDecisionStateChange: (id: string, state?: SuggestionDecisionState) => void;
 }) {
@@ -145,8 +151,59 @@ export function SuggestionItem({
           </span>
         )}
       </p>
+      <AppliedSuggestionLinks
+        source={source}
+        versionId={suggestion.applied_skill_version_id}
+        receiptVersionId={receiptVersionId}
+        runId={runId}
+      />
       <DecisionFailure error={error} unconfirmed={unconfirmed} />
       {showDiff && <SuggestionDiffView suggestionId={suggestion.suggestion_id} />}
     </li>
+  );
+}
+
+function AppliedSuggestionLinks({
+  source,
+  versionId,
+  receiptVersionId,
+  runId,
+}: {
+  source?: Run;
+  versionId?: string;
+  receiptVersionId?: string;
+  runId: string;
+}) {
+  if (
+    !source?.skill_id ||
+    !versionId ||
+    versionId.toLowerCase() === receiptVersionId?.toLowerCase()
+  )
+    return null;
+  return (
+    <p>
+      <Link
+        tabIndex={0}
+        to="/skills/$skillId/versions/$versionId"
+        params={{ skillId: source.skill_id, versionId }}
+      >
+        開啟此建議套用後的版本
+      </Link>
+      {source.test_case_id ? (
+        <>
+          {" · "}
+          <Link
+            tabIndex={0}
+            to="/skills/$skillId/test-cases/$testCaseId/runs/new"
+            params={{ skillId: source.skill_id, testCaseId: source.test_case_id }}
+            search={{ version: versionId, against: runId }}
+          >
+            以此版本重跑原測試題
+          </Link>
+        </>
+      ) : (
+        <span className="note"> 目前無法確認原測試題，可開啟版本另選測試題。</span>
+      )}
+    </p>
   );
 }

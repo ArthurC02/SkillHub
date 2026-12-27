@@ -61,7 +61,7 @@ const lists = [
     path: "/runs",
     pattern: "**/runs?*",
     key: "runs",
-    empty: "還沒有做過任何試跑",
+    empty: "目前沒有可顯示的試跑紀錄",
     what: "試跑活動",
     selector: "main [data-role=evidence] > li",
     heading: "workspace-runs-heading",
@@ -425,6 +425,167 @@ test("a selected publication is not declared missing while its empty snapshot is
     release();
   }
 });
+
+for (const uppercaseResponse of [false, true]) {
+  test(`artifact UUID ${uppercaseResponse ? "response" : "link"} case continues to the same delivery and deletion`, async ({
+    page,
+  }, info) => {
+    await stubPlatform(page);
+    await page.setViewportSize({ width: 375, height: 900 });
+    const id = "cd34ef56-ab12-4789-8abc-0123456789cd";
+    const saved = uppercaseResponse ? id.toUpperCase() : id;
+    const linked = uppercaseResponse ? id : id.toUpperCase();
+    let deleted = false;
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) writes.push(request.url());
+    });
+    await page.route("**/downloads", (route) => {
+      if (route.request().resourceType() === "document") return route.fallback();
+      return route.fulfill({
+        json: { downloads: deleted ? [] : [{ ...ARTIFACT_ROW, artifact_id: saved }] },
+      });
+    });
+    await page.route(`**/downloads/${saved}`, (route) => {
+      expect(route.request().method()).toBe("DELETE");
+      deleted = true;
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(`/workspace/downloads?artifact=${linked}`);
+    const section = page.locator("#delivery-history");
+    const current = section.locator('li[aria-current="location"]');
+    await expect(current).toContainText(ARTIFACT_ROW.file_name);
+    await expect(current).toBeFocused();
+    await expect(current).toHaveAttribute("id", `download-${id}`);
+    await expect(section).not.toContainText("這個工作區目前找不到這筆交付紀錄");
+    expect(new URL(page.url()).searchParams.get("artifact")).toBe(linked);
+    expect(writes).toEqual([]);
+    await page.screenshot({ path: info.outputPath("delivery-identity-selected-phone.png") });
+    await section.getByRole("button", { name: "刪除", exact: true }).click();
+    await section.getByRole("button", { name: "確認刪除", exact: true }).click();
+    const result = page.locator("#delivery-history-heading-delete-result");
+    await expect(result).toContainText(`已刪除「${ARTIFACT_ROW.file_name}」`);
+    await expect(result).toBeFocused();
+    await expect
+      .poll(() =>
+        result.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const header = document.querySelector(".app-header")!.getBoundingClientRect().bottom;
+          return bounds.top >= header && bounds.bottom <= innerHeight;
+        }),
+      )
+      .toBe(true);
+    await expect(section).not.toContainText("這個工作區目前找不到這筆交付紀錄");
+    await expect(section.locator(".download-item")).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+    expect(new URL(writes[0]).pathname).toBe(`/downloads/${saved}`);
+    expect(
+      (await new AxeBuilder({ page }).include("#delivery-history").analyze()).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: info.outputPath("delivery-identity-deleted-phone.png") });
+  });
+}
+
+for (const status of [204, 503, 403]) {
+  test(`download deletion reply ${status} preserves its target and separates the receipt from a failed reread`, async ({
+    page,
+  }, testInfo) => {
+    await stubPlatform(page);
+    await page.setViewportSize({ width: 375, height: 900 });
+    let reads = 0;
+    let deleted = false;
+    let readFails = false;
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) writes.push(request.url());
+    });
+    await page.route("**/downloads", (route) => {
+      if (route.request().resourceType() === "document") return route.fallback();
+      reads += 1;
+      return readFails
+        ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+        : route.fulfill({ json: { downloads: deleted ? [] : [ARTIFACT_ROW] } });
+    });
+    await page.route(`**/downloads/${ARTIFACT}`, async (route) => {
+      expect(route.request().method()).toBe("DELETE");
+      await held;
+      deleted = status !== 403;
+      readFails = status === 503;
+      return status === 204
+        ? route.fulfill({ status })
+        : route.fulfill({ status, json: { error: "unavailable" } });
+    });
+    await page.goto(`/workspace/downloads?artifact=${ARTIFACT}`);
+    const section = page.locator("#delivery-history");
+    await section.getByRole("button", { name: "刪除", exact: true }).click();
+    await expect(section.locator(".confirm-scope")).toContainText(ARTIFACT_ROW.file_name);
+    await expect(section.locator(".confirm-scope")).toContainText("已取走的副本不會因此刪除");
+    const confirm = section.getByRole("button", { name: "確認刪除", exact: true });
+    await expect(confirm).toBeFocused();
+    expect(writes).toEqual([]);
+    await page.screenshot({
+      path: testInfo.outputPath(`download-delete-${status}-confirm-phone.png`),
+    });
+    await confirm.click();
+    try {
+      await expect(section.getByRole("button", { name: "送出中…", exact: true })).toBeDisabled();
+      expect(writes).toHaveLength(1);
+    } finally {
+      finish();
+    }
+    const result = page.locator("#delivery-history-heading-delete-result");
+    await expect(result).toContainText(
+      status === 204
+        ? `已刪除「${ARTIFACT_ROW.file_name}」的下載檔案`
+        : status === 503
+          ? "沒有收到可確認的刪除回應"
+          : "沒有刪成，可以再按一次。",
+    );
+    await expect(result).toBeFocused();
+    await expect
+      .poll(() =>
+        result.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const header = document.querySelector(".app-header")!.getBoundingClientRect().bottom;
+          return bounds.top >= header && bounds.bottom <= innerHeight;
+        }),
+      )
+      .toBe(true);
+    expect(reads).toBe(status === 403 ? 1 : 2);
+    expect(writes).toHaveLength(1);
+    expect(new URL(writes[0]).pathname).toBe(`/downloads/${ARTIFACT}`);
+    if (status === 204) {
+      await expect(section).not.toContainText("這個工作區目前找不到這筆交付紀錄");
+      await expect(section.locator(".download-item")).toHaveCount(0);
+    } else if (status === 503) {
+      await expect(section).toContainText("暫時無法讀取下載紀錄");
+      await expect(section).not.toContainText("目前沒有可顯示的套件");
+      await expect(section.locator(".download-item")).toHaveCount(0);
+      readFails = false;
+      await section.getByRole("button", { name: "再試一次", exact: true }).click();
+      await expect(section).toContainText("目前沒有可顯示的套件");
+      await expect(page.locator("#delivery-history-heading")).toBeFocused();
+      expect(reads).toBe(3);
+      expect(writes).toHaveLength(1);
+    } else {
+      await expect(section.locator(".download-item")).toHaveCount(1);
+    }
+    expect(
+      (await new AxeBuilder({ page }).include("#delivery-history").analyze()).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath(`download-delete-${status}-result-phone.png`),
+    });
+  });
+}
 
 test("deleting the last visible package does not claim that no packaging ever occurred", async ({
   page,

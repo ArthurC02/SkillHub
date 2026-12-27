@@ -52,15 +52,24 @@ function useCandidateRun(testCaseID?: string, versionID?: string) {
   return {
     latest: testCaseID && versionID && (runs.isPending || runs.error) ? null : latest,
     pending: Boolean(testCaseID && versionID && runs.isPending),
+    paused: runs.fetchStatus === "paused",
     error: runs.error,
   };
 }
 
-function CandidateRunStatus({ pending, error }: { pending: boolean; error: unknown }) {
+function CandidateRunStatus({
+  pending,
+  paused,
+  error,
+}: {
+  pending: boolean;
+  paused: boolean;
+  error: unknown;
+}) {
   return (
     <>
-      {pending && <Loading what="候選版本的試跑結果" />}
-      <ReadFailure error={error} what="候選版本的試跑結果" />
+      {pending && <Loading what="候選版本的試跑結果" paused={paused} />}
+      <ReadFailure error={error} what="候選版本的試跑結果" paused={paused} />
     </>
   );
 }
@@ -84,12 +93,10 @@ export function CreationSession(props: CreationSessionProps) {
   const { terminal, working } = sessionPhase(session);
   const locked = busy || working || terminal;
   const dock = composerDock(terminal, useDeadlinePassed(session?.deadline));
-  const gate = startGate(!!session, credits.data, limits.data, budget);
+  const gate = startGate(!!session, currentCredits(credits), limits.data, budget);
   const perform: Perform = async (kind, extra = {}) => {
     if (!session) return;
-    await attempt([kind, extra], async () => {
-      await commands.send(session, kind, extra);
-    });
+    await attempt([kind, extra], () => commands.send(session, kind, extra));
   };
   const messages = p?.messages ?? [];
   const messageState = useMessageStream(id, messages.length, messages.at(-1)?.role, working);
@@ -129,6 +136,7 @@ export function CreationSession(props: CreationSessionProps) {
         <SessionWorkspaceNav
           sessionList={sessions.data}
           error={sessions.error}
+          paused={sessions.fetchStatus === "paused"}
           currentId={id}
           busy={busy}
           onPickSession={pickSession}
@@ -138,7 +146,7 @@ export function CreationSession(props: CreationSessionProps) {
             <CreationFocusPanel session={session} />
             <CreationTranscript stream={stream} onScroll={onScroll}>
               <div className="creation-feed">
-                <CandidateRunStatus pending={candidateRun.pending} error={candidateRun.error} />
+                <CandidateRunStatus {...candidateRun} />
                 {!p && <SessionEmptyState busy={busy} onPick={composer.startFrom} />}
                 {session && p && (
                   <SessionFeed
@@ -165,9 +173,10 @@ export function CreationSession(props: CreationSessionProps) {
                 unseen={unseen}
                 onShowLatest={showLatest}
                 failureBox={failureBox}
+                creditsNotice={!session && <CreationCreditReadState read={credits} />}
                 creditsBlocked={gate.creditsBlocked}
                 limitsFailed={!!limits.error}
-                credits={credits.data}
+                credits={currentCredits(credits)}
                 choices={gate.choices}
                 budget={budget}
                 onBudget={setBudget}
@@ -186,6 +195,40 @@ export function CreationSession(props: CreationSessionProps) {
 }
 
 type ComposerDock = "open" | "past-deadline" | "closed";
+
+function currentCredits(read: ReturnType<typeof useCredits>) {
+  return read.isSuccess && read.fetchStatus === "idle" ? read.data : undefined;
+}
+
+function CreationCreditReadState({ read }: { read: ReturnType<typeof useCredits> }) {
+  const busy = read.fetchStatus !== "idle";
+  return (
+    <div id="creation-credit-read-state" tabIndex={-1}>
+      {(read.isPending || busy) && (
+        <Loading what="點數餘額" paused={read.fetchStatus === "paused"} />
+      )}
+      <ReadFailure
+        error={busy ? undefined : read.error}
+        what="點數餘額"
+        retry={() => void read.refetch()}
+        retrying={busy}
+        focusTarget="creation-workspace"
+      />
+      {read.isSuccess && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            void read.refetch();
+            document.getElementById("creation-credit-read-state")?.focus();
+          }}
+        >
+          重新確認點數
+        </button>
+      )}
+    </div>
+  );
+}
 
 function composerDock(terminal: boolean, deadlinePassed: boolean): ComposerDock {
   if (terminal) return "closed";

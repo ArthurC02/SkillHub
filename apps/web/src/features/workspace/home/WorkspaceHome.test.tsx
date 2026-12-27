@@ -16,19 +16,21 @@ vi.mock("@tanstack/react-router", () => ({
     search,
     className,
     children,
+    tabIndex,
   }: {
     to: string;
     params?: Record<string, string>;
     search?: Record<string, string>;
     className?: string;
     children: unknown;
+    tabIndex?: number;
   }) => {
     const path = Object.entries(params ?? {}).reduce((value, [key, param]) => {
       return value.replace(`$${key}`, param);
     }, to);
     const query = new URLSearchParams(search).toString();
     return (
-      <a className={className} href={query ? `${path}?${query}` : path}>
+      <a className={className} href={query ? `${path}?${query}` : path} tabIndex={tabIndex}>
         {children as never}
       </a>
     );
@@ -539,6 +541,8 @@ test("workspace home resumes the three most recent actionable creation sessions"
     Array.from(continuation.querySelectorAll("li strong"), (title) => title.textContent),
   ).toEqual(["整理採購文件", "檢查摘要品質", "修正流程圖"]);
   expect(continuation.querySelectorAll("li time")).toHaveLength(3);
+  for (const link of continuation.querySelectorAll("a"))
+    expect(link.getAttribute("tabindex")).toBe("0");
   expect(
     continuation.querySelector(
       'a[href="/workspace/creations?session=11111111-1111-4111-8111-111111111111"]',

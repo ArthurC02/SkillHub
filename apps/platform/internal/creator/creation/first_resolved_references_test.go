@@ -70,7 +70,7 @@ func TestOnlyAReferenceThatIsGoneIsReportedNotFound(t *testing.T) {
 			read := func(context.Context, identity.Workspace, string, string) (ReferenceSkill, error) {
 				return ReferenceSkill{}, tc.readErr
 			}
-			s := &Service{ResolveReference: resolve, ReadReferenceContent: read}
+			s := &Service{ResolveReference: resolve, ModelReads: ModelReads{ReferenceContent: read}}
 			ws := identity.Workspace{}
 			confirmed := []Reference{{SkillID: "a", Confirmed: true}}
 

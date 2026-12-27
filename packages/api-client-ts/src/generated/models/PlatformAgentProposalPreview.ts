@@ -32,7 +32,8 @@ export interface PlatformAgentProposalPreview {
      */
     counts: Array<PlatformAgentProposalPreviewCountsInner>;
     /**
-     * The most rows one run of the job handles; absent when it handles every match.
+     * Legacy snapshot's batch setting, with no recorded processing unit or scope. Not a job-wide row limit. New previews record limits per count instead.
+     * @deprecated
      */
     batchLimit?: number;
 }

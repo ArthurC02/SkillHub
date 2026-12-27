@@ -312,7 +312,7 @@ test("mintServiceKey throws (no key value) on a non-2xx response", async () => {
   );
 });
 
-test("llmChildEnv never carries the master key or the admin key into apps/llm", () => {
+test("llmChildEnv never carries provider, master or admin keys into apps/llm", () => {
   const env = llmChildEnv(
     {
       PATH: "/usr/bin",
@@ -320,12 +320,22 @@ test("llmChildEnv never carries the master key or the admin key into apps/llm", 
       LITELLM_MASTER_KEY: "sk-fake-master",
       SKILLHUB_MODEL_GATEWAY_KEY: "sk-fake-admin",
       LITELLM_API_KEY: "sk-fake-master",
+      OPENAI_API_KEY: "sk-fake-provider",
+      DATABASE_URL: "postgres://core-credential@database/core",
+      SKILLHUB_PURGE_DATABASE_URL: "postgres://purge-credential@database/core",
+      OBJSTORE_ACCESS_KEY: "core-storage-user",
+      OBJSTORE_SECRET_KEY: "core-storage-secret",
     },
     "sk-fake-virtual",
   );
   assert.equal(env.LITELLM_API_KEY, "sk-fake-virtual");
   assert.equal(env.LITELLM_MASTER_KEY, undefined);
   assert.equal(env.SKILLHUB_MODEL_GATEWAY_KEY, undefined);
+  assert.equal(env.OPENAI_API_KEY, undefined);
+  assert.equal(env.DATABASE_URL, undefined);
+  assert.equal(env.SKILLHUB_PURGE_DATABASE_URL, undefined);
+  assert.equal(env.OBJSTORE_ACCESS_KEY, undefined);
+  assert.equal(env.OBJSTORE_SECRET_KEY, undefined);
   assert.equal(env.PATH, "/usr/bin");
   assert.equal(env.LITELLM_BASE_URL, "http://127.0.0.1:4000");
 });

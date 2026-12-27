@@ -15,6 +15,7 @@ export function DataPolicy() {
       <h2>使用行為分析事件</h2>
       <AnalyticsEventsSection
         isPending={policy.isPending}
+        paused={policy.fetchStatus === "paused"}
         error={policy.error}
         data={policy.data}
       />

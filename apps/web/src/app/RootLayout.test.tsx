@@ -1,4 +1,4 @@
-import { StrictMode, act } from "react";
+import { StrictMode, act, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Outlet } from "@tanstack/react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -15,12 +15,15 @@ const mocks = vi.hoisted(() => ({
   generateExposed: false,
   outletTitle: "工作台",
   pathname: "/workspace",
+  searchStr: "",
   invited: true,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children }: { to: string; children: unknown }) => (
-    <a href={to}>{children as never}</a>
+  Link: ({ to, children, tabIndex }: { to: string; children: unknown; tabIndex?: number }) => (
+    <a href={to} tabIndex={tabIndex}>
+      {children as never}
+    </a>
   ),
   Outlet: () => (
     <>
@@ -29,8 +32,11 @@ vi.mock("@tanstack/react-router", () => ({
     </>
   ),
   useNavigate: () => () => Promise.resolve(),
-  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) =>
-    select({ location: { pathname: mocks.pathname } }),
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: { location: { pathname: string; searchStr: string } }) => unknown;
+  }) => select({ location: { pathname: mocks.pathname, searchStr: mocks.searchStr } }),
 }));
 
 vi.mock("../features/creation", () => ({
@@ -69,6 +75,7 @@ beforeEach(() => {
   mocks.creationExposed = false;
   mocks.outletTitle = "工作台";
   mocks.pathname = "/workspace";
+  mocks.searchStr = "";
   document.title = "Skill Hub";
   originalHeaderClearance =
     document.documentElement.style.getPropertyValue("--app-header-clearance");
@@ -183,7 +190,71 @@ test("the platform shell exposes Studio when generation is enabled", async () =>
     (link) => link.textContent === "Studio",
   );
   expect(studio?.getAttribute("href")).toBe("/workspace/creations");
+  const links = container.querySelectorAll("a");
+  expect(links).toHaveLength(10);
+  for (const link of links) expect(link.getAttribute("tabindex")).toBe("0");
 });
+
+test.each([false, true])(
+  "search-only navigation restores content focus while preserving a live control: %s",
+  async (controlRetained) => {
+    await renderShell();
+    const main = container.querySelector("main")!;
+    const input = container.querySelector("input")!;
+    if (controlRetained) input.focus();
+    else expect(document.activeElement).toBe(document.body);
+    mocks.searchStr = "?view=all";
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <RootLayout>
+            <Outlet />
+          </RootLayout>
+        </StrictMode>,
+      );
+    });
+    expect(document.activeElement).toBe(controlRetained ? input : main);
+  },
+);
+
+function FocusedDestination({ current, location }: { current: boolean; location: string }) {
+  const destination = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => destination.current?.focus(), [location]);
+  return (
+    <ul>
+      <li ref={destination} tabIndex={-1} aria-current={current ? "location" : undefined}>
+        {location}
+      </li>
+    </ul>
+  );
+}
+
+test.each([false, true])(
+  "page navigation preserves a destination explicitly identifying the current location: %s",
+  async (current) => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <StrictMode>
+          <RootLayout>
+            <FocusedDestination current={current} location="原來的頁面" />
+          </RootLayout>
+        </StrictMode>,
+      );
+    });
+    mocks.pathname = "/workspace/downloads";
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <RootLayout>
+            <FocusedDestination current={current} location="這次交付紀錄" />
+          </RootLayout>
+        </StrictMode>,
+      );
+    });
+    expect(document.activeElement).toBe(container.querySelector(current ? "li" : "main"));
+  },
+);
 
 test("the platform shell keeps creation continuations closed until both gates are open", async () => {
   mocks.generateExposed = true;

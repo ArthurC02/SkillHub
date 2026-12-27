@@ -93,12 +93,15 @@ export function AgentRunSteps({ run, live }: { run: string; live: boolean }) {
       <h3 id="admin-agent-steps-heading" tabIndex={-1}>
         這次執行的步驟
       </h3>
-      {steps.isPending && <Loading what="執行步驟" />}
+      {(steps.isPending || (!steps.error && steps.fetchStatus === "paused")) && (
+        <Loading what="執行步驟" paused={steps.fetchStatus === "paused"} />
+      )}
       <ReadFailure
         error={steps.error}
         what="執行步驟"
         retry={() => void steps.refetch()}
         retrying={steps.isFetching}
+        paused={steps.fetchStatus === "paused"}
         focusTarget="admin-agent-steps-heading"
       />
       {live && steps.data && !steps.error && latest && (
@@ -106,9 +109,10 @@ export function AgentRunSteps({ run, live }: { run: string; live: boolean }) {
           最近一步記錄於 <Timestamp at={latest.created_at} relative />。
         </p>
       )}
-      {steps.data && !steps.error && steps.data.steps.length === 0 && (
-        <p>這次執行沒有任何步驟：0 步。</p>
-      )}
+      {steps.data &&
+        !steps.error &&
+        steps.fetchStatus === "idle" &&
+        steps.data.steps.length === 0 && <p>這次執行沒有任何步驟：0 步。</p>}
       {steps.data && !steps.error && steps.data.steps.length > 0 && (
         <ol className="download-list">
           {steps.data.steps.map((step) => (

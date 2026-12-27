@@ -1,6 +1,6 @@
 import { StrictMode, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { Downloads } from "../packaging";
@@ -10,12 +10,15 @@ import { WorkspaceRuns } from "../runs/list/WorkspaceRuns.page";
 import { WorkspaceSkills } from "./skills/WorkspaceSkills.page";
 import { SkillDetail } from "../skill/detail/SkillDetail.page";
 import { ImportSkill } from "../creation/import/ImportSkill.page";
+import { CreateHub } from "../creation/components/CreateHub";
 import { CancelRunControl } from "../runs/trace/components/CancelRunControl";
 import {
   ME as SESSION,
+  CREDIT_STATEMENT,
+  CREDIT_BALANCE as BALANCE,
   IMPORT_LIMITS,
   platformResponse,
-  RUNS,
+  RUN_DETAIL,
   SKILL_VERSIONS,
   VERSION,
   VERSION_DIFF,
@@ -31,7 +34,7 @@ import { queryKeys } from "../../core/api/queryKeys";
 const SKILL = "11111111-1111-1111-1111-111111111111";
 const TEST_CASE = "55555555-5555-5555-5555-555555555555";
 const RUN = "9b1d4f2e-77c3-4a2b-8f10-3c9e5a6b7d20";
-const CANCEL_NOTE = "已送出取消要求；在工作負載真的停下來之前，這次試跑會維持目前的狀態。";
+const CANCEL_NOTE = "已送出取消要求；在工作負載真的停下來之前，這個 Run 會維持目前的狀態。";
 const ARTIFACT = "33333333-3333-3333-3333-333333333333";
 
 let container: HTMLDivElement;
@@ -39,6 +42,7 @@ let root: Root;
 const scrollIntoView = HTMLElement.prototype.scrollIntoView;
 
 beforeEach(() => {
+  onlineManager.setOnline(true);
   HTMLElement.prototype.scrollIntoView = vi.fn();
   queryClient.clear();
   container = document.createElement("div");
@@ -48,6 +52,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   await act(async () => queryClient.cancelQueries());
+  onlineManager.setOnline(true);
   container.remove();
   vi.unstubAllGlobals();
   if (scrollIntoView) HTMLElement.prototype.scrollIntoView = scrollIntoView;
@@ -60,14 +65,17 @@ vi.mock("@tanstack/react-router", () => ({
     params,
     className,
     children,
+    tabIndex,
   }: {
     to: string;
     params?: Record<string, string>;
     className?: string;
     children?: unknown;
+    tabIndex?: number;
   }) => (
     <a
       className={className}
+      tabIndex={tabIndex}
       href={Object.entries(params ?? {}).reduce((acc, [k, v]) => acc.replace(`$${k}`, v), to)}
     >
       {children as never}
@@ -272,7 +280,7 @@ test("O11Y-004 the policy event table keeps its accessible columns in mobile car
   };
 
   await render(
-    <AnalyticsEventsSection isPending={false} error={null} data={policy} />,
+    <AnalyticsEventsSection isPending={false} paused={false} error={null} data={policy} />,
     () => container.querySelectorAll(".responsive-table tbody tr").length === 2,
   );
 
@@ -371,40 +379,54 @@ test("WS-004 a run whose sandbox was not cleaned up says so on the row", async (
   expect(container.querySelectorAll(".badge-danger")).toHaveLength(1);
 });
 
-test("WS-004 a cleanup state the client does not recognise is still rendered as words", async () => {
-  vi.stubGlobal("fetch", () =>
-    json({
-      runs: [
-        {
-          ...RUN_ROW,
-          cleanup_status: { value: "cleaning_up", label: "清理中", note: "會自己結束。" },
-        },
-        {
-          ...RUN_ROW,
-          run_id: "run-3",
-          cleanup_status: {
-            value: "a-state-from-a-newer-server",
-            label: "a-state-from-a-newer-server",
-            note: "這個平台版本沒有這個清理狀態的說明,值照原樣顯示,不猜測它的意思。",
+test.each(["a-state-from-a-newer-server", "constructor", "toString", "__proto__"])(
+  "an unfamiliar cleanup state %s is still rendered as words with a neutral badge",
+  async (value) => {
+    vi.stubGlobal("fetch", () =>
+      json({
+        runs: [
+          {
+            ...RUN_ROW,
+            cleanup_status: {
+              value: "cleaning_up",
+              label: "清理中",
+              note: "沙箱正在拆除。這是暫時狀態,會自己結束。",
+            },
           },
-        },
-      ],
-    }),
-  );
-  await render(<WorkspaceRuns />, () => text().includes("清理中"));
+          {
+            ...RUN_ROW,
+            run_id: "run-3",
+            cleanup_status: {
+              value,
+              label: value,
+              note: "這個平台版本沒有這個清理狀態的說明,值照原樣顯示,不猜測它的意思。",
+            },
+          },
+        ],
+      }),
+    );
+    await render(<WorkspaceRuns />, () => text().includes("清理中"));
 
-  expect(text()).toContain("清理狀態：清理中");
-  expect(text()).toContain("a-state-from-a-newer-server");
-  for (const badge of container.querySelectorAll(".badge")) {
-    expect(badge.textContent?.trim(), "a badge with no word (§2.3)").not.toBe("");
-  }
-});
+    expect(text()).toContain("清理狀態：清理中");
+    expect(text()).toContain(value);
+    const badge = Array.from(container.querySelectorAll(".badge-row span")).find(
+      (element) => element.textContent?.trim() === `清理狀態：${value}`,
+    );
+    expect(badge?.className).toBe("badge badge-unverified");
+    for (const badge of container.querySelectorAll(".badge")) {
+      expect(badge.textContent?.trim(), "a badge with no word (§2.3)").not.toBe("");
+    }
+  },
+);
 
-test("WS-002 empty activity says nothing ran, not that records were cleared", async () => {
+test("WS-002 empty activity states the visible result and keeps the next step", async () => {
   vi.stubGlobal("fetch", () => json({ runs: [] }));
-  await render(<WorkspaceRuns />, () => text().includes("還沒有做過任何試跑"));
+  await render(<WorkspaceRuns />, () => text().includes("目前沒有可顯示的試跑紀錄"));
 
-  expect(text()).toContain("不是紀錄被清掉了");
+  expect(text()).toContain("目前沒有可顯示的試跑紀錄。");
+  expect(text()).not.toContain("沒有發生過");
+  expect(text()).not.toContain("不是紀錄被清掉了");
+  expect(container.querySelector('a[href="/lab/test-cases"]')?.textContent).toBe("測試題");
 });
 
 const SCANNED = {
@@ -656,7 +678,7 @@ test("WS-001 第 4 條 比較 asks the contract's endpoint for the right two ver
     `/skills/${SKILL}/diff?from=22222222-2222-2222-2222-111111111111&to=22222222-2222-2222-2222-222222222222`,
   );
   expect(text()).toContain("assets/logo.png");
-  expect(text()).toContain("（二進位或過大，不顯示差異）");
+  expect(text()).toContain("未提供逐行差異。");
 });
 
 test("WS-001 a version list that fails to read says so, and 401 says to log in", async () => {
@@ -726,6 +748,21 @@ test("GEN-008 with the flag on, /library shows the door and not the workbench", 
 
 const hub = () => container.querySelector<HTMLElement>(".create-hub");
 const hubText = () => (hub()?.textContent ?? "").replace(/\s+/g, "");
+
+test.each([false, true])(
+  "all enabled intake paths remain keyboard stops when compact is %s",
+  async (compact) => {
+    stubOwnSkillsWithFeatures({ generate_skill: true });
+    await render(<CreateHub generateExposed compact={compact} />, () =>
+      text().includes("開始描述"),
+    );
+
+    const links = hub()!.querySelectorAll("a");
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link.getAttribute("tabindex")).toBe("0");
+    expect(links[2].getAttribute("href")).toBe("/workspace/creations");
+  },
+);
 
 test("資產庫有內容時把新增方式收成一條入口帶，而且沒有填色動作", async () => {
   stubOwnSkillsWithFeatures();
@@ -865,13 +902,6 @@ const ME = {
 const DELETION_SCOPE =
   "寬限期結束前，你的帳號照常可用。到期後，你上傳的資料集、試跑產出，以及沒有任何人複製一份或執行過的小工具會連同檔案永久刪除。被其他使用者 複製過、或歷史試跑紀錄使用過的小工具版本會保留（它們的內容是別人的來源鏈），但你的身分會從上面移除，顯示為已刪除的使用者所有。";
 
-const BALANCE = {
-  balance_credits: 120,
-  debt_floor_credits: -50,
-  estimated_session: { low_credits: 1, high_credits: 3, sample_size: 0, estimated: true },
-  can_start: true,
-};
-
 const STATEMENT_NOTE = "花了多少，以這裡為準。";
 
 function stubAccountFetch(
@@ -898,7 +928,7 @@ test("CRED-009 the account page lists what each credit went to and links only th
     () => ({
       entries: [
         {
-          id: "e3",
+          id: "c3333333-3333-4333-8333-333333333333",
           kind: "debit",
           label: "試跑",
           delta_credits: -7,
@@ -907,7 +937,7 @@ test("CRED-009 the account page lists what each credit went to and links only th
           run_id: RUN,
         },
         {
-          id: "e2",
+          id: "c2222222-2222-4222-8222-222222222222",
           kind: "debit",
           label: "互動創作",
           delta_credits: -4,
@@ -915,7 +945,7 @@ test("CRED-009 the account page lists what each credit went to and links only th
           created_at: "2026-09-02T00:00:00Z",
         },
         {
-          id: "e1",
+          id: "c1111111-1111-4111-8111-111111111111",
           kind: "grant",
           label: "營運者授予",
           delta_credits: 100,
@@ -958,7 +988,7 @@ test("CRED-009 older entries load with the cursor the server returned, and the l
         ? {
             entries: [
               {
-                id: "old",
+                id: "c4444444-4444-4444-8444-444444444444",
                 kind: "topup",
                 label: "儲值",
                 delta_credits: 50,
@@ -971,7 +1001,7 @@ test("CRED-009 older entries load with the cursor the server returned, and the l
         : {
             entries: [
               {
-                id: "new",
+                id: "c5555555-5555-4555-8555-555555555555",
                 kind: "grant",
                 label: "營運者授予",
                 delta_credits: 10,
@@ -1162,7 +1192,42 @@ test("WS-004 the download history answers 誰 and 何時 per download, not just 
   expect(urls.some((u) => u.includes(`/downloads/${ARTIFACT}/records`))).toBe(true);
   expect(container.querySelector('time[datetime="2026-08-17T09:00:00Z"]')).not.toBeNull();
   expect(text()).toContain("deleted user");
-  expect(text()).toContain("與稽核事件是兩份不同的紀錄");
+  expect(text()).toContain("與平台稽核事件的保存期限、可見範圍不同");
+});
+
+test("unreadable download history keeps the artifact usable and can recover by rereading", async () => {
+  let historyReads = 0;
+  vi.stubGlobal("fetch", (input: string) => {
+    if (String(input).endsWith(`/downloads/${ARTIFACT}/records`)) {
+      historyReads++;
+      return json({
+        records: [
+          {
+            downloaded_at: "2026-08-17T09:00:00Z",
+            actor: historyReads === 1 ? {} : "recovered reader",
+          },
+        ],
+      });
+    }
+    return json({ downloads: [ARTIFACT_ROW] });
+  });
+  await render(<Downloads />, () => text().includes("csv-cleanup-v2.zip"));
+  await open("誰下載過");
+  await waitFor(() => text().includes("暫時無法讀取逐筆下載紀錄"));
+
+  expect(historyReads).toBe(1);
+  expect(container.querySelector(`a[href="/downloads/${ARTIFACT}/content"]`)).not.toBeNull();
+  expect(text()).toContain("csv-cleanup-v2.zip");
+  expect(text()).not.toContain("目前沒有可顯示的套件");
+
+  await act(async () => button("再試一次")!.click());
+  await waitFor(
+    () => historyReads === 2 && !button("再試一次") && !text().includes("載入下載紀錄中"),
+  );
+  expect(historyReads).toBe(2);
+  expect(text()).toContain("recovered reader");
+  expect(text()).not.toContain("暫時無法讀取逐筆下載紀錄");
+  expect(container.querySelector('time[datetime="2026-08-17T09:00:00Z"]')).not.toBeNull();
 });
 
 const RUN_ARTIFACT = {
@@ -1183,7 +1248,7 @@ function stubRunPage(artifacts: unknown[], onDelete?: (url: string) => void, tru
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     if (url.includes("/artifacts")) return json({ artifacts, truncated });
-    if (url.split("?")[0].endsWith(`/runs/${RUN}`)) return json(RUNS.runs[0]);
+    if (url.split("?")[0].endsWith(`/runs/${RUN}`)) return json(RUN_DETAIL);
     if (url.includes("/trace"))
       return json({
         run_id: RUN,
@@ -1205,7 +1270,7 @@ function stubRunPage(artifacts: unknown[], onDelete?: (url: string) => void, tru
   });
 }
 
-test("SEC-006 a run output can be deleted, and the scope says what survives it", async () => {
+test("a run output deletion names its file and preserves its recorded evidence", async () => {
   const deletes: string[] = [];
   stubRunPage([RUN_ARTIFACT], (url) => deletes.push(url));
   await render(<RunTrace />, () => text().includes("cleaned.csv"));
@@ -1217,7 +1282,8 @@ test("SEC-006 a run output can be deleted, and the scope says what survives it",
   expect(text()).toContain("控制平面不打開它");
 
   await act(async () => button("刪除")?.click());
-  expect(text()).toContain("引用過這個檔案的評估不會被改寫");
+  expect(container.querySelector(".confirm-scope")?.textContent).toContain("cleaned.csv");
+  expect(text()).toContain("試跑紀錄、評估判定與其他產出保留");
   expect(deletes).toHaveLength(0);
 
   await act(async () => button("確認刪除")?.click());
@@ -1242,7 +1308,7 @@ test("RUN-002 says when the sandbox had to drop some output files", async () => 
   expect(text()).not.toContain("這次試跑沒有留下任何檔案產出");
 });
 
-test("WS-004 a package nobody downloaded says so instead of loading an empty list", async () => {
+test("WS-004 an empty download snapshot says when it was read and offers a way to check", async () => {
   const urls: string[] = [];
   vi.stubGlobal("fetch", (input: string) => {
     urls.push(String(input));
@@ -1252,8 +1318,9 @@ test("WS-004 a package nobody downloaded says so instead of loading an empty lis
 
   await open("誰下載過");
 
-  expect(text()).toContain("還沒有人下載過");
-  expect(text()).toContain("建立一個套件不等於取走它");
+  expect(text()).toContain("這份清單取得時還沒有下載紀錄");
+  expect(text()).toContain("建立套件不等於取走檔案");
+  expect(text()).toContain("若已下載，可重新整理核對");
   expect(urls.some((u) => u.includes("/records"))).toBe(false);
 });
 
@@ -1361,7 +1428,7 @@ test.each(["complete", "server", "unreadable", "refused"] as const)(
 
 test("RUN-005 cancelling a run invalidates its trace and its row, not every trace", async () => {
   vi.stubGlobal("fetch", (_input: string, init?: RequestInit) => {
-    if (init?.method === "POST") return json({ note: CANCEL_NOTE }, 202);
+    if (init?.method === "POST") return json({ run_id: RUN, note: CANCEL_NOTE }, 202);
     return json({ error: "not found" }, 404);
   });
   queryClient.setQueryData(["trace", RUN, "general", 0], { status: "running" });
@@ -1418,6 +1485,78 @@ test("04 丙-143(c): cancelling a run that already ended says so (409)", async (
   await act(async () => button("確認取消")?.click());
   await waitFor(() => text().includes("已經結束"));
 });
+
+test.each(["network", "server", "unreadable receipt"] as const)(
+  "a cancellation with %s uncertainty keeps its result unknown and refreshes the Run",
+  async (failure) => {
+    vi.stubGlobal("fetch", (_input: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        if (failure === "network") return Promise.reject(new Error("connection lost"));
+        return failure === "server"
+          ? json({ error: "cancel failed" }, 500)
+          : json({ note: CANCEL_NOTE }, 202);
+      }
+      return json({ error: "not found" }, 404);
+    });
+    queryClient.setQueryData(["trace", RUN, "general", 0], { status: "running" });
+    queryClient.setQueryData(["run", RUN], { run_id: RUN });
+    queryClient.setQueryData(["trace", "other-run", "general", 0], { status: "running" });
+    await render(
+      <CancelRunControl runId={RUN} status="running" />,
+      () => button("取消這次試跑") !== undefined,
+    );
+    await act(async () => button("取消這次試跑")!.click());
+    await act(async () => button("確認取消")!.click());
+    await waitFor(
+      () => container.querySelector('[role="alert"]') !== null && button("確認取消") === undefined,
+    );
+    expect(text()).toContain("取消結果尚未確認");
+    expect(text()).not.toContain("取消要求沒有送出");
+    expect(text()).not.toContain(CANCEL_NOTE);
+    expect(container.querySelector('[role="alert"]')?.parentElement?.tagName).not.toBe("P");
+    expect(button("核對後仍要再次取消")).toBeDefined();
+    expect(queryClient.getQueryState(["trace", RUN, "general", 0])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(["run", RUN])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(["trace", "other-run", "general", 0])?.isInvalidated).toBe(
+      false,
+    );
+  },
+);
+
+test.each([undefined, "", "Cancellation requested"])(
+  "an acknowledged cancellation with note %s always has a readable confirmation",
+  async (note) => {
+    vi.stubGlobal("fetch", () => json({ run_id: RUN, note }, 202));
+    await render(
+      <CancelRunControl runId={RUN} status="running" />,
+      () => button("取消這次試跑") !== undefined,
+    );
+    await act(async () => button("取消這次試跑")!.click());
+    await act(async () => button("確認取消")!.click());
+    await waitFor(() => button("確認取消") === undefined);
+    expect(text()).toContain("已送出取消要求。");
+    expect(button("取消這次試跑")).toBeUndefined();
+    expect(text()).not.toContain("Cancellation requested");
+    expect(text()).not.toContain("取消結果尚未確認");
+  },
+);
+
+test.each([
+  ["running", "2026-08-17T09:00:00Z", true, false],
+  ["running", "not-a-time", false, true],
+  ["succeeded", "2026-08-17T09:00:00Z", false, false],
+] as const)(
+  "a %s Run with cancellation time %s shows recorded %s and action %s",
+  async (status, cancelRequestedAt, recorded, actionable) => {
+    await render(
+      <CancelRunControl runId={RUN} status={status} cancelRequestedAt={cancelRequestedAt} />,
+      () => true,
+    );
+    expect(text().includes("平台已收到取消要求")).toBe(recorded);
+    expect(Boolean(button("取消這次試跑"))).toBe(actionable);
+    expect(button("確認取消")).toBeUndefined();
+  },
+);
 
 test("a run in a terminal status shows no cancel button and no confirm dialog", async () => {
   await render(<CancelRunControl runId={RUN} status="succeeded" />, () => true);
@@ -2023,6 +2162,71 @@ test("taking a skill down needs a reason, says what survives, and posts the trim
   expect(writes).toEqual([{ path: `/skills/${SKILL}/takedown`, body: { reason: "授權有疑慮" } }]);
 });
 
+test.each([
+  {
+    name: "a different reason",
+    value: "資料需要重新核對",
+    confirmed: false,
+    disabled: false,
+    sent: "資料需要重新核對",
+  },
+  {
+    name: "the same trimmed reason",
+    value: "  授權有疑慮  ",
+    confirmed: true,
+    disabled: false,
+    sent: "授權有疑慮",
+  },
+  { name: "a blank reason", value: "   ", confirmed: false, disabled: true, sent: null },
+])("an owner takedown confirmation tracks $name", async ({ value, confirmed, disabled, sent }) => {
+  const writes = stubTakedownPlatform(
+    () => ownSkillWithTakedown(),
+    (_path, body) =>
+      json({
+        skill_id: SKILL,
+        takedown_at: "2026-11-10T00:00:00Z",
+        reason: (body as { reason: string }).reason,
+        note: "removed from search and from the fork path; the skill, its versions and their sources are retained, and existing forks and past runs are unaffected",
+      }),
+  );
+  await render(<WorkspaceSkills />, () => text().includes("CSV 清理"));
+  await open("管理");
+  const reason = container.querySelector<HTMLTextAreaElement>(`#skill-takedown-reason-${SKILL}`)!;
+  expect(container.querySelector(`label[for="${reason.id}"]`)?.textContent).toBe(
+    "下架「CSV 清理」的理由",
+  );
+  const action = (label: string) =>
+    Array.from(container.querySelectorAll("button")).find((item) => item.textContent === label);
+  const setReason = async (next: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        reason,
+        next,
+      );
+      reason.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await setReason("授權有疑慮");
+  await act(async () => action("下架")!.click());
+  expect(action("確認下架")).toBeDefined();
+  expect(container.querySelector(`#skill-takedown-scope-${SKILL}`)?.textContent).toContain(
+    "下架「CSV 清理」後",
+  );
+  reason.focus();
+  await setReason(value);
+
+  expect(Boolean(action("確認下架"))).toBe(confirmed);
+  expect(action(confirmed ? "確認下架" : "下架")?.disabled).toBe(disabled);
+  expect(document.activeElement).toBe(reason);
+  expect(writes).toHaveLength(0);
+  if (disabled) return;
+  if (!confirmed) await act(async () => action("下架")!.click());
+  expect(writes).toHaveLength(0);
+  await act(async () => action("確認下架")!.click());
+  await waitFor(() => text().includes("已下架「CSV 清理」"));
+  expect(writes).toEqual([{ path: `/skills/${SKILL}/takedown`, body: { reason: sent } }]);
+});
+
 test("an owner takedown without its restore deadline is not accepted as a readable list", async () => {
   stubTakedownPlatform(() =>
     ownSkillWithTakedown({ taken_down_at: new Date().toISOString(), by: "owner" }),
@@ -2030,4 +2234,205 @@ test("an owner takedown without its restore deadline is not accepted as a readab
   await render(<WorkspaceSkills />, () => text().includes("暫時無法讀取資產庫內容"));
 
   expect(text()).not.toContain("CSV 清理");
+});
+
+test.each([false, true])(
+  "credit statement guidance remains visible with entries=%s",
+  async (populated) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("fetch", (input: string) => {
+      const path = String(input)
+        .replace(/^https?:\/\/[^/]+/, "")
+        .split("?")[0];
+      const { body, status } = platformResponse(path);
+      if (path === "/me/credits/entries" && populated)
+        return json(
+          {
+            ...(body as object),
+            entries: [
+              {
+                id: "ad12bc34-ef56-4789-8abc-000000000001",
+                kind: "debit",
+                label: "試跑",
+                delta_credits: -20,
+                estimated: true,
+                created_at: "2026-09-12T08:00:00Z",
+              },
+            ],
+          },
+          status,
+        );
+      return json(body, status);
+    });
+    await render(
+      <WorkspaceAccount />,
+      () => queryClient.getQueryState(queryKeys.creditStatement)?.status === "success",
+    );
+    await pollUntil(() => queryClient.isFetching() === 0, text, DEFAULT_WAIT_MS, {
+      flushBeforeFirstCheck: true,
+    });
+    const section = container.querySelector('section[aria-label="點數紀錄"]')!;
+    expect(section.textContent).toContain("這裡列的是真正扣掉與入帳的點數");
+    expect(section.textContent).toContain("花了多少，以這裡為準。");
+    expect(section.textContent).toContain("標示「估計」的那一筆");
+    expect(section.querySelector('[data-role="caveat"]')?.textContent).toContain(
+      "平台依統計上界扣的點數",
+    );
+    expect(section.textContent).not.toContain("目前沒有點數進出紀錄。");
+    if (populated) {
+      expect(section.textContent).toContain("-20 點");
+      expect(section.querySelector(".badge")?.textContent).toBe("估計");
+      expect(section.textContent).not.toContain("目前沒有可顯示的點數紀錄。");
+    } else expect(section.textContent).toContain("目前沒有可顯示的點數紀錄。");
+  },
+);
+
+test("a paused credit refresh does not present cached empty history as current", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let refreshed = false;
+  const calls: Array<{ path: string; method: string }> = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input)
+      .replace(/^https?:\/\/[^/]+/, "")
+      .split("?")[0]!;
+    calls.push({ path, method: init?.method ?? "GET" });
+    if (path === "/me/credits") {
+      return json({ ...BALANCE, balance_credits: refreshed ? 100 : 120 });
+    }
+    if (path === "/me/credits/entries") {
+      return json(
+        refreshed
+          ? {
+              entries: [
+                {
+                  id: "c6666666-6666-4666-8666-666666666666",
+                  kind: "debit",
+                  label: "恢復後的點數紀錄",
+                  delta_credits: -20,
+                  estimated: false,
+                  created_at: "2026-09-12T08:00:00Z",
+                },
+              ],
+              note: CREDIT_STATEMENT.note,
+            }
+          : CREDIT_STATEMENT,
+      );
+    }
+    return json(platformResponse(path).body);
+  });
+
+  await render(<WorkspaceAccount />, () => text().includes("目前沒有可顯示的點數紀錄。"));
+  expect(text()).toContain("目前餘額 120 點");
+  expect(text()).toContain("花了多少，以這裡為準。");
+
+  onlineManager.setOnline(false);
+  await act(async () => {
+    await Promise.all([
+      queryClient.refetchQueries({ queryKey: queryKeys.credits }),
+      queryClient.refetchQueries({ queryKey: queryKeys.creditStatement }),
+    ]);
+  });
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(queryKeys.credits)?.fetchStatus === "paused" &&
+      queryClient.getQueryState(queryKeys.creditStatement)?.fetchStatus === "paused",
+    () => text(),
+    DEFAULT_WAIT_MS,
+    { flushBeforeFirstCheck: true },
+  );
+  await waitFor(
+    () =>
+      container.querySelectorAll("[data-loading]").length >= 2 &&
+      text().includes("等待連線以讀取點數紀錄；恢復連線後會繼續讀取。"),
+  );
+
+  expect(text()).toContain("上次取得的餘額 120 點");
+  expect(text()).not.toContain("目前沒有可顯示的點數紀錄。");
+  expect(text()).not.toContain("花了多少，以這裡為準。");
+  expect(container.querySelectorAll("[data-loading] .loading-skeleton")).toHaveLength(0);
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
+
+  refreshed = true;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      text().includes("目前餘額 100 點") &&
+      text().includes("恢復後的點數紀錄") &&
+      !text().includes("等待連線以讀取點數紀錄；恢復連線後會繼續讀取。"),
+  );
+  expect(text()).toContain("-20 點");
+  expect(text()).toContain("花了多少，以這裡為準。");
+  expect(calls.filter((call) => call.path === "/me/credits").length).toBeGreaterThanOrEqual(2);
+  expect(calls.filter((call) => call.path === "/me/credits/entries").length).toBeGreaterThanOrEqual(
+    2,
+  );
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
+});
+
+test("offline account reads wait for the account request before showing its details", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: Array<{ path: string; method: string }> = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input)
+      .replace(/^https?:\/\/[^/]+/, "")
+      .split("?")[0]!;
+    calls.push({ path, method: init?.method ?? "GET" });
+    return json(platformResponse(path).body);
+  });
+  onlineManager.setOnline(false);
+
+  await render(
+    <WorkspaceAccount />,
+    () => queryClient.getQueryState(queryKeys.me)?.fetchStatus === "paused",
+  );
+
+  const waiting = "等待連線以讀取帳號資料；恢復連線後會繼續讀取。";
+  expect(text()).toContain(waiting);
+  expect(container.querySelector("[data-loading] .loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.me)?.status === "success" &&
+      text().includes(SESSION.email) &&
+      !text().includes(waiting),
+  );
+  expect(text()).toContain(SESSION.email);
+  expect(text()).not.toContain(waiting);
+  expect(calls.filter((call) => call.path === "/me")).toHaveLength(1);
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
+});
+
+test("a paused account refresh does not claim there is no deletion request", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const noDeletion = { ...SESSION, deletion_requested_at: null, purge_after: null };
+  const calls: Array<{ path: string; method: string }> = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input)
+      .replace(/^https?:\/\/[^/]+/, "")
+      .split("?")[0]!;
+    calls.push({ path, method: init?.method ?? "GET" });
+    return json(path === "/me" ? noDeletion : platformResponse(path).body);
+  });
+  await render(<WorkspaceAccount />, () => text().includes("目前沒有刪除申請。"));
+  expect(text()).toContain("目前沒有刪除申請。");
+  expect(calls.filter((call) => call.path === "/me")).toHaveLength(1);
+
+  onlineManager.setOnline(false);
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.me }));
+  const waiting = "等待連線以確認最新帳號狀態；恢復連線後會繼續讀取。";
+  await waitFor(() => text().includes(waiting));
+  expect(queryClient.getQueryState(queryKeys.me)?.fetchStatus).toBe("paused");
+  expect(text()).toContain(waiting);
+  expect(text()).not.toContain("目前沒有刪除申請。");
+  expect(calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      !queryClient.isFetching({ queryKey: queryKeys.me }) && text().includes("目前沒有刪除申請。"),
+  );
+  expect(calls.filter((call) => call.path === "/me")).toHaveLength(2);
+  expect(text()).toContain("目前沒有刪除申請。");
 });

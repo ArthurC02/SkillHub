@@ -99,7 +99,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /policy/data-retention", d.Analytics.DataRetention)
 	mux.HandleFunc("POST "+trace.IngestPath+"{token}", d.Trace.Ingest)
 
-	return httpx.LogServerErrors(d.Analytics.Svc.Sessions(httpx.SameOriginWrites(mux, d.AppURL)))
+	return d.Analytics.Svc.Sessions(httpx.SameOriginWrites(httpx.LogServerErrors(mux), d.AppURL))
 }
 
 func mountAdmissionRoutes(mux *http.ServeMux, d Deps) {
@@ -131,6 +131,7 @@ func mountCreationRoutes(mux *http.ServeMux, d Deps) {
 		mux.HandleFunc("GET /creation-sessions/{session_id}", auth.RequireSession(auth.RequireInvited(d.Creation.Get)))
 
 		mux.HandleFunc("GET /creation-sessions/{session_id}/events", auth.RequireSession(auth.RequireInvited(d.Creation.Stream)))
+		mux.HandleFunc("GET /creation-sessions/{session_id}/trace", auth.RequireSession(auth.RequireInvited(d.Creation.Trace)))
 		mux.HandleFunc("POST /creation-sessions/{session_id}/actions", auth.RequireSession(limited(d, metrics.RouteGenerate, auth.RequireInvited(d.Creation.Act))))
 		mux.HandleFunc("GET /creation-sessions/limits", auth.RequireSession(auth.RequireInvited(d.Creation.Limits)))
 	}

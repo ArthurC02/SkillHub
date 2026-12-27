@@ -66,6 +66,7 @@ func aStepRequest() StepRequest {
 		Draft:                &GeneratedSkill{Name: "summary", Files: []GeneratedFile{{Path: "a.py", Content: "x"}}},
 		DraftValidation:      &DraftValidation{ContentHash: "hash", Blocked: true, Report: "blocked"},
 		AllowedTools:         []string{"search_catalog"},
+		AvailableMCPTools:    []MCPTool{{Reference: "mcp__calendar__create_event", Purpose: "Create an event", Parameters: "title, start"}},
 		TimeoutSeconds:       60,
 		MaxOutputTokens:      2048,
 		GatewayKey:           "a-key",
@@ -192,6 +193,10 @@ func TestTheStepAdapterCarriesTheWholeRequestOntoTheWire(t *testing.T) {
 	assertDraftOnTheWire(t, sent)
 	assertDraftValidationOnTheWire(t, sent)
 	assertLimitsOnTheWire(t, sent)
+	if len(sent.AvailableMCPTools) != 1 || sent.AvailableMCPTools[0].Reference != "mcp__calendar__create_event" ||
+		sent.AvailableMCPTools[0].Purpose != "Create an event" || sent.AvailableMCPTools[0].Parameters != "title, start" {
+		t.Errorf("MCP descriptions on the wire = %+v, want the approved reference, purpose and parameters", sent.AvailableMCPTools)
+	}
 }
 
 func TestTheGatewayKeyNeverReachesTheRequestBody(t *testing.T) {

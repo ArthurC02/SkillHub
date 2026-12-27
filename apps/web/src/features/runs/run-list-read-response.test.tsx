@@ -58,8 +58,16 @@ test.each([
         ...row,
         status: "future_status",
         evaluation: { value: "future_verdict", label: "尚無新判定", note: "等待更新" },
-        cleanup_status: { value: "future_cleanup", label: "清理狀態未知" },
-        failure_class: { value: "future_failure", label: "其他原因" },
+        cleanup_status: {
+          value: "future_cleanup",
+          label: "future_cleanup",
+          note: "這個平台版本沒有這個清理狀態的說明,值照原樣顯示,不猜測它的意思。",
+        },
+        failure_class: {
+          value: "future_failure",
+          label: "future_failure",
+          note: "這個平台版本沒有這個失敗類別的說明,值照原樣顯示,不猜測它的意思。",
+        },
         status_reason: "保留伺服器說明",
         skill_id: SKILL,
         test_case_id: TEST_CASE,
@@ -129,10 +137,11 @@ for (const field of ["evaluation", "cleanup_status", "failure_class"]) {
   for (const [name, label] of [
     ["primitive", "unknown"],
     ["array", []],
-    ["missing value", { label: "未知" }],
-    ["non-text value", { value: 42, label: "未知" }],
-    ["missing label", { value: "unknown" }],
-    ["non-text label", { value: "unknown", label: {} }],
+    ["missing value", { label: "未知", note: "等待更新。" }],
+    ["non-text value", { value: 42, label: "未知", note: "等待更新。" }],
+    ["missing label", { value: "unknown", note: "等待更新。" }],
+    ["non-text label", { value: "unknown", label: {}, note: "等待更新。" }],
+    ["missing note", { value: "unknown", label: "未知" }],
     ["non-text note", { value: "unknown", label: "未知", note: {} }],
   ]) {
     invalid.push([`${name} ${field}`, { runs: [{ ...row, [field]: label }] }]);

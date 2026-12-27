@@ -103,8 +103,8 @@ function assertHonestArrival() {
   expect(text(), "the server's English 401 body reached a 繁體中文 screen").not.toContain(
     "not authenticated",
   );
-  const login = Array.from(container.querySelectorAll("a")).filter((a) =>
-    (a.getAttribute("href") ?? "").endsWith("/auth/github/login"),
+  const login = Array.from(container.querySelectorAll("a")).filter(
+    (a) => new URL(a.href).pathname === "/auth/github/login",
   );
   expect(login.length, "nothing on screen says how to log in").toBeGreaterThan(0);
 }

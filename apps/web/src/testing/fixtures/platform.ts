@@ -47,6 +47,7 @@ import type { DownloadArtifact } from "../../features/packaging/packaging.servic
 import type { ActivityPage } from "../../features/activity/activity.service";
 import type { CheckKinds, Grader } from "../../features/evaluation/evaluation.service";
 import type { SkillImportLimits } from "../../features/creation/import.service";
+import type { CreditBalance, CreditStatement } from "../../core/session/credits.service";
 
 export const SKILL = "11111111-1111-1111-1111-111111111111";
 export const SKILL_B = "aaaaaaaa-2222-2222-2222-222222222222";
@@ -70,6 +71,21 @@ export const ME: Me = {
   purge_after: "2026-09-16T00:00:00Z",
   deletion_scope:
     "帳號、小工具、版本、試跑紀錄、Trace、評估與打包下載會刪除；刪除動作本身的稽核紀錄會保留。",
+};
+
+export const CREDIT_STATEMENT: CreditStatement = {
+  entries: [],
+  note:
+    "這裡列的是真正扣掉與入帳的點數，一律以點數計。" +
+    "試跑頁上的「用量」是事件逐筆疊出來的下界估計，兩者不會剛好相等；花了多少，以這裡為準。" +
+    "標示「估計」的那一筆，是閘道沒有回報實際花費時，平台依統計上界扣的點數。",
+};
+
+export const CREDIT_BALANCE: CreditBalance = {
+  balance_credits: 120,
+  debt_floor_credits: -50,
+  estimated_session: { low_credits: 30, high_credits: 65, sample_size: 40, estimated: false },
+  can_start: true,
 };
 
 export const CATEGORIES = {
@@ -389,7 +405,7 @@ export const DOWNLOADS = {
     ARTIFACT_ROW,
     {
       ...ARTIFACT_ROW,
-      artifact_id: "expired-1",
+      artifact_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       servable: false,
       serve_state: {
         value: "expired",
@@ -414,7 +430,7 @@ export const RUNS = {
       cleanup_status: {
         value: "failed",
         label: "清理失敗",
-        note: "沙箱沒有被成功拆除,平台會重試。這不代表這次試跑失敗。",
+        note: "沙箱尚未成功回收，平台會重試。這次試跑的執行結果請看「執行狀態」。",
       },
       evaluation: {
         value: "met",
@@ -436,7 +452,7 @@ export const RUNS = {
       cleanup_status: {
         value: "cleaned",
         label: "已清理",
-        note: "沙箱已拆除。",
+        note: "沙箱與其資源已回收。",
       },
       evaluation: {
         value: "not_met",
@@ -447,6 +463,11 @@ export const RUNS = {
       finished_at: "2026-08-16T00:02:00Z",
     },
   ],
+};
+
+export const RUN_DETAIL = {
+  ...RUNS.runs[0],
+  test_case_snapshot_id: "44444444-4444-4444-4444-444444444444",
 };
 
 export const ACTIVITY = {
@@ -1158,7 +1179,7 @@ export const ADMIN_AUDIT_LOG = {
   events: [
     {
       actor_kind: "person",
-      actor_user_id: "u-1",
+      actor_user_id: "f4444444-4444-4444-8444-444444444444",
       actor_agent_id: null,
       action: "credit.grant",
       resource_type: "credit_entry",
@@ -1169,7 +1190,7 @@ export const ADMIN_AUDIT_LOG = {
     },
     {
       actor_kind: "person",
-      actor_user_id: "u-1",
+      actor_user_id: "f4444444-4444-4444-8444-444444444444",
       actor_agent_id: null,
       action: "account.lookup",
       resource_type: "account",
@@ -1671,12 +1692,9 @@ const ROUTES: RouteMatcher[] = [
       ? ok(skillDetail(path.slice("/api/skills/".length), "PDF Summariser"))
       : undefined,
   (path) => (path === "/me" ? ok({ ...ME }) : undefined),
-  (path) => (path === "/me/credits" ? ok({ balance_credits: 120 }) : undefined),
+  (path) => (path === "/me/credits" ? ok(CREDIT_BALANCE) : undefined),
   (path) => (path === "/me/activity" ? ok(ACTIVITY) : undefined),
-  (path) =>
-    path === "/me/credits/entries"
-      ? ok({ entries: [], note: "目前沒有點數進出紀錄。" })
-      : undefined,
+  (path) => (path === "/me/credits/entries" ? ok(CREDIT_STATEMENT) : undefined),
   (path) => (path === "/me/bundles" ? ok({ bundles: [] }) : undefined),
   (path) => (path === "/me/publications" ? ok(OWN_PUBLICATIONS) : undefined),
   (path) => (path === "/me/publisher" ? ok(OWN_PUBLISHER) : undefined),
@@ -1774,16 +1792,7 @@ const ROUTES: RouteMatcher[] = [
   (path) => (path.endsWith("/evaluation") ? ok(EVALUATION) : undefined),
   (path) => (path.endsWith("/suggestions") ? ok(SUGGESTIONS) : undefined),
   (path) => (path.endsWith("/comparison") ? ok(COMPARISON) : undefined),
-  (path) =>
-    path.startsWith("/runs/")
-      ? ok({
-          run_id: RUN,
-          skill_id: SKILL,
-          skill_version_id: VERSION,
-          test_case_snapshot_id: "snap-1",
-          test_case_id: TEST_CASE,
-        })
-      : undefined,
+  (path) => (path.startsWith("/runs/") ? ok({ ...RUN_DETAIL }) : undefined),
 ];
 
 export function platformResponse(input: string): RouteResult {

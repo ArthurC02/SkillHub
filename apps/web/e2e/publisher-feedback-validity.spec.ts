@@ -62,10 +62,10 @@ for (const owner of owners) {
           const alert = section.getByRole("alert");
           const sentence =
             outcome === "name_taken"
-              ? "這個名稱已經被別人取走了，換一個名稱再試一次。"
+              ? "註冊「submitted-name」：這個名稱已經被別人取走了，換一個名稱再試一次。"
               : outcome === "uncertain"
-                ? "尚未確認註冊是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。"
-                : "註冊沒有成功，可以再試一次。";
+                ? "註冊「submitted-name」：尚未確認註冊是否已完成；請先確認最新狀態，再決定是否重送。"
+                : "註冊「submitted-name」：註冊沒有成功，可以再試一次。";
           await expect(alert).toHaveText(sentence);
           await input.fill("new-name");
           if (outcome === "uncertain") await expect(alert).toHaveText(sentence);

@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { SessionNotReadyError } from "../../../../core/api/client";
 import { ReadFailure } from "../../../../shared/ui/LoginRequired";
 import { isWriteResultUnknown, type Dataset } from "../../lab.service";
 import { roundedBytes, uploadErrorSentence } from "../upload.model";
+import { useContinuationFocus } from "../../../../shared/ui/useContinuationFocus";
 import "./UploadFailure.css";
 
 export function UploadFailure({
@@ -12,6 +13,7 @@ export function UploadFailure({
   onRetryRead,
   reading,
   blockedError,
+  submittedAt,
 }: {
   error: unknown;
   fileName: string | undefined;
@@ -19,12 +21,11 @@ export function UploadFailure({
   onRetryRead: () => void;
   reading: boolean;
   blockedError?: SessionNotReadyError;
+  submittedAt: number;
 }) {
   const unknown = Boolean(error) && isWriteResultUnknown(error);
   const message = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (unknown) message.current?.focus();
-  }, [error, unknown]);
+  useContinuationFocus(String(submittedAt), unknown && !blockedError, message);
   return (
     <>
       <ReadFailure error={error} what="上傳">

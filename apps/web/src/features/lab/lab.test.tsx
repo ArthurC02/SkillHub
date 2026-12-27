@@ -1,13 +1,15 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
 import App from "../../app/App";
 import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
 import { router } from "../../app/router";
 import type { PreflightResponse } from "./lab.service";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
 import { preloadEveryPage } from "../../testing/pages";
-import { platformResponse } from "../../testing/fixtures/platform";
+import { RUN, platformResponse } from "../../testing/fixtures/platform";
 
 beforeAll(preloadEveryPage);
 
@@ -134,6 +136,7 @@ function stubPlatform(
         name: "去重複列",
         user_prompt: "把重複的列去掉。",
         acceptance_criteria: criteria,
+        simulated_user_facts: [],
         created_at: "2026-08-01T00:00:00Z",
         updated_at: "2026-08-01T00:00:00Z",
       });
@@ -153,7 +156,7 @@ function stubPlatform(
       if (runStatus) return json(runBody ?? { error: "run failed" }, runStatus);
       const sent = JSON.parse(String(init?.body)) as { confirmed_summary_hash: string };
       return sent.confirmed_summary_hash === current.summary_hash
-        ? json({ run_id: "run-1", status: "queued", provider: "unassigned" }, 201)
+        ? json({ run_id: RUN, status: "queued", provider: "unassigned" }, 201)
         : json({ error: "the permissions changed since it was confirmed" }, 422);
     }
     return json({ error: "not found" }, 404);
@@ -206,11 +209,12 @@ test("TEST-009 沒有驗收條件的試跑紀錄會白跑，而這件事要在�
 
 async function renderLab(
   search: { version: string | undefined; against?: string } = { version: VERSION },
+  context = { skillId: SKILL, testCaseId: TEST_CASE },
 ) {
   const params = new URLSearchParams(
     Object.entries(search).filter(([, v]) => v !== undefined) as [string, string][],
   );
-  const path = `/skills/${SKILL}/test-cases/${TEST_CASE}/runs/new?${params.toString()}`;
+  const path = `/skills/${context.skillId}/test-cases/${context.testCaseId}/runs/new?${params.toString()}`;
   window.history.pushState({}, "", path);
   await act(async () => {
     root = createRoot(container);
@@ -223,11 +227,108 @@ async function renderLab(
   await act(async () => {
     await router.navigate({
       to: "/skills/$skillId/test-cases/$testCaseId/runs/new",
-      params: { skillId: SKILL, testCaseId: TEST_CASE },
+      params: context,
       search,
     });
   });
   await waitFor(() => container.querySelector("[data-loading]") === null);
+}
+
+const UUID_CONTEXT = {
+  skillId: "aaaaaa11-1111-4111-8111-111111111111",
+  versionId: "bbbbbb22-2222-4222-8222-222222222222",
+  testCaseId: "cccccc33-3333-4333-8333-333333333333",
+};
+
+function stubUuidPlatform(responseIds = UUID_CONTEXT) {
+  const fixture = stubPlatform();
+  const server = globalThis.fetch;
+  const ids = [
+    [SKILL, UUID_CONTEXT.skillId, responseIds.skillId],
+    [VERSION, UUID_CONTEXT.versionId, responseIds.versionId],
+    [TEST_CASE, UUID_CONTEXT.testCaseId, responseIds.testCaseId],
+  ] as const;
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const request = ids.reduce(
+      (url, [base, canonical]) => url.replaceAll(canonical, base),
+      String(input).toLowerCase(),
+    );
+    const response = await server(request, init);
+    const body = ids.reduce(
+      (json, [base, , returned]) => json.replaceAll(base, returned),
+      await response.text(),
+    );
+    return new Response(body, { status: response.status, headers: response.headers });
+  });
+  return fixture;
+}
+
+test.each([
+  ["uppercase route", UUID_CONTEXT, true],
+  [
+    "uppercase Skill evidence",
+    { ...UUID_CONTEXT, skillId: UUID_CONTEXT.skillId.toUpperCase() },
+    false,
+  ],
+  [
+    "uppercase Version evidence",
+    { ...UUID_CONTEXT, versionId: UUID_CONTEXT.versionId.toUpperCase() },
+    false,
+  ],
+] as const)(
+  "preflight accepts case-equivalent identity with %s",
+  async (_name, response, uppercase) => {
+    const fixture = stubUuidPlatform(response);
+    await renderLab(
+      { version: uppercase ? UUID_CONTEXT.versionId.toUpperCase() : UUID_CONTEXT.versionId },
+      {
+        skillId: uppercase ? UUID_CONTEXT.skillId.toUpperCase() : UUID_CONTEXT.skillId,
+        testCaseId: uppercase ? UUID_CONTEXT.testCaseId.toUpperCase() : UUID_CONTEXT.testCaseId,
+      },
+    );
+    expect(container.querySelector(".preflight-facts")).not.toBeNull();
+    expect(confirmButton()).toBeDefined();
+    expect(text()).not.toContain("不相符");
+    expect(text()).not.toContain("不屬於這個小工具");
+    expect(fixture.calls.filter((call) => call.body !== undefined)).toEqual([]);
+  },
+);
+
+for (const [status, outcome, action] of [
+  [201, "試跑紀錄已建立。", undefined],
+  [500, "無法確認試跑是否已開始。", "核對後仍要再次開始試跑"],
+] as const) {
+  test.each(["skill", "version", "test case"])(
+    `case-only %s navigation retains a ${status} Run creation outcome`,
+    async (part) => {
+      const fixture = stubUuidPlatform();
+      if (status === 500) fixture.failRunWith(500);
+      await renderLab({ version: UUID_CONTEXT.versionId }, UUID_CONTEXT);
+      await clickConfirm();
+      await waitFor(() => text().includes(outcome));
+      await act(async () => {
+        await router.navigate({
+          to: "/skills/$skillId/test-cases/$testCaseId/runs/new",
+          params: {
+            skillId: part === "skill" ? UUID_CONTEXT.skillId.toUpperCase() : UUID_CONTEXT.skillId,
+            testCaseId:
+              part === "test case"
+                ? UUID_CONTEXT.testCaseId.toUpperCase()
+                : UUID_CONTEXT.testCaseId,
+          },
+          search: {
+            version:
+              part === "version" ? UUID_CONTEXT.versionId.toUpperCase() : UUID_CONTEXT.versionId,
+          },
+        });
+      });
+      await waitFor(() => container.querySelector("[data-loading]") === null);
+      expect(text()).toContain(outcome);
+      expect(text()).not.toContain("這是先前選擇版本的建立結果");
+      expect(fixture.calls.filter((call) => call.body !== undefined)).toHaveLength(2);
+      expect(confirmButton()?.textContent).toBe(action);
+    },
+  );
 }
 
 const text = () => container.textContent ?? "";
@@ -358,35 +459,92 @@ test("02:TEST-005 confirming sends the hash that was shown, then starts the run"
   await renderLab();
 
   await clickConfirm();
-  await waitFor(() => text().includes("run-1"));
+  await waitFor(() => text().includes(RUN));
 
   const confirm = platform.calls.find((c) => c.url.includes("/preflight/confirm"));
   expect(confirm?.body).toContain("hash-one");
   const started = platform.calls.find((c) => c.url.endsWith("/runs"));
   expect(started?.body).toContain("hash-one");
   const result = Array.from(container.querySelectorAll('[role="status"]')).find((node) =>
-    node.textContent?.includes("已開始試跑"),
+    node.textContent?.includes("試跑紀錄已建立"),
   );
   const resultLink = Array.from(container.querySelectorAll("a")).find((link) =>
-    link.textContent?.includes("查看這次試跑的結果"),
+    link.textContent?.includes("查看這次試跑的進度與結果"),
   );
-  expect(result?.textContent).toContain("已開始試跑");
-  expect(resultLink?.getAttribute("href")).toBe("/runs/run-1");
+  expect(result?.textContent).toContain("試跑紀錄已建立");
+  expect(resultLink?.getAttribute("href")).toBe(`/runs/${RUN}`);
   expect(document.activeElement).toBe(resultLink);
-  expect(container.querySelector('a[href^="/runs/run-1/compare"]')).toBeNull();
+  expect(container.querySelector(`a[href^="/runs/${RUN}/compare"]`)).toBeNull();
 });
+
+for (const [owner, key, endpoint, waiting] of [
+  ["summary", queryKeys.lab.preflight(SKILL, VERSION, TEST_CASE), "/runs/preflight?", "權限摘要"],
+  ["test case", queryKeys.testCases.detail(TEST_CASE), `/test-cases/${TEST_CASE}`, "測試題脈絡"],
+  ["versions", queryKeys.skills.versions(SKILL), "/versions", "這個版本"],
+] as const) {
+  test.each([false, true])(
+    `a cached ${owner} being rechecked cannot authorize a Run; paused: %s`,
+    async (paused) => {
+      const platform = stubPlatform();
+      await renderLab();
+      await waitFor(() => Boolean(confirmButton()));
+      platform.changePermissions();
+      const server = globalThis.fetch;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+        if (String(input).includes(endpoint) && !init?.method) await gate;
+        return server(input, init);
+      });
+      try {
+        if (paused) onlineManager.setOnline(false);
+        await act(async () => {
+          void queryClient.refetchQueries({ queryKey: key, exact: true });
+        });
+        await waitFor(
+          () => queryClient.getQueryState(key)?.fetchStatus === (paused ? "paused" : "fetching"),
+        );
+        await waitFor(() =>
+          text().includes(
+            paused ? "等待連線" : owner === "versions" ? "正在確認" : `載入${waiting}中`,
+          ),
+        );
+        expect(container.querySelector(".preflight-facts")).toBeNull();
+        expect(confirmButton()).toBeUndefined();
+        expect(platform.calls.filter((call) => call.body !== undefined)).toEqual([]);
+        release();
+        onlineManager.setOnline(true);
+        await waitFor(() => text().includes("extra.csv") && Boolean(confirmButton()));
+        await clickConfirm();
+        await waitFor(() => text().includes("試跑紀錄已建立。"));
+        expect(
+          platform.calls
+            .filter((call) => call.body !== undefined)
+            .map((call) => JSON.parse(call.body!)),
+        ).toEqual([
+          { version_id: VERSION, test_case_id: TEST_CASE, summary_hash: "hash-two" },
+          { version_id: VERSION, test_case_id: TEST_CASE, confirmed_summary_hash: "hash-two" },
+        ]);
+      } finally {
+        release();
+        onlineManager.setOnline(true);
+        await waitFor(() => queryClient.isFetching() === 0);
+      }
+    },
+  );
+}
 
 test("EVAL-003 a rerun of an improved version offers the comparison with the run it came from", async () => {
   stubPlatform();
   await renderLab({ version: VERSION, against: "run-before" });
 
   await clickConfirm();
-  await waitFor(() => text().includes("run-1"));
+  await waitFor(() => text().includes(RUN));
 
   const compare = Array.from(container.querySelectorAll("a")).find((link) =>
     link.textContent?.includes("和改版前的那次試跑逐條比較"),
   );
-  expect(compare?.getAttribute("href")).toBe("/runs/run-1/compare?against=run-before");
+  expect(compare?.getAttribute("href")).toBe(`/runs/${RUN}/compare?against=run-before`);
 });
 
 test("02:TEST-005 a permission change forces a fresh confirmation instead of reusing the old one", async () => {
@@ -402,9 +560,12 @@ test("02:TEST-005 a permission change forces a fresh confirmation instead of reu
   );
   expect(platform.calls.some((c) => c.url.endsWith("/runs"))).toBe(false);
   expect(container.textContent).toContain("extra.csv");
+  expect(document.activeElement).toBe(
+    container.querySelector('[aria-label="試跑建立結果"] [role="alert"]'),
+  );
 
   await clickConfirm();
-  await waitFor(() => text().includes("run-1"));
+  await waitFor(() => text().includes(RUN));
   const sent = platform.calls.filter((c) => c.url.endsWith("/runs")).map((c) => c.body ?? "");
   expect(sent).toHaveLength(1);
   expect(sent[0]).toContain("hash-two");
@@ -464,7 +625,7 @@ test("04 丙-14 with no version in the URL the page asks for one instead of dema
   const platform = stubPlatform();
   await renderLab({ version: undefined });
 
-  await waitFor(() => (container.textContent ?? "").includes("請先在上面選一個小工具 Version"));
+  await waitFor(() => (container.textContent ?? "").includes("請先選擇小工具 Version"));
   expect(platform.calls.some((c) => c.url.includes("version_id=&"))).toBe(false);
 
   await pickVersion(VERSION);
@@ -642,6 +803,28 @@ test("a preflight that fails for a while still offers a retry", async () => {
   ).toBe(true);
 });
 
+test.each([
+  ["missing criteria", { acceptance_criteria: undefined }],
+  ["another Test Case", { test_case_id: OTHER_SKILL }],
+  ["unreadable simulated user", { simulated_user_facts: { unavailable: true } }],
+] as const)(
+  "preflight treats %s as an unreadable Test Case before offering confirmation",
+  async (_name, patch) => {
+    const platform = stubPlatform();
+    const server = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      const response = await server(input, init);
+      if (String(input).endsWith(`/test-cases/${TEST_CASE}`))
+        return new Response(JSON.stringify({ ...(await response.json()), ...patch }));
+      return response;
+    });
+    await renderLab();
+    await waitFor(() => text().includes("無法讀取測試題"));
+    expect(confirmButton()).toBeUndefined();
+    expect(platform.calls.some((call) => call.url.includes("/runs/preflight"))).toBe(false);
+  },
+);
+
 test("a 503 on run-start leaves the outcome unconfirmed without exposing the server message", async () => {
   const platform = stubPlatform();
   platform.failRunWith(503, { error: "sandbox pool temporarily unavailable" });
@@ -649,7 +832,9 @@ test("a 503 on run-start leaves the outcome unconfirmed without exposing the ser
 
   await clickConfirm();
 
-  await waitFor(() => container.querySelector('.preflight-body [role="alert"]') !== null);
+  await waitFor(
+    () => container.querySelector('[aria-label="試跑建立結果"] [role="alert"]') !== null,
+  );
   expect(text()).toContain("無法確認試跑是否已開始。");
   expect(text()).not.toContain("這次試跑沒有開始");
   expect(text()).not.toContain("temporarily unavailable");

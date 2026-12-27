@@ -49,7 +49,7 @@ for (const status of [503, 408, 429, 0]) {
     const server = await criterionReadFailure(page, status);
     await page.goto(`/lab/test-cases/${TEST_CASE}?version=${VERSION}`);
     await page.getByLabel("名稱", { exact: true }).fill("未儲存的新名稱");
-    await page.getByLabel("User Prompt", { exact: true }).fill("未儲存的任務提示");
+    await page.getByLabel("任務提示（User Prompt）", { exact: true }).fill("未儲存的任務提示");
     await page.getByLabel("使用者知道的事", { exact: true }).fill("未儲存的情境事實");
     await page.getByLabel("Rubric 版本", { exact: true }).fill("draft-rubric-v2");
     await page.getByLabel("新增驗收條件", { exact: true }).fill("已經新增的條件");
@@ -63,7 +63,9 @@ for (const status of [503, 408, 429, 0]) {
     server.recover();
     await page.getByRole("button", { name: "再試一次", exact: true }).click();
     await expect(page.getByLabel("名稱", { exact: true })).toHaveValue("未儲存的新名稱");
-    await expect(page.getByLabel("User Prompt", { exact: true })).toHaveValue("未儲存的任務提示");
+    await expect(page.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue(
+      "未儲存的任務提示",
+    );
     await expect(page.getByLabel("使用者知道的事", { exact: true })).toHaveValue(
       "未儲存的情境事實",
     );

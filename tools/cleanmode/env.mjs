@@ -43,6 +43,18 @@ export function childOverlay(dotEnv, shellEnv) {
   );
 }
 
+export function serviceChildEnv(base) {
+  const env = { ...base };
+  delete env.OPENAI_API_KEY;
+  return env;
+}
+
 export function releasePath(dotEnv, shellEnv, fallback) {
   return resolve(dotEnv, shellEnv, "SKILLHUB_CLEAN_MODE_RELEASES") || fallback;
+}
+
+export function configuredModelServices(dotEnv, shellEnv) {
+  return ["LLM_SERVICE_URL", "SKILLHUB_MODEL_GATEWAY_URL"].filter((name) =>
+    resolve(dotEnv, shellEnv, name),
+  );
 }

@@ -158,6 +158,51 @@ const EMPTY: PublicSearchResponse = {
   total: 0,
 };
 
+test.each([
+  {
+    name: "bounded hybrid candidates",
+    degraded: false,
+    truncated: true,
+    expected:
+      "本次檢索候選共 3 個，這裡顯示 1 個。候選範圍有限，這不是全目錄的完整符合筆數。目前沒有翻頁；縮小任務描述或加上篩選條件會讓排序更貼近你要的。",
+  },
+  {
+    name: "complete lexical matches",
+    degraded: true,
+    truncated: true,
+    expected:
+      "符合的小工具共 3 個，這裡顯示 1 個。目前沒有翻頁；縮小任務描述或加上篩選條件會讓排序更貼近你要的。",
+  },
+  { name: "an uncut hybrid result", degraded: false, truncated: false, expected: null },
+  { name: "an uncut lexical result", degraded: true, truncated: false, expected: null },
+])(
+  "search counts distinguish $name from the displayed page",
+  async ({ degraded, truncated, expected }) => {
+    stubSearch({
+      ...EMPTY,
+      query: "invoice",
+      results: [CATALOG_ROW],
+      degraded,
+      limit: 1,
+      total: truncated ? 3 : 1,
+      truncated,
+    });
+    await render(<App />);
+    await submitSearch("invoice");
+    await waitFor(() => container.querySelector("#results-heading") !== null);
+
+    expect(container.querySelector('#results-heading + [role="status"]')?.textContent?.trim()).toBe(
+      "顯示 1 個小工具。",
+    );
+    const notice = Array.from(container.querySelectorAll('.notice[role="status"]')).find(
+      (element) => element.textContent?.includes("目前沒有翻頁"),
+    );
+    expect(notice?.textContent?.replace(/\s/g, "") ?? null).toBe(
+      expected?.replace(/\s/g, "") ?? null,
+    );
+  },
+);
+
 test("DISC-006: catalog serializes filters and explains one truncated result list once", async () => {
   const rankNote = "server-owned-catalog-order-sentinel";
   const calls = stubCatalog({
@@ -235,15 +280,16 @@ function stubCategoryCatalog(pages: Record<string, CategoryPage>) {
     const url = String(input);
     calls.push(url);
     if (url.includes("/api/skills/catalog")) {
-      const category = new URLSearchParams(url.split("?")[1] ?? "").get("category") ?? "";
-      const { results, total } = pages[category];
+      const params = new URLSearchParams(url.split("?")[1] ?? "");
+      const category = params.get("category") ?? "";
+      const limit = Number(params.get("limit"));
+      const page = pages[category];
+      const results = page.results.slice(0, limit);
+      const total = page.total;
       return Promise.resolve(
-        new Response(
-          JSON.stringify({ results, limit: 100, total, truncated: total > results.length }),
-          {
-            status: 200,
-          },
-        ),
+        new Response(JSON.stringify({ results, limit, total, truncated: total > results.length }), {
+          status: 200,
+        }),
       );
     }
     return Promise.resolve(
@@ -310,6 +356,68 @@ async function browseCatalogue() {
   await waitFor(() => container.textContent?.includes("Doc Curated") ?? false);
   await waitFor(() => !chips().some((c) => c.includes("…")));
 }
+
+function completeShelfPages(total: number): Record<string, CategoryPage> {
+  const rows = Array.from({ length: total }, (_, index) => ({
+    ...SHELF_ROWS[index % SHELF_ROWS.length],
+    skill_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  }));
+  return Object.fromEntries(
+    ["", "documents", "writing", "data"].map((category) => {
+      const results = rows.filter((row) => !category || row.category.value === category);
+      return [category, { results, total: results.length }];
+    }),
+  );
+}
+
+test.each([
+  { total: 100, documents: 50, requests: 1 },
+  { total: 101, documents: 51, requests: 5 },
+])(
+  "catalog count requests: $total results need $requests reads without losing exact totals",
+  async ({ total, documents, requests }) => {
+    const calls = stubCategoryCatalog(completeShelfPages(total));
+    await browseCatalogue();
+
+    expect(chips()).toEqual([
+      `全部（${total}）`,
+      `文件（${documents}）`,
+      "寫作（25）",
+      "資料（25）",
+    ]);
+    expect(calls.filter((url) => url.includes("/api/skills/catalog"))).toHaveLength(requests);
+  },
+);
+
+test("catalog count requests: a complete empty catalog needs one read and hides the category row", async () => {
+  const calls = stubCategoryCatalog(completeShelfPages(0));
+  await render(<App />);
+  await act(async () => {
+    await router.navigate({ to: "/", search: {} });
+  });
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.catalog({}))?.status === "success" &&
+      chips().length === 0,
+  );
+
+  expect(calls.filter((url) => url.includes("/api/skills/catalog"))).toHaveLength(1);
+});
+
+test("catalog count requests: choosing a category keeps totals for the whole filtered catalog", async () => {
+  stubCategoryCatalog(completeShelfPages(5));
+  await browseCatalogue();
+  const writing = [...container.querySelectorAll<HTMLAnchorElement>(".category-nav .chip")].find(
+    (link) => link.textContent?.startsWith("寫作"),
+  )!;
+  await act(async () => writing.click());
+  await waitFor(() => !container.textContent?.includes("Doc Curated"));
+  await waitFor(() => container.textContent?.includes("Write Plain") ?? false);
+  await waitFor(() => !chips().some((chip) => chip.includes("…")));
+
+  expect(currentChips()).toEqual(["寫作"]);
+  expect(chips()).toEqual(["全部（5）", "文件（3）", "寫作（1）", "資料（1）"]);
+});
 
 test("Catalog landing leads with the 小工具 gallery and keeps creation outside the hero", async () => {
   stubCategoryCatalog(SHELF_PAGES);
@@ -395,7 +503,7 @@ test("DISC-002 類別: chip 數量的請求失敗時印「測量失敗」，不�
       }
       return Promise.resolve(
         new Response(
-          JSON.stringify({ results: [CATALOG_ROW], limit: 100, total: 1, truncated: false }),
+          JSON.stringify({ results: [CATALOG_ROW], limit: 100, total: 2, truncated: true }),
           { status: 200 },
         ),
       );
@@ -1357,8 +1465,8 @@ test("DISC-002: a truncated result page says so, and says how many it is showing
   await render(<App />);
   await submitSearch("pdf");
 
-  expect(container.textContent).toContain("只列出最接近的 1 個");
-  expect(container.textContent).toContain("共 47 個");
+  expect(container.textContent).toContain("本次檢索候選共 47 個，這裡顯示 1 個");
+  expect(container.textContent).toContain("這不是全目錄的完整符合筆數");
   expect(container.textContent).not.toContain("超過");
   expect(container.textContent).not.toContain("召回率明顯較低");
 });
@@ -1536,7 +1644,7 @@ test("搜尋：標題、計數、必要警語與 facet 說明先於首卡，排�
   const cards = [...container.querySelectorAll(".search-result")];
   expect(cards).toHaveLength(TWO_HITS.results.length);
   expect(precedes(container.querySelector("#results-heading")!, cards[0])).toBe(true);
-  expect(precedes(noteElement(container, "找到 4 個小工具。"), cards[0])).toBe(true);
+  expect(precedes(noteElement(container, "顯示 4 個小工具。"), cards[0])).toBe(true);
   expect(precedes(noteElement(container, "未經人工核對"), cards[0])).toBe(true);
   expect(
     precedes(noteElement(container, "你的 Agent 讀的是套件自己的 description"), cards[0]),

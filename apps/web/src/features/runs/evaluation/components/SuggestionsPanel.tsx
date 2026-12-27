@@ -11,7 +11,7 @@ import {
   type RunSuggestions,
 } from "../../evaluation.service";
 import { SUGGESTION_OUTCOME_SENTENCE } from "../evaluation.model";
-import { useRun } from "../../runs.service";
+import { useRun, type Run } from "../../runs.service";
 import { MatchLegend } from "./MatchLegend";
 import { ApplyFailureBody } from "./ApplyFailureBody";
 import { SuggestionItem, type SuggestionDecisionState } from "./SuggestionItem";
@@ -86,6 +86,7 @@ export function SuggestionsPanel({
         runId={runId}
         evaluationId={evaluationId}
         skillId={skillId}
+        source={run}
         sourceUnavailable={Boolean(source.error)}
         apply={apply}
         unknown={unknown}
@@ -126,11 +127,15 @@ export function SuggestionsPanel({
 function SuggestionsList({
   list: { suggestions: items, outcome },
   runId,
+  source,
+  receiptVersionId,
   decisionStates,
   onDecisionStateChange,
 }: {
   list: RunSuggestions;
   runId: string;
+  source?: Run;
+  receiptVersionId?: string;
   decisionStates: ReadonlyMap<string, SuggestionDecisionState>;
   onDecisionStateChange: (id: string, state?: SuggestionDecisionState) => void;
 }) {
@@ -145,6 +150,8 @@ function SuggestionsList({
             key={suggestion.suggestion_id.toLowerCase()}
             suggestion={suggestion}
             runId={runId}
+            source={source}
+            receiptVersionId={receiptVersionId}
             decisionState={decisionStates.get(suggestion.suggestion_id.toLowerCase())}
             onDecisionStateChange={onDecisionStateChange}
           />
@@ -159,6 +166,7 @@ function SuggestionsContent({
   runId,
   evaluationId,
   skillId,
+  source,
   sourceUnavailable,
   apply,
   unknown,
@@ -170,6 +178,7 @@ function SuggestionsContent({
   runId: string;
   evaluationId: string;
   skillId: string | undefined;
+  source?: Run;
   sourceUnavailable: boolean;
   apply: ReturnType<typeof useApplySuggestions>;
   unknown: boolean;
@@ -181,7 +190,8 @@ function SuggestionsContent({
     (state) => state.pending || state.unconfirmed,
   );
   const notFound = suggestions.error instanceof ApiError && suggestions.error.status === 404;
-  if (suggestions.isPending) return <Loading what="改善建議" />;
+  if (suggestions.isPending)
+    return <Loading what="改善建議" paused={suggestions.fetchStatus === "paused"} />;
   if (notFound) return null;
   if (suggestions.error)
     return (
@@ -193,6 +203,7 @@ function SuggestionsContent({
           focusSuggestions();
         }}
         retrying={suggestions.isFetching}
+        paused={suggestions.fetchStatus === "paused"}
       />
     );
 
@@ -204,10 +215,14 @@ function SuggestionsContent({
         </p>
         <button
           type="button"
-          disabled={suggestions.isFetching}
+          disabled={suggestions.fetchStatus !== "idle"}
           onClick={() => void suggestions.refetch()}
         >
-          {suggestions.isFetching ? "重新讀取中…" : "重新讀取改善建議"}
+          {suggestions.fetchStatus === "paused"
+            ? "等待連線…"
+            : suggestions.isFetching
+              ? "重新讀取中…"
+              : "重新讀取改善建議"}
         </button>
       </section>
     );
@@ -227,6 +242,8 @@ function SuggestionsContent({
       <SuggestionsList
         list={suggestions.data}
         runId={runId}
+        source={source}
+        receiptVersionId={apply.data?.version_id}
         decisionStates={decisionStates}
         onDecisionStateChange={onDecisionStateChange}
       />

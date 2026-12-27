@@ -144,6 +144,11 @@ func webStaticHandlerUnder(distDir string, posture envx.Posture) (http.Handler, 
 			"clean mode cannot find the web build at %s (derived from this binary's build path; run `npm --prefix apps/web run build` first): %w",
 			indexPath, err)
 	}
+	if !bytes.Contains(raw, cleanModeFlagPlaceholder) {
+		return nil, fmt.Errorf(
+			"clean mode: %s has no %q placeholder to inject into; 02:PORT-003's disclosure would not reach a signed-out visitor",
+			indexPath, cleanModeFlagPlaceholder)
+	}
 	flags := cleanModeFlagScript
 	inlineScripts := []string{cleanModeFlagJS}
 	if posture.DevLogin {
@@ -152,21 +157,27 @@ func webStaticHandlerUnder(distDir string, posture envx.Posture) (http.Handler, 
 	}
 
 	csp := contentSecurityPolicy(inlineScripts...)
-	injected := bytes.Replace(raw, cleanModeFlagPlaceholder, flags, 1)
-	if bytes.Equal(injected, raw) {
-		return nil, fmt.Errorf(
-			"clean mode: %s has no %q placeholder to inject into; 02:PORT-003's disclosure would not reach a signed-out visitor",
-			indexPath, cleanModeFlagPlaceholder)
-	}
 
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /assets/", http.FileServer(http.Dir(distDir)))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		current, err := os.ReadFile(indexPath)
+		if err != nil {
+			slog.Error("clean mode cannot read index.html", "path", indexPath, "error", err)
+			http.Error(w, "頁面暫時無法載入，請稍後重新載入。", http.StatusServiceUnavailable)
+			return
+		}
+		if !bytes.Contains(current, cleanModeFlagPlaceholder) {
+			slog.Error("clean mode index.html has no flag placeholder", "path", indexPath)
+			http.Error(w, "頁面暫時無法載入，請稍後重新載入。", http.StatusServiceUnavailable)
+			return
+		}
 
 		w.Header().Set("Content-Security-Policy", csp)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(injected)
+		_, _ = w.Write(bytes.Replace(current, cleanModeFlagPlaceholder, flags, 1))
 	})
 	return mux, nil
 }

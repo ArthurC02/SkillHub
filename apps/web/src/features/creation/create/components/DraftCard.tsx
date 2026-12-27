@@ -2,9 +2,29 @@ import { Link } from "@tanstack/react-router";
 import type { CreationSnapshot, CreationState, CreationSessionRead } from "../../creation.service";
 import { runStatusLabel, type RunListItem } from "../../../runs";
 import { Reveal } from "../../../../shared/ui/Reveal";
-import { ROUND_OVERALL_LABEL, findRunObservation, readDraftInspection } from "../create.model";
+import { findRunObservation, readDraftInspection } from "../create.model";
+import { observationEvaluationLabel } from "../tool-observation.model";
 import type { Perform } from "../create.commands";
 import { DraftFindings } from "./DraftFindings";
+
+function draftRunWarning(runID: string | undefined, run: ReturnType<typeof findRunObservation>) {
+  if (!runID) return "這份草稿尚未試跑。";
+  if (!run) return "試跑結果尚未確認；請開啟試跑結果查看。";
+  const evaluation = run.evaluation;
+  if (
+    !evaluation ||
+    run.execution_status !== "succeeded" ||
+    evaluation.overall !== "met" ||
+    evaluation.evaluation_available === false ||
+    evaluation.evidence_complete === false ||
+    evaluation.truncated === true ||
+    (evaluation.omitted_criteria ?? 0) > 0 ||
+    (evaluation.omitted_findings ?? 0) > 0 ||
+    (evaluation.status !== undefined && evaluation.status !== "completed")
+  )
+    return "尚未確認這份草稿達成驗收條件；保存前請檢查試跑結果。";
+  return undefined;
+}
 
 export function DraftCard({
   p,
@@ -27,8 +47,7 @@ export function DraftCard({
 }) {
   const inspection = readDraftInspection(draft.validation, draft.blocked);
   const run = p.candidate?.run_id ? findRunObservation(p.messages, p.candidate.run_id) : undefined;
-  const runNotPassing =
-    !!run && (run.execution_status !== "succeeded" || run.evaluation?.overall !== "met");
+  const runWarning = draftRunWarning(p.candidate?.run_id, run);
   return (
     <section id="creation-draft-decision" tabIndex={-1}>
       <header className="card-header">
@@ -92,7 +111,7 @@ export function DraftCard({
           inspectionReady={Boolean(inspection)}
           p={p}
           draft={draft}
-          runNotPassing={runNotPassing}
+          runWarning={runWarning}
           locked={locked}
           perform={perform}
         />
@@ -158,7 +177,7 @@ function DraftCandidate({
           {run && (
             <p>
               試跑結果：{runStatusLabel(run.execution_status)}；評估：
-              {ROUND_OVERALL_LABEL[run.evaluation?.overall ?? ""] ?? "無評估"}
+              {observationEvaluationLabel(run.evaluation)}
             </p>
           )}
         </>
@@ -211,23 +230,22 @@ function DraftSaveActions({
   inspectionReady,
   p,
   draft,
-  runNotPassing,
+  runWarning,
   locked,
   perform,
 }: {
   inspectionReady: boolean;
   p: CreationSnapshot;
   draft: NonNullable<CreationSnapshot["draft"]>;
-  runNotPassing: boolean;
+  runWarning: string | undefined;
   locked: boolean;
   perform: Perform;
 }) {
   return (
     <>
-      <p className={!p.candidate?.run_id || runNotPassing ? "notice notice-warning" : undefined}>
+      <p className={runWarning ? "notice notice-warning" : undefined}>
         保存將採用目前顯示的草稿與版本。
-        {!p.candidate?.run_id && "這份草稿尚未試跑。"}
-        {runNotPassing && "試跑未通過或未評估；保存前請確認。"}
+        {runWarning}
       </p>
       <div className="card-actions">
         {!p.candidate && p.pending_action !== "confirm_duplicate" && (

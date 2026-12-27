@@ -1,8 +1,9 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../../core/api/queryClient";
+import { queryKeys } from "../../../core/api/queryKeys";
 import { RunPreflight } from "./RunPreflight.page";
 import {
   SKILL,
@@ -18,6 +19,7 @@ let root: Root;
 
 beforeEach(() => {
   queryClient.clear();
+  onlineManager.setOnline(true);
   container = document.createElement("div");
   document.body.appendChild(container);
 });
@@ -26,6 +28,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -37,12 +40,26 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
 }));
 
-function platformWithPreflight(extra: Record<string, unknown>) {
-  vi.stubGlobal("fetch", (input: string) => {
-    const { body, status } = platformResponse(String(input));
-    const path = String(input)
-      .replace(/^https?:\/\/[^/]+/, "")
-      .split("?")[0];
+function platformWithPreflight(
+  extra: Record<string, unknown>,
+  fault?: { path: string; active: boolean },
+) {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, "");
+    const method = init?.method?.toUpperCase() ?? "GET";
+    calls.push(`${method} ${url}`);
+    if (fault?.active && method === "GET" && url === fault.path) {
+      fault.active = false;
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: "temporary read failure" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }
+    const { body, status } = platformResponse(url);
+    const path = url.split("?")[0];
     const payload =
       path.endsWith("/runs/preflight") && body && typeof body === "object"
         ? { ...body, ...extra }
@@ -54,6 +71,7 @@ function platformWithPreflight(extra: Record<string, unknown>) {
       }),
     );
   });
+  return calls;
 }
 
 async function renderPreflight() {
@@ -76,6 +94,87 @@ async function renderPreflight() {
   );
   return container.textContent ?? "";
 }
+
+async function verifyPausedPreflightRead(key: readonly unknown[], path: string, wait: string) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fault = { path, active: false };
+  const calls = platformWithPreflight({}, fault);
+  await renderPreflight();
+  await pollUntil(
+    () => queryClient.getQueryState(key)?.status === "success",
+    () => `${queryClient.getQueryState(key)?.status}; ${container.textContent}`,
+    2_000,
+  );
+  const readsBeforeError = calls.filter((call) => call === `GET ${path}`).length;
+  expect(readsBeforeError).toBeGreaterThan(0);
+
+  fault.active = true;
+  await act(async () => queryClient.refetchQueries({ queryKey: key }));
+  await pollUntil(
+    () => queryClient.getQueryState(key)?.status === "error",
+    () => `${queryClient.getQueryState(key)?.status}; ${container.textContent}`,
+    2_000,
+  );
+  expect(queryClient.getQueryState(key)?.data).toBeDefined();
+  const readsAfterError = calls.filter((call) => call === `GET ${path}`).length;
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => queryClient.refetchQueries({ queryKey: key }));
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(key)?.fetchStatus === "paused" &&
+      container.textContent?.includes(wait) === true,
+    () => `${JSON.stringify(queryClient.getQueryState(key))}; ${container.textContent}`,
+    2_000,
+  );
+  expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  expect(queryClient.getQueryState(key)?.status).toBe("error");
+  expect(queryClient.getQueryState(key)?.data).toBeDefined();
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(
+    Array.from(container.querySelectorAll('[role="status"]')).filter(
+      (status) => status.textContent === wait,
+    ),
+  ).toHaveLength(1);
+  expect(calls.filter((call) => call === `GET ${path}`)).toHaveLength(readsAfterError);
+  expect(calls.every((call) => call.startsWith("GET "))).toBe(true);
+
+  await act(async () => onlineManager.setOnline(true));
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(key)?.status === "success" &&
+      container.querySelector('[data-role="evidence"]') !== null &&
+      !container.textContent?.includes(wait),
+    () => `${queryClient.getQueryState(key)?.status}; ${container.textContent}`,
+    2_000,
+  );
+  expect(calls.filter((call) => call === `GET ${path}`).length).toBeGreaterThan(readsAfterError);
+  expect(calls.every((call) => call.startsWith("GET "))).toBe(true);
+}
+
+test("a cached test case error in the preflight shell waits while offline", async () => {
+  await verifyPausedPreflightRead(
+    queryKeys.testCases.detail(TEST_CASE),
+    `/test-cases/${TEST_CASE}`,
+    "等待連線以重新讀取測試題；恢復連線後會繼續讀取。",
+  );
+});
+
+test("a cached skill error in the preflight shell waits while offline", async () => {
+  await verifyPausedPreflightRead(
+    queryKeys.skills.detail(SKILL),
+    `/api/skills/${SKILL}`,
+    "等待連線以重新讀取這個小工具；恢復連線後會繼續讀取。",
+  );
+});
+
+test("a cached preflight error waits while offline", async () => {
+  await verifyPausedPreflightRead(
+    queryKeys.lab.preflight(SKILL, VERSION, TEST_CASE),
+    `/skills/${SKILL}/runs/preflight?version_id=${VERSION}&test_case_id=${TEST_CASE}`,
+    "等待連線以重新讀取權限摘要；恢復連線後會繼續讀取。",
+  );
+});
 
 const startButton = () =>
   Array.from(container.querySelectorAll("button")).find((b) =>

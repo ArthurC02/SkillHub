@@ -29,14 +29,18 @@ import { VersionUpload } from "./components/VersionUpload";
 import "./SkillVersion.page.css";
 
 export function SkillVersion() {
-  const { skillId, versionId } = useParams({
+  const params = useParams({
     from: "/skills/$skillId/versions/$versionId",
   });
+  const skillId = params.skillId.toLowerCase();
   const skill = useSkillDetail(skillId);
   const versions = useSkillVersions(skillId);
   const list = versions.data?.versions ?? [];
-  const selectedIndex = list.findIndex((version) => version.version_id === versionId);
+  const selectedIndex = list.findIndex(
+    (version) => version.version_id.toLowerCase() === params.versionId.toLowerCase(),
+  );
   const selected = list[selectedIndex];
+  const versionId = selected?.version_id ?? params.versionId;
   const context =
     !skill.error && !versions.error && skill.data && selected
       ? {
@@ -62,7 +66,7 @@ export function SkillVersion() {
         <div className="version-workspace-main">
           {context && (
             <VersionContent
-              key={versionId}
+              key={versionId.toLowerCase()}
               context={context}
               skillId={skillId}
               versionId={versionId}
@@ -105,7 +109,7 @@ function VersionReadStatus({
   versions: ReturnType<typeof useSkillVersions>;
   skillId: string;
 }) {
-  if (skill.isPending) return <Loading what="這個小工具" />;
+  if (skill.isPending) return <Loading what="這個小工具" paused={skill.fetchStatus === "paused"} />;
   const unreadable = unreadableSkillSentence(skill.error);
   if (unreadable)
     return (
@@ -125,7 +129,8 @@ function VersionReadStatus({
     );
   if (!skill.data) return <p role="alert">找不到這個小工具。</p>;
 
-  if (versions.isPending) return <Loading what="版本脈絡" />;
+  if (versions.isPending)
+    return <Loading what="版本脈絡" paused={versions.fetchStatus === "paused"} />;
   if (versions.error)
     return (
       <PageReadFailure
@@ -232,7 +237,9 @@ function VersionDeliverables({ skillId, versionId }: { skillId: string; versionI
   const data = downloads.error ? undefined : downloads.data;
   const artifacts =
     data?.downloads.filter(
-      (artifact) => artifact.skill_id === skillId && artifact.skill_version_id === versionId,
+      (artifact) =>
+        artifact.skill_id?.toLowerCase() === skillId.toLowerCase() &&
+        artifact.skill_version_id?.toLowerCase() === versionId.toLowerCase(),
     ) ?? [];
 
   return (
@@ -241,10 +248,13 @@ function VersionDeliverables({ skillId, versionId }: { skillId: string; versionI
       <h2 id="version-deliverables-title" tabIndex={-1}>
         這一版的交付套件
       </h2>
-      {downloads.isPending && <Loading what="這一版的交付套件" />}
+      {downloads.isPending && (
+        <Loading what="這一版的交付套件" paused={downloads.fetchStatus === "paused"} />
+      )}
       <ReadFailure
         error={downloads.error}
         what="這一版的交付套件"
+        paused={downloads.fetchStatus === "paused"}
         retry={() => void downloads.refetch()}
         retrying={downloads.isFetching}
         focusTarget="version-deliverables-title"
@@ -297,10 +307,13 @@ function VersionCreationContext({ versionId }: { versionId: string }) {
       <h2 id="version-creation-title" tabIndex={-1}>
         Studio 歷程
       </h2>
-      {sessions.isPending && <Loading what="這個版本的 Studio 歷程" />}
+      {sessions.isPending && (
+        <Loading what="這個版本的 Studio 歷程" paused={sessions.fetchStatus === "paused"} />
+      )}
       <ReadFailure
         error={sessions.error}
         what="這個版本的 Studio 歷程"
+        paused={sessions.fetchStatus === "paused"}
         retry={() => void sessions.refetch()}
         retrying={sessions.isFetching}
         focusTarget="version-creation-title"
@@ -497,6 +510,7 @@ function VersionActions({
       <h2 id="version-continuation-title">以這一版繼續</h2>
       <div className="version-workspace-actions">
         <Link
+          tabIndex={0}
           className="action"
           to="/lab/test-cases"
           search={{ skill: skillId, version: versionId }}
@@ -504,6 +518,7 @@ function VersionActions({
           驗證 v{versionNumber}
         </Link>
         <Link
+          tabIndex={0}
           className="action-secondary"
           to="/workspace/downloads"
           search={{ bundleVersion: versionId }}
@@ -521,6 +536,7 @@ function VersionActions({
           </div>
         ) : (
           <Link
+            tabIndex={0}
             className="action-secondary"
             to="/skills/$skillId/package"
             params={{ skillId }}

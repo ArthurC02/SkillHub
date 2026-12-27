@@ -1,6 +1,6 @@
 import { StrictMode, act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
@@ -37,6 +37,7 @@ function json(body: unknown, status = 200) {
 
 beforeEach(() => {
   queryClient.clear();
+  onlineManager.setOnline(true);
   calls = [];
   refusal = undefined;
   container = document.createElement("div");
@@ -58,6 +59,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root?.unmount());
+  await act(async () => onlineManager.setOnline(true));
   container.remove();
   vi.unstubAllGlobals();
 });
@@ -303,6 +305,92 @@ test("a failed grader refresh hides stale names without replacing the selected i
   await waitFor(() => !picker.disabled);
   expect(picker.value).toBe(WORKSPACE_GRADER.version_id);
   expect(container.textContent).toContain("語氣 v2");
+});
+
+test("a cached check-kind error explains its paused retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await renderNode(<ReadyEditor />);
+  await waitFor(() => container.querySelector("[data-check-ready]")?.textContent === "true");
+  let failing = false;
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input).endsWith("/evaluation/check-kinds") && failing)
+      return json({ error: "service unavailable" }, 503);
+    return previousFetch(input, init);
+  });
+  failing = true;
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.checks.kinds });
+  });
+  await waitFor(() => container.querySelector('[role="alert"]') !== null);
+  expect(container.querySelector(".check-editor")).toBeNull();
+  const readsBeforePause = calls.filter((call) => call.url === "/evaluation/check-kinds").length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: queryKeys.checks.kinds });
+  });
+  await waitFor(
+    () =>
+      container.textContent?.includes("等待連線以重新讀取檢查方式；恢復連線後會繼續讀取。") ??
+      false,
+  );
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "暫時無法讀取檢查方式。",
+  );
+  expect(calls.filter((call) => call.url === "/evaluation/check-kinds")).toHaveLength(
+    readsBeforePause,
+  );
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+
+  failing = false;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => container.querySelector(".check-editor") !== null);
+  await waitFor(() => !container.textContent!.includes("等待連線以重新讀取檢查方式"));
+  expect(calls.filter((call) => call.url === "/evaluation/check-kinds").length).toBeGreaterThan(
+    readsBeforePause,
+  );
+});
+
+test("a cached grader error explains its paused retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await renderEditor({ kind: "prompt_grader", values: [WORKSPACE_GRADER.version_id] });
+  await waitFor(() => container.textContent!.includes(WORKSPACE_GRADER.name));
+  let failing = false;
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input).endsWith("/evaluation/graders") && failing)
+      return json({ error: "service unavailable" }, 503);
+    return previousFetch(input, init);
+  });
+  failing = true;
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.checks.graders("workspace") });
+  });
+  await waitFor(() => container.querySelector('[role="alert"]') !== null);
+  const picker = container.querySelector<HTMLSelectElement>('[id$="-grader"]')!;
+  expect(picker.disabled).toBe(true);
+  expect(picker.value).toBe(WORKSPACE_GRADER.version_id);
+  const readsBeforePause = calls.filter((call) => call.url === "/evaluation/graders").length;
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: queryKeys.checks.graders("workspace") });
+  });
+  await waitFor(
+    () =>
+      container.textContent?.includes("等待連線以重新讀取評分器；恢復連線後會繼續讀取。") ?? false,
+  );
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("暫時無法讀取評分器");
+  expect(calls.filter((call) => call.url === "/evaluation/graders")).toHaveLength(readsBeforePause);
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+
+  failing = false;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => !picker.disabled);
+  await waitFor(() => !container.textContent!.includes("等待連線以重新讀取評分器"));
+  expect(picker.value).toBe(WORKSPACE_GRADER.version_id);
+  expect(calls.filter((call) => call.url === "/evaluation/graders").length).toBeGreaterThan(
+    readsBeforePause,
+  );
 });
 
 test("an empty composite is flagged, and a child added to it becomes the selected node", async () => {

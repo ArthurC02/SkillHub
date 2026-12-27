@@ -12,7 +12,7 @@ export function useContinuationFocus(
     focusMoved.current = false;
     const owner = element.current?.ownerDocument ?? document;
     const onFocus = () => {
-      focusMoved.current = true;
+      if (owner.activeElement?.id !== "main-content") focusMoved.current = true;
     };
     owner.addEventListener("focusin", onFocus);
     return () => owner.removeEventListener("focusin", onFocus);

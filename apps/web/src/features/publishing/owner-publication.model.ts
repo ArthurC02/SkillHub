@@ -1,6 +1,6 @@
 import { isCategorizedFindings } from "../../core/api/findings";
 import type { DeclarableLicense } from "@skillhub/api-client-ts";
-import type { Publication, Publisher } from "./publishing.service";
+import type { Publication, PublicationKind, Publisher } from "./publishing.service";
 
 export const DECLARABLE_LICENSES: readonly DeclarableLicense[] = [
   "Apache-2.0",
@@ -34,7 +34,7 @@ function isUuid(value: unknown) {
   );
 }
 
-function isRelease(value: unknown) {
+function isRelease(value: unknown, kind: PublicationKind) {
   return (
     isRecord(value) &&
     typeof value.content_hash === "string" &&
@@ -45,6 +45,9 @@ function isRelease(value: unknown) {
     (value.version_number === undefined ||
       (typeof value.version_number === "number" && Number.isInteger(value.version_number))) &&
     (value.bundle_version === undefined || typeof value.bundle_version === "string") &&
+    (kind === "skill"
+      ? value.version_id !== undefined && value.version_number !== undefined
+      : value.bundle_version !== undefined) &&
     (value.declared_license === undefined ||
       DECLARABLE_LICENSES.some((license) => license === value.declared_license))
   );
@@ -69,20 +72,52 @@ export function readOwnPublisher(value: unknown): Publisher {
   return value as unknown as Publisher;
 }
 
-export function readOwnPublication(value: unknown): Publication {
+export function readOwnPublication(value: unknown, expectedKind?: PublicationKind): Publication {
   if (
     !isRecord(value) ||
     (value.kind !== "skill" && value.kind !== "bundle") ||
+    (expectedKind !== undefined && value.kind !== expectedKind) ||
     typeof value.publisher !== "string" ||
     typeof value.name !== "string" ||
     typeof value.address !== "string" ||
     (value.status !== "published" && value.status !== "delisted") ||
     !isDate(value.status_changed_at) ||
     !Array.isArray(value.releases) ||
-    !value.releases.every(isRelease) ||
+    !value.releases.every((release) =>
+      isRelease(release, value.kind === "skill" ? "skill" : "bundle"),
+    ) ||
     (value.availability !== undefined && !isLabelled(value.availability)) ||
     (value.acquisition !== undefined && !isAcquisition(value.acquisition))
   )
     throw new Error("無法確認小工具發佈狀態的資料。");
   return value as unknown as Publication;
+}
+
+export function readPublicationWrite(
+  value: unknown,
+  {
+    kind,
+    status,
+    name,
+    version,
+  }: {
+    kind: PublicationKind;
+    status: Publication["status"];
+    name?: string;
+    version?: string;
+  },
+): Publication {
+  const publication = readOwnPublication(value, kind);
+  const current = publication.releases[0];
+  const actualVersion =
+    kind === "skill" ? current?.version_id?.toLowerCase() : current?.bundle_version;
+  const expectedVersion = kind === "skill" ? version?.toLowerCase() : version;
+  if (
+    publication.status !== status ||
+    publication.address !== `/p/${publication.publisher}/${publication.name}` ||
+    (name && publication.name !== name) ||
+    (version && actualVersion !== expectedVersion)
+  )
+    throw new Error("無法確認發佈操作回應的內容。");
+  return publication;
 }

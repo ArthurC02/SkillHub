@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { API_BASE_URL, apiFetch } from "../../core/api/client";
+import { API_BASE_URL, apiFetch, isWriteResultUnknown } from "../../core/api/client";
+import {
+  isCreatedDownloadArtifact,
+  isDownloadArtifact,
+  matchesDownloadRequest,
+} from "./packaging-result.model";
 import { queryKeys } from "../../core/api/queryKeys";
 import type { Finding, Labelled } from "../../core/api/types";
 
@@ -93,7 +98,7 @@ export interface DownloadArtifact {
   plugin?: PluginContents;
   skill_id?: string;
   skill_version_id?: string;
-  target: PackagingTargetId;
+  target: string;
   file_name: string;
   size_bytes: number;
   content_hash: string;
@@ -113,6 +118,8 @@ export interface DownloadArtifact {
 }
 
 export interface CreatedDownloadArtifact extends DownloadArtifact {
+  skill_id: string;
+  skill_version_id: string;
   duplicate: boolean;
 }
 
@@ -146,17 +153,29 @@ export function usePackagingPreview(
   });
 }
 
-export function createDownloadArtifact(
+export async function createDownloadArtifact(
   skillId: string,
   versionId: string,
   target: PackagingTargetId,
   includeTestCases: boolean,
 ) {
-  return apiFetch<CreatedDownloadArtifact>(`/skills/${skillId}/versions/${versionId}/packaging`, {
+  const result = await apiFetch<unknown>(`/skills/${skillId}/versions/${versionId}/packaging`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ target, include_test_cases: includeTestCases }),
   });
+  if (
+    !isCreatedDownloadArtifact(result) ||
+    !matchesDownloadRequest(result, skillId, { versionId, target, includeTestCases })
+  ) {
+    throw new Error("Invalid package creation response");
+  }
+  return {
+    ...result,
+    artifact_id: result.artifact_id.toLowerCase(),
+    skill_id: result.skill_id.toLowerCase(),
+    skill_version_id: result.skill_version_id.toLowerCase(),
+  };
 }
 
 export type DownloadRequest = {
@@ -170,20 +189,32 @@ export function useCreateDownload(skillId: string) {
   return useMutation({
     mutationFn: ({ versionId, target, includeTestCases }: DownloadRequest) =>
       createDownloadArtifact(skillId, versionId, target, includeTestCases),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.packaging.downloads }),
+    onSettled: (_result, error) => {
+      if (!error || isWriteResultUnknown(error)) {
+        void client.invalidateQueries({ queryKey: queryKeys.packaging.downloads });
+      }
+    },
   });
 }
 
 export function useDownloads() {
   return useQuery({
     queryKey: queryKeys.packaging.downloads,
-    queryFn: () => apiFetch<{ downloads: DownloadArtifact[] }>("/downloads"),
+    queryFn: getDownloads,
   });
 }
 
-export function useRefreshDownloads() {
+export async function getDownloads() {
+  const result = await apiFetch<{ downloads: DownloadArtifact[] }>("/downloads");
+  if (!result || !Array.isArray(result.downloads) || !result.downloads.every(isDownloadArtifact))
+    throw new Error("Invalid downloads response");
+  return result;
+}
+
+export function useInvalidateDownloads() {
   const client = useQueryClient();
-  return () => void client.invalidateQueries({ queryKey: queryKeys.packaging.downloads });
+  return () =>
+    void client.invalidateQueries({ queryKey: queryKeys.packaging.downloads, refetchType: "none" });
 }
 
 export interface DownloadRecord {
@@ -191,10 +222,27 @@ export interface DownloadRecord {
   actor: string;
 }
 
+export async function getDownloadRecords(artifactId: string) {
+  const result = await apiFetch<{ records: DownloadRecord[] }>(`/downloads/${artifactId}/records`);
+  if (
+    !result ||
+    !Array.isArray(result.records) ||
+    !result.records.every(
+      (record) =>
+        record &&
+        typeof record.actor === "string" &&
+        typeof record.downloaded_at === "string" &&
+        Number.isFinite(Date.parse(record.downloaded_at)),
+    )
+  )
+    throw new Error("Invalid download records response");
+  return result;
+}
+
 export function useDownloadRecords(artifactId: string, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.packaging.downloadRecords(artifactId),
-    queryFn: () => apiFetch<{ records: DownloadRecord[] }>(`/downloads/${artifactId}/records`),
+    queryFn: () => getDownloadRecords(artifactId),
     enabled,
   });
 }
@@ -207,7 +255,11 @@ export function useDeleteDownload() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: deleteDownload,
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.packaging.downloads }),
+    onSettled: (_result, error) => {
+      if (!error || isWriteResultUnknown(error)) {
+        return client.invalidateQueries({ queryKey: queryKeys.packaging.downloads });
+      }
+    },
   });
 }
 

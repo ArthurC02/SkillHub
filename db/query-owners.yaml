@@ -34,6 +34,11 @@ files:
   workspaces.sql: identity
 
 queries:
+  SummarizeCreationCosts: creation
+  SummarizeContinuationChains: run
+  SummarizeRuntimeSearchEvents: trace
+  ListCreationTraceEvents: creation
+  CreationTraceCoverage: creation
   CountQuotaRuns: run
   RunInWorkspace: run
   RunIDsInWorkspace: run
@@ -284,6 +289,9 @@ queries:
   CountTraceMaskingInWindow: trace
 
 scope:
+  SummarizeCreationCosts: worker
+  SummarizeContinuationChains: worker
+  SummarizeRuntimeSearchEvents: worker
   TakeRateLimitToken: platform-wide
   SweepRateLimitBuckets: platform-wide
   RecordDatabaseSize: platform-wide

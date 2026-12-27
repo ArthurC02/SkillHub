@@ -39,6 +39,7 @@ func (a stepOverHTTP) CreationStep(ctx context.Context, req StepRequest) (*StepR
 		Draft:                       wireSkill(req.Draft),
 		DraftValidation:             wireValidation(req.DraftValidation),
 		AllowedTools:                req.AllowedTools,
+		AvailableMCPTools:           wireMCPTools(req.AvailableMCPTools),
 		TimeoutSeconds:              req.TimeoutSeconds,
 		MaxOutputTokens:             req.MaxOutputTokens,
 		GatewayKey:                  req.GatewayKey,
@@ -65,7 +66,32 @@ func (a stepOverHTTP) CreationStep(ctx context.Context, req StepRequest) (*StepR
 		Model:                 resp.Model,
 		PromptVersion:         resp.PromptVersion,
 		Usage:                 usageFromWire(resp.Usage),
+		SourceAssessment:      sourceAssessmentFromWire(resp.SourceAssessment),
 	}, nil
+}
+
+func sourceAssessmentFromWire(value *llmclient.CreationSourceAssessment) *SourceAssessment {
+	if value == nil {
+		return nil
+	}
+	result := &SourceAssessment{}
+	if value.Rules != nil {
+		result.Rules = make([]SourceRule, len(value.Rules))
+		for i, rule := range value.Rules {
+			result.Rules[i] = SourceRule{rule.Rule, rule.SourceMessageIndex, rule.Quote, rule.Path, rule.Question}
+		}
+	}
+	return result
+}
+
+func wireMCPTools(tools []MCPTool) []llmclient.CreationMCPTool {
+	result := make([]llmclient.CreationMCPTool, 0, len(tools))
+	for _, tool := range tools {
+		result = append(result, llmclient.CreationMCPTool{
+			Reference: tool.Reference, Purpose: tool.Purpose, Parameters: tool.Parameters,
+		})
+	}
+	return result
 }
 
 func wireDiagramInterpretation(value *DiagramInterpretation) *llmclient.DiagramInterpretation {

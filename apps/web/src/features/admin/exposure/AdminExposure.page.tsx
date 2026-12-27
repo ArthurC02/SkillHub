@@ -30,7 +30,8 @@ function reviewPremiseChanged(
 
 function ExposureCaseSection({ publication }: { publication: string }) {
   const exposureCase = useExposureCase(publication);
-  const readable = !exposureCase.error && !exposureCase.isFetching;
+  const busy = exposureCase.fetchStatus !== "idle";
+  const readable = !exposureCase.error && !busy ? exposureCase.data : undefined;
   const review = useReviewExposure(publication);
   const result = useRef<HTMLParagraphElement>(null);
   const showResult =
@@ -58,7 +59,7 @@ function ExposureCaseSection({ publication }: { publication: string }) {
         </Link>
       </p>
       <p className="note">
-        {exposureCase.data && readable && (
+        {readable && (
           <>
             審核資料上次取得於{" "}
             <Timestamp at={new Date(exposureCase.dataUpdatedAt).toISOString()} relative />。{" "}
@@ -66,17 +67,23 @@ function ExposureCaseSection({ publication }: { publication: string }) {
         )}
         <button
           type="button"
-          aria-disabled={exposureCase.isFetching}
+          aria-disabled={busy}
           onClick={() => {
-            if (!exposureCase.isFetching) void exposureCase.refetch();
+            if (!busy) void exposureCase.refetch();
           }}
         >
-          {exposureCase.isFetching ? "重新整理中…" : "重新整理審核資料"}
+          {exposureCase.fetchStatus === "paused"
+            ? "等待連線…"
+            : exposureCase.isFetching
+              ? "重新整理中…"
+              : "重新整理審核資料"}
         </button>
         <br />
         資料更新時會清除未送出的審核草稿。
       </p>
-      {exposureCase.isFetching && <Loading what="這一筆的曝光審核資料" />}
+      {busy && (
+        <Loading what="這一筆的曝光審核資料" paused={exposureCase.fetchStatus === "paused"} />
+      )}
       {showResult && (
         <p
           id="admin-exposure-result"
@@ -95,16 +102,9 @@ function ExposureCaseSection({ publication }: { publication: string }) {
           案件已更新，請重新檢查內容後再決定。
         </p>
       )}
-      <ReadFailure
-        error={exposureCase.isFetching ? undefined : exposureCase.error}
-        what="這一筆的曝光審核資料"
-      />
-      {exposureCase.data && readable && (
-        <ExposureReview
-          exposureCase={exposureCase.data}
-          publication={publication}
-          review={review}
-        />
+      <ReadFailure error={busy ? undefined : exposureCase.error} what="這一筆的曝光審核資料" />
+      {readable && (
+        <ExposureReview exposureCase={readable} publication={publication} review={review} />
       )}
     </>
   );
@@ -117,13 +117,21 @@ function ExposureQueueSection() {
       <h2 id="admin-exposure-queue-heading" tabIndex={-1}>
         待審清單
       </h2>
-      {queue.isPending && <Loading what="待審清單" />}
-      <ReadFailure error={queue.error} what="待審清單">
+      {queue.isPending && <Loading what="待審清單" paused={queue.fetchStatus === "paused"} />}
+      <ReadFailure error={queue.error} what="待審清單" paused={queue.fetchStatus === "paused"}>
         <p role="alert">
           暫時無法讀取待審清單。{queue.data ? "先前載入的內容已隱藏。" : "請稍後再試。"}
         </p>
-        <button type="button" disabled={queue.isFetching} onClick={() => void queue.refetch()}>
-          {queue.isFetching ? "重新讀取中…" : "再試一次"}
+        <button
+          type="button"
+          disabled={queue.isFetching || queue.fetchStatus === "paused"}
+          onClick={() => void queue.refetch()}
+        >
+          {queue.fetchStatus === "paused"
+            ? "等待連線…"
+            : queue.isFetching
+              ? "重新讀取中…"
+              : "再試一次"}
         </button>
       </ReadFailure>
       {queue.data && !queue.error && (
@@ -136,6 +144,7 @@ function ExposureQueueSection() {
             showWhenIdle
             updatedAt={queue.dataUpdatedAt}
             fetching={queue.isFetching}
+            paused={queue.fetchStatus === "paused"}
             refetch={queue.refetch}
             subject="待審"
           />

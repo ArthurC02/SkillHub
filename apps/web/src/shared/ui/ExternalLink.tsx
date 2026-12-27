@@ -10,5 +10,11 @@ function safeHref(value: string): string | undefined {
 
 export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   const safe = safeHref(href);
-  return safe ? <a href={safe}>{children}</a> : <>{children}</>;
+  return safe ? (
+    <a href={safe} tabIndex={0}>
+      {children}
+    </a>
+  ) : (
+    <>{children}</>
+  );
 }

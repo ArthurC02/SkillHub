@@ -99,7 +99,7 @@ export function TakedownMenuItem({
   const blank = reason.trim() === "";
   return (
     <li className="skill-menu-takedown">
-      <label htmlFor={reasonId}>下架理由</label>
+      <label htmlFor={reasonId}>下架「{skill.name}」的理由</label>
       <textarea
         id={reasonId}
         value={reason}
@@ -115,6 +115,7 @@ export function TakedownMenuItem({
         </p>
       )}
       <ConfirmDelete
+        key={reason.trim()}
         scopeId={`skill-takedown-scope-${skill.skill_id}`}
         pending={takedown.isPending}
         disabled={blank}
@@ -135,7 +136,8 @@ export function TakedownMenuItem({
         }
         scope={
           <>
-            下架後它會離開搜尋與公開頁面，詳細頁與打包都停止提供，別人也不能再複製；
+            下架「{skill.name}
+            」後，它會離開搜尋與公開頁面，詳細頁與打包都停止提供，別人也不能再複製；
             它仍留在你的資產庫，版本、別人已經複製的版本與歷史試跑都不受影響。 30
             天內可以在這裡恢復上架；要讓它離開你的工作區，用刪除。
           </>

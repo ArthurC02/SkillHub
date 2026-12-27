@@ -43,11 +43,13 @@ test("test-case asset paging avoids an ownership conclusion and retains the draf
   await expect(page.getByText("這個小工具不在你的工作區。", { exact: false })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "載入更多小工具", exact: true })).toBeVisible();
   await page.getByLabel("名稱", { exact: true }).fill("尚未送出的測試題");
-  await page.getByLabel("User Prompt", { exact: true }).fill("保留任務提示");
+  await page.getByLabel("任務提示（User Prompt）", { exact: true }).fill("保留任務提示");
   await page.getByRole("button", { name: "載入更多小工具", exact: true }).click();
   await expect(page.locator("#tc-skill")).toHaveValue(SKILL);
   await expect(page.getByLabel("名稱", { exact: true })).toHaveValue("尚未送出的測試題");
-  await expect(page.getByLabel("User Prompt", { exact: true })).toHaveValue("保留任務提示");
+  await expect(page.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue(
+    "保留任務提示",
+  );
   expect(offsets).toEqual([0, 24]);
   await expect(page.getByRole("button", { name: "載入更多小工具", exact: true })).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get("version")).toBe(VERSION);
@@ -123,7 +125,7 @@ test("a failed asset page preserves loaded choices and the draft until that page
   await page.goto(`/lab/test-cases?skill=${SKILL}&version=${VERSION}`);
   await expect(page.locator("#tc-skill option")).toHaveCount(25);
   await page.getByLabel("名稱", { exact: true }).fill("保留草稿");
-  await page.getByLabel("User Prompt", { exact: true }).fill("保留提示");
+  await page.getByLabel("任務提示（User Prompt）", { exact: true }).fill("保留提示");
   await page.getByRole("button", { name: "載入更多小工具", exact: true }).click();
   await expect(
     page.getByText("目前無法確認可用的小工具，請先重新讀取清單。", { exact: true }),
@@ -133,7 +135,7 @@ test("a failed asset page preserves loaded choices and the draft until that page
   await page.getByRole("button", { name: "再試一次", exact: true }).click();
   await expect(page.locator("#tc-skill")).toHaveValue(SKILL);
   await expect(page.getByLabel("名稱", { exact: true })).toHaveValue("保留草稿");
-  await expect(page.getByLabel("User Prompt", { exact: true })).toHaveValue("保留提示");
+  await expect(page.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue("保留提示");
   expect(offsets).toEqual([0, 24, 24]);
   await expect(page.locator("#create-test-case-heading")).toBeFocused();
 });

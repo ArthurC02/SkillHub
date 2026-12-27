@@ -180,15 +180,17 @@ func callerFor(t *testing.T, calls *int) *Service {
 			if r.GatewayKey != "key" || r.TimeoutSeconds < 1 {
 				t.Errorf("request = %+v", r)
 			}
-			return &StepResult{Outcome: "clarification", Usage: &ModelUsage{CostUSD: &cost}}, nil
+			return &StepResult{Outcome: "clarification", Usage: &ModelUsage{CostUSD: &cost}, SourceAssessment: &SourceAssessment{
+				Rules: []SourceRule{}},
+			}, nil
 		}),
 		IssueKey: func(context.Context, string, string, float64, time.Duration) (string, error) { return "key", nil },
-		ReadReferenceContent: func(_ context.Context, _ identity.Workspace, id, _ string) (ReferenceSkill, error) {
+		ModelReads: ModelReads{ReferenceContent: func(_ context.Context, _ identity.Workspace, id, _ string) (ReferenceSkill, error) {
 			if id == "gone" {
 				return ReferenceSkill{}, fmt.Errorf("%w: gone", ErrNotFound)
 			}
 			return ReferenceSkill{Name: id}, nil
-		},
+		}},
 	}
 }
 
@@ -220,7 +222,7 @@ func TestAModelCallThatNeverStartsSettlesAsAKnownZero(t *testing.T) {
 	}{
 		{"an unconfirmed reference", []Reference{{SkillID: "a"}}, func(*Service) {}, time.Minute, ErrNotFound},
 		{"a reference that no longer resolves", []Reference{{SkillID: "gone", Confirmed: true}}, func(*Service) {}, time.Minute, ErrNotFound},
-		{"no resolver for a reference", []Reference{{SkillID: "a", Confirmed: true}}, func(s *Service) { s.ReadReferenceContent = nil }, time.Minute, ErrNotFound},
+		{"no resolver for a reference", []Reference{{SkillID: "a", Confirmed: true}}, func(s *Service) { s.ModelReads.ReferenceContent = nil }, time.Minute, ErrNotFound},
 		{"the balance is at the floor", nil, func(s *Service) {
 			s.Billing = BillingHooks{ReserveFunc: func(context.Context, pgtype.UUID, float64) (bool, error) { return false, nil }}
 		}, time.Minute, ErrCreditFloor},
@@ -265,7 +267,7 @@ func TestAModelCallThatBringsBackNothingSettlesAsUnknownCost(t *testing.T) {
 	}
 }
 
-func TestAFetchedPageIsAttachedAndReportedMasked(t *testing.T) {
+func TestAFetchedPageAttachesOnlyItsMetadataToTheSession(t *testing.T) {
 	s := &Service{
 		Fetch: func(context.Context, string) (Fetch, string) { return Fetch{}, "" },
 		Mask:  func(v string) string { return strings.ReplaceAll(v, "secret", "***") },
@@ -275,7 +277,7 @@ func TestAFetchedPageIsAttachedAndReportedMasked(t *testing.T) {
 	if p.PendingFetchURL != "" || len(p.Fetches) != 1 {
 		t.Fatalf("snapshot = %+v", p)
 	}
-	if want := webfetch.Observation(p.Fetches[0], "*** page"); len(p.Messages) != 1 || p.Messages[0].Role != "tool" || p.Messages[0].Content != want {
+	if want := webfetch.Observation(p.Fetches[0], ""); len(p.Messages) != 1 || p.Messages[0].Role != "tool" || p.Messages[0].Content != want {
 		t.Fatalf("messages = %+v", p.Messages)
 	}
 }
@@ -323,7 +325,9 @@ func liveRow(revision int64) gen.CreationSession {
 }
 
 func TestAnAttemptWithoutAUsableResponseIsUnavailable(t *testing.T) {
-	ok := &StepResult{Outcome: "clarification", Message: "?"}
+	ok := &StepResult{Outcome: "clarification", Message: "?", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	expired := liveRow(2)
 	expired.ExpiresAt.Time = time.Now().Add(-time.Second)
 	for _, c := range []struct {
@@ -349,7 +353,9 @@ func TestAnAttemptWithoutAUsableResponseIsUnavailable(t *testing.T) {
 
 func TestADiagramAttemptMustComeBackWithAnUnderstanding(t *testing.T) {
 	e := &envelope{Deadline: time.Now().Add(time.Hour), Limits: testLimits()}
-	response := &StepResult{Outcome: "clarification", Message: "?"}
+	response := &StepResult{Outcome: "clarification", Message: "?", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	if _, _, err := (&Service{}).attemptOutcome(context.Background(), liveRow(2), e, stepCall{carriedDiagram: true, reply: response}); !errors.Is(err, ErrInvalidCommand) {
 		t.Fatalf("err = %v, want ErrInvalidCommand", err)
 	}
@@ -360,7 +366,9 @@ func TestAUsableResponseIsJudgedAtTheNextRevision(t *testing.T) {
 		return "h", "{}", false, nil
 	}}
 	e := &envelope{Deadline: time.Now().Add(time.Hour), Limits: testLimits(), Snapshot: Snapshot{Messages: []Message{}, Brief: "b", BriefConfirmed: true, BudgetUSD: 1}}
-	response := &StepResult{Outcome: "draft", Message: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "body"}}
+	response := &StepResult{Outcome: "draft", Message: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.attemptOutcome(context.Background(), liveRow(6), e, stepCall{reply: response})
 	if err != nil || state != StateDraftReady || next || e.Snapshot.Draft == nil || e.Snapshot.Draft.Revision != 7 {
 		t.Fatalf("state = %s, next = %v, draft = %+v, err = %v", state, next, e.Snapshot.Draft, err)

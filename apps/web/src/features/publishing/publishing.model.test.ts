@@ -1,8 +1,21 @@
 import { expect, test } from "vitest";
 import { ApiError } from "../../core/api/client";
-import { acquisitionFailureSentence, writeFailureSentence } from "./publishing.model";
+import {
+  acquisitionFailureSentence,
+  actionFailureSentence,
+  writeFailureSentence,
+} from "./publishing.model";
 
 const DOWNLOAD_REFUSAL = "這個 Skill 的授權不允許再散布，所以無法從中產出套件";
+
+test.each([403, 409, 422])(
+  "an English publication refusal with status %s uses the interface-language fallback",
+  (status) => {
+    expect(
+      actionFailureSentence(new ApiError(status, "forbidden"), "撤回沒有成功，可以再試一次。"),
+    ).toBe("撤回沒有成功，可以再試一次。");
+  },
+);
 
 test.each([
   {

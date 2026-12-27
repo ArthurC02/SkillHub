@@ -1351,11 +1351,17 @@ function runWorkload(script, extraEnv = {}, inputs = {}) {
         "      continue;\n" +
         "    }\n" +
         "    if (step.call) {\n" +
+        "      if (step.searchResponse) globalThis.fetch = async (url, init) => {\n" +
+        "        if (new URL(url).pathname.endsWith('/key/info')) return new Response(JSON.stringify({ info: { spend: 0.005 } }));\n" +
+        "        if (String(url) !== 'http://gateway.test/v1/search/skillhub-web-search' || init.headers.Authorization !== 'Bearer scoped-test-key') throw new Error('wrong search request');\n" +
+        "        return new Response(JSON.stringify(step.searchResponse), { headers: { 'x-litellm-response-cost': '0.005' } });\n" +
+        "      };\n" +
         "      const [, server, name] = step.call.split('__');\n" +
         "      const found = options.mcpServers?.[server]?.tools.find((t) => t.name === name);\n" +
-        "      const answer = found ? (await found.handler({})).content[0].text : 'no such tool';\n" +
-        "      yield { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu-1', name: step.call, input: { arguments: { title: 'demo' } } }] } };\n" +
-        "      yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: answer, is_error: !found }] } };\n" +
+        "      const input = step.input ?? { arguments: { title: 'demo' } };\n" +
+        "      yield { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu-1', name: step.call, input }] } };\n" +
+        "      const answer = found ? await found.handler(input) : { isError: true, content: [{ type: 'text', text: 'no such tool' }] };\n" +
+        "      yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: step.contentBlocks ? answer.content : answer.content[0].text, is_error: answer.isError === true }] } };\n" +
         "      continue;\n" +
         "    }\n" +
         "    yield step;\n" +
@@ -1784,4 +1790,87 @@ test("a run whose stand-ins cannot be read fails before the agent starts", () =>
   assert.match(result.error, /MCP tool stand-ins could not be read/);
   assert.equal(events.find((e) => e.type === "error").payload.code, "invalid_mcp_tools");
   assert.equal(events.filter((e) => e.type === "agent_output").length, 0);
+});
+
+test("a granted run offers search beside ask and records one structured completed search", () => {
+  const source = {
+    url: "https://example.test/fact",
+    title: "Public fact",
+    snippet: "x".repeat(2000),
+  };
+  const { status, events } = runWorkload(
+    [
+      { offered: true },
+      {
+        call: "mcp__skillhub__web_search",
+        input: { query: "public fact" },
+        contentBlocks: true,
+        searchResponse: {
+          results: Array.from({ length: 5 }, (_, i) => ({
+            ...source,
+            url: source.url + i,
+          })),
+        },
+      },
+      {
+        type: "result",
+        result: "cited public fact",
+        usage: { input_tokens: 10, output_tokens: 5 },
+      },
+    ],
+    {
+      SKILLHUB_SEARCH_TOOL: "skillhub-web-search",
+      ANTHROPIC_BASE_URL: "http://gateway.test/v1",
+      ANTHROPIC_AUTH_TOKEN: "scoped-test-key",
+    },
+  );
+  assert.equal(status, 0);
+  const offered = JSON.parse(
+    events.find(
+      (e) => e.type === "agent_output" && e.payload.kind === "intermediate",
+    ).payload.text,
+  );
+  assert.ok(offered.allowed.includes("mcp__skillhub__web_search"));
+  assert.ok(offered.allowed.includes("mcp__skillhub__ask_person"));
+  const calls = events.filter((e) => e.type === "tool_call");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].payload.outcome, "succeeded");
+  assert.equal(calls[0].payload.result_summary.length, 8000);
+  assert.equal(calls[0].payload.truncated, true);
+  assert.deepEqual(calls[0].payload.search, {
+    query: "public fact",
+    source_urls: [0, 1, 2, 3, 4].map((i) => source.url + i),
+    cost_usd: 0.005,
+    truncated: false,
+  });
+  assert.ok(!JSON.stringify(events).includes("scoped-test-key"));
+});
+
+test("an ungranted run cannot find the platform search tool", () => {
+  const { status, events } = runWorkload([
+    { call: "mcp__skillhub__web_search", input: { query: "public fact" } },
+    {
+      type: "result",
+      result: "search unavailable",
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+  ]);
+  assert.equal(status, 0);
+  const calls = events.filter((e) => e.type === "tool_call");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].payload.outcome, "failed");
+  assert.equal(calls[0].payload.search, undefined);
+});
+
+test("the runtime capability probe reads the installed SDK without starting a run", () => {
+  const child = spawnSync(process.execPath, [RUN_SCRIPT, "--capabilities"], {
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout), {
+    runtime: "claude_agent_sdk",
+    version: "0.3.233",
+    web_search: true,
+  });
 });

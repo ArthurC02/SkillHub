@@ -46,18 +46,22 @@ function brakeRead(
 
 function AgentControlReadFailure({ agents }: { agents: ReturnType<typeof usePlatformAgents> }) {
   return (
-    <ReadFailure error={agents.error} what="Agent 控制">
+    <ReadFailure error={agents.error} what="Agent 控制" paused={agents.fetchStatus === "paused"}>
       <p role="alert">暫時無法讀取 Agent 控制。請重新整理，或稍後再試。</p>
       {!agents.data && (
         <button
           type="button"
-          disabled={agents.isFetching}
+          disabled={agents.isFetching || agents.fetchStatus === "paused"}
           onClick={() => {
             void agents.refetch();
             document.getElementById("admin-agent-brake-heading")?.focus();
           }}
         >
-          {agents.isFetching ? "重新讀取中…" : "再試一次"}
+          {agents.fetchStatus === "paused"
+            ? "等待連線…"
+            : agents.isFetching
+              ? "重新讀取中…"
+              : "再試一次"}
         </button>
       )}
     </ReadFailure>
@@ -114,7 +118,7 @@ function AgentWorkbench({ status }: { status?: "resolved" | "dismissed" | "recov
         <h2 id="admin-agent-brake-heading" tabIndex={-1}>
           全域煞車
         </h2>
-        {agents.isPending && <Loading what="Agent 控制" />}
+        {agents.isPending && <Loading what="Agent 控制" paused={agents.fetchStatus === "paused"} />}
         <AgentControlReadFailure agents={agents} />
         {agents.data && (
           <BrakeControls
@@ -124,6 +128,7 @@ function AgentWorkbench({ status }: { status?: "resolved" | "dismissed" | "recov
             unverified={brakeUnverified}
             readable={!agents.error}
             fetching={agents.isFetching}
+            paused={agents.fetchStatus === "paused"}
             refresh={() => void agents.refetch()}
           />
         )}
@@ -146,12 +151,13 @@ function AgentWorkbench({ status }: { status?: "resolved" | "dismissed" | "recov
         <h2 id="admin-agent-runs-heading" tabIndex={-1}>
           日報與執行紀錄
         </h2>
-        {runs.isPending && <Loading what="執行紀錄" />}
+        {runs.isPending && <Loading what="執行紀錄" paused={runs.fetchStatus === "paused"} />}
         <ReadFailure
           error={runs.error}
           what="執行紀錄"
           retry={() => void runs.refetch()}
           retrying={runs.isFetching}
+          paused={runs.fetchStatus === "paused"}
           focusTarget="admin-agent-runs-heading"
         />
         {runs.data && !runs.error && (
@@ -159,6 +165,7 @@ function AgentWorkbench({ status }: { status?: "resolved" | "dismissed" | "recov
             inFlight={runs.data.runs.some((run) => run.status === "running")}
             updatedAt={runs.dataUpdatedAt}
             fetching={runs.isFetching}
+            paused={runs.fetchStatus === "paused"}
             refetch={runs.refetch}
             subject="Agent 執行"
             pollSeconds={AGENT_RUN_POLL_MS / 1000}
@@ -174,6 +181,7 @@ function AgentWorkbench({ status }: { status?: "resolved" | "dismissed" | "recov
             agents={agents.data.agents}
             readable={!agents.error}
             fetching={agents.isFetching}
+            paused={agents.fetchStatus === "paused"}
             refresh={() => void agents.refetch()}
           />
         )}
@@ -196,7 +204,7 @@ function AgentRunDetail({ id }: { id: string }) {
           回到執行紀錄
         </Link>
       </p>
-      {detail.isPending && <Loading what="執行紀錄" />}
+      {detail.isPending && <Loading what="執行紀錄" paused={detail.fetchStatus === "paused"} />}
       <RecordReadFailure query={detail} what="執行紀錄" focusTarget="admin-agent-run-heading" />
       {live && opened && (
         <>

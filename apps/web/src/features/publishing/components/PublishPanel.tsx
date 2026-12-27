@@ -11,15 +11,17 @@ import type { SkillDetail as SkillDetailModel, SkillVersionSummary } from "../..
 import {
   useOwnPublisher,
   useOwnPublication,
+  useRefreshPublicationVersion,
   usePublish,
   useDelist,
   type Publication,
 } from "../publishing.service";
 import { publishGateState, writeFailureSentence } from "../publishing.model";
 import { PublishDeclarations, PublishForm, type Declarations } from "./PublishForm";
-import { PublisherRegistration } from "./PublisherSection";
+import { PublisherReadStatus, PublisherRegistration } from "./PublisherSection";
 import { VersionCatalogExposure } from "./CatalogExposure";
 import { DeliveryAudience } from "./DeliveryAudience";
+import { PublicationActionFeedback } from "./PublicationActionFeedback";
 
 export function PublishPanel({
   skill,
@@ -41,7 +43,7 @@ export function PublishPanel({
   }
   if (!isOwner) return null;
   if (!version) return <p role="status">這個小工具還沒有可發佈的版本。</p>;
-  return <PublicationEditor skill={skill} version={version} />;
+  return <PublicationEditor key={skill.skill_id} skill={skill} version={version} />;
 }
 
 function PublicationEditor({
@@ -63,13 +65,15 @@ function PublicationEditor({
 
   const noPublisherYet = publisher.error instanceof ApiError && publisher.error.status === 404;
   const notPublishedYet = publication.error instanceof ApiError && publication.error.status === 404;
+  const pending = publish.isPending || delist.isPending;
+  const checking = publication.fetchStatus !== "idle";
 
   const { needsAttestation, declaresLicense, disabledReason, cannotSubmit } = publishGateState(
     skill,
     attested,
   );
   const declarations: Declarations = {
-    disabled: publish.isPending || delist.isPending,
+    disabled: pending || checking,
     needsAttestation,
     attested,
     onAttestedChange: setAttested,
@@ -83,17 +87,15 @@ function PublicationEditor({
       <h2 id={headingId} tabIndex={-1}>
         發佈
       </h2>
+      <SkillPublicationFeedback
+        publish={publish}
+        delist={delist}
+        pending={pending}
+        readError={publisher.error ?? publication.error}
+        target={skill.name}
+      />
 
-      {publisher.isPending && <Loading what="發佈者資訊" />}
-      {publisher.error && !noPublisherYet && (
-        <ReadFailure
-          error={publisher.error}
-          what="發佈者資訊"
-          retry={() => void publisher.refetch()}
-          retrying={publisher.isFetching}
-          focusTarget={headingId}
-        />
-      )}
+      <PublisherReadStatus publisher={publisher} what="發佈者資訊" focusTarget={headingId} />
 
       {noPublisherYet && (
         <>
@@ -103,16 +105,19 @@ function PublicationEditor({
           <h3>發佈者名稱</h3>
         </>
       )}
-      <PublisherRegistration visible={noPublisherYet} focusTarget={headingId} />
+      <PublisherRegistration publisher={publisher} focusTarget={headingId} />
       {publisher.data && !publisher.error ? (
         <>
-          {publication.isPending && <Loading what="發佈狀態" />}
+          {(publication.isPending || publication.fetchStatus === "paused") && (
+            <Loading what="發佈狀態" paused={publication.fetchStatus === "paused"} />
+          )}
           {publication.error && !notPublishedYet && (
             <ReadFailure
               error={publication.error}
               what="發佈狀態"
               retry={() => void publication.refetch()}
               retrying={publication.isFetching}
+              paused={publication.fetchStatus === "paused"}
               focusTarget={headingId}
             />
           )}
@@ -128,6 +133,7 @@ function PublicationEditor({
               delist={delist}
               skillId={skill.skill_id}
               version={version}
+              pending={pending || checking}
             />
           ) : notPublishedYet ? (
             <PublishForm
@@ -141,6 +147,7 @@ function PublicationEditor({
               publish={publish}
               versionId={version.version_id}
               versionNumber={version.version_number}
+              checking={checking}
             />
           ) : null}
         </>
@@ -159,6 +166,7 @@ function PublishedView({
   delist,
   skillId,
   version,
+  pending,
 }: {
   focusTarget: string;
   publication: Publication;
@@ -169,9 +177,35 @@ function PublishedView({
   delist: ReturnType<typeof useDelist>;
   skillId: string;
   version: SkillVersionSummary;
+  pending: boolean;
 }) {
-  const pending = publish.isPending || delist.isPending;
   const pendingId = `${focusTarget}-pending`;
+  const refresh = useRefreshPublicationVersion(skillId);
+  const [reconciling, setReconciling] = useState(false);
+  const selectedRelease = publication.releases.find(
+    (release) => release.version_id?.toLowerCase() === version.version_id.toLowerCase(),
+  );
+
+  if (selectedRelease && selectedRelease.version_number !== version.version_number)
+    return (
+      <>
+        <p role="alert">
+          版本序號與發佈資料對不上，暫時無法確認這一版的 Release 與 Catalog
+          曝光。請重新讀取資料後再操作。
+        </p>
+        <button
+          type="button"
+          disabled={pending || reconciling}
+          onClick={() => {
+            setReconciling(true);
+            document.getElementById(focusTarget)?.focus();
+            void refresh().finally(() => setReconciling(false));
+          }}
+        >
+          {pending || reconciling ? "等待核對完成…" : "重新讀取版本與發佈資料"}
+        </button>
+      </>
+    );
 
   return (
     <>
@@ -207,9 +241,6 @@ function PublishedView({
           {disabledReason}
         </p>
       )}
-      <ReadFailure error={publish.error} what="發佈">
-        <p role="alert">{writeFailureSentence(publish.error, "發佈")}</p>
-      </ReadFailure>
 
       {publication.status === "published" && (
         <ConfirmDelete
@@ -217,22 +248,58 @@ function PublishedView({
           label="撤回"
           confirmLabel="確認撤回"
           pending={delist.isPending}
-          disabled={publish.isPending}
+          disabled={pending}
           disabledReasonId={pendingId}
+          onAsk={() => {
+            delist.reset();
+          }}
           onConfirm={() => {
             delist.mutate();
             document.getElementById(focusTarget)?.focus();
           }}
           scope={
             <>
-              撤回後這個位址只會顯示「作者已撤回」，不再提供內容，也不能下載；名稱仍然是你的，之後可以用同一個名稱再發佈一次。
+              撤回「{publication.address}」後，公開頁不再提供內容或接受新的公開取得。
+              既有取得副本、小工具版本與 Release 紀錄保留；名稱仍然是你的，可用同一個名稱重新發佈。
+              這不會刪除小工具或其他發佈物；若也要刪除小工具，需回到資產庫另外處理。
             </>
           }
         />
       )}
-      <ReadFailure error={delist.error} what="撤回">
-        <p role="alert">{writeFailureSentence(delist.error, "撤回")}</p>
-      </ReadFailure>
+    </>
+  );
+}
+
+function SkillPublicationFeedback({
+  publish,
+  delist,
+  pending,
+  readError,
+  target,
+}: {
+  publish: ReturnType<typeof usePublish>;
+  delist: ReturnType<typeof useDelist>;
+  pending: boolean;
+  readError: unknown;
+  target: string;
+}) {
+  if (pending) return null;
+  return (
+    <>
+      <PublicationActionFeedback
+        error={publish.error}
+        readError={readError}
+        action="發佈"
+        target={target}
+        message={writeFailureSentence(publish.error, "發佈")}
+      />
+      <PublicationActionFeedback
+        error={delist.error}
+        readError={readError}
+        action="撤回"
+        target={target}
+        message={writeFailureSentence(delist.error, "撤回")}
+      />
     </>
   );
 }
@@ -248,13 +315,14 @@ function PublicationFacts({
 }) {
   const latest = publication.releases[0];
   const selectedRelease = publication.releases.find(
-    (release) => release.version_id === version.version_id,
+    (release) => release.version_id?.toLowerCase() === version.version_id.toLowerCase(),
   );
   return (
     <>
       <p>
         公開位址：
         <Link
+          tabIndex={0}
           to="/p/$publisher/$name"
           params={{ publisher: publication.publisher, name: publication.name }}
         >
@@ -263,6 +331,7 @@ function PublicationFacts({
       </p>
       <p>
         <Link
+          tabIndex={0}
           to="/workspace/downloads"
           search={{ publication: `${publication.publisher}/${publication.name}` }}
         >

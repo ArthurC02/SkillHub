@@ -10,5 +10,5 @@ export {
   type CreationState,
 } from "./creation.service";
 export { useGenerateEntryPoint } from "./generate.service";
-export { isCategorizedFindings, isUploadResult, useSkillImportLimits } from "./import.service";
+export { isUploadResult, useSkillImportLimits } from "./import.service";
 export { importRefusal } from "./import.model";

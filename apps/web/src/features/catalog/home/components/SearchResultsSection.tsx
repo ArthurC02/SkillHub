@@ -9,8 +9,8 @@ export function SearchResultsSection({
   confirmed,
   selected,
   loggedIn,
-  generateExposed,
   onCorrect,
+  onContinuationTarget,
   onClearFilters,
   onToggle,
 }: {
@@ -18,22 +18,28 @@ export function SearchResultsSection({
   confirmed: boolean;
   selected: string[];
   loggedIn: boolean;
-  generateExposed: boolean;
   onCorrect: (correction: SearchCorrection) => void;
+  onContinuationTarget: (element: HTMLElement | null) => void;
   onClearFilters: () => void;
   onToggle: (skillId: string) => void;
 }) {
+  const interpretation =
+    data.interpretation?.status === "skipped" ? undefined : data.interpretation;
   return (
     <>
-      <p>
+      <p
+        ref={interpretation ? undefined : onContinuationTarget}
+        tabIndex={interpretation ? undefined : -1}
+      >
         查詢：<q>{data.query}</q>
       </p>
 
-      {data.interpretation && data.interpretation.status !== "skipped" && (
+      {interpretation && (
         <IntentInterpretation
           key={`${data.query}:${JSON.stringify(data.interpretation)}`}
-          interpretation={data.interpretation}
+          interpretation={interpretation}
           onCorrect={onCorrect}
+          onContinuationTarget={onContinuationTarget}
         />
       )}
 
@@ -49,7 +55,9 @@ export function SearchResultsSection({
       )}
       {data.truncated && (
         <p className="notice" role="status">
-          符合的小工具共 {data.total} 個，這裡只列出最接近的 {data.results.length} 個。
+          {data.degraded ? "符合的小工具" : "本次檢索候選"}共 {data.total} 個，這裡顯示{" "}
+          {data.results.length} 個。
+          {!data.degraded && "候選範圍有限，這不是全目錄的完整符合筆數。"}
           目前沒有翻頁；縮小任務描述或加上篩選條件會讓排序更貼近你要的。
         </p>
       )}
@@ -67,11 +75,9 @@ export function SearchResultsSection({
       {data.no_results && (
         <NoResultsPanel
           confirmed={confirmed}
-          query={data.query}
           degraded={data.degraded}
           querySuggestion={data.query_suggestion}
           loggedIn={loggedIn}
-          generateExposed={generateExposed}
         />
       )}
 

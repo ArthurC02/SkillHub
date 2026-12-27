@@ -68,6 +68,12 @@ type ToolIntent struct {
 	Queries []string
 }
 
+type MCPTool struct {
+	Reference  string
+	Purpose    string
+	Parameters string
+}
+
 type StepRequest struct {
 	SessionID                   string
 	Revision                    int64
@@ -87,6 +93,7 @@ type StepRequest struct {
 	Draft                       *GeneratedSkill
 	DraftValidation             *DraftValidation
 	AllowedTools                []string
+	AvailableMCPTools           []MCPTool
 	TimeoutSeconds              int
 	MaxOutputTokens             int
 	GatewayKey                  string
@@ -103,12 +110,25 @@ type StepResult struct {
 	DiagramDescription    string
 	DiagramInterpretation *DiagramDecomposition
 
-	Reason        string
-	ToolIntent    *ToolIntent
-	Draft         *GeneratedSkill
-	Model         string
-	PromptVersion string
-	Usage         *ModelUsage
+	Reason           string
+	ToolIntent       *ToolIntent
+	Draft            *GeneratedSkill
+	Model            string
+	PromptVersion    string
+	Usage            *ModelUsage
+	SourceAssessment *SourceAssessment
+}
+
+type SourceRule struct {
+	Rule               string
+	SourceMessageIndex *int
+	Quote              *string
+	Path               *string
+	Question           *string
+}
+
+type SourceAssessment struct {
+	Rules []SourceRule
 }
 
 type StepModel interface {

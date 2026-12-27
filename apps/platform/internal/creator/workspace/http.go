@@ -25,8 +25,9 @@ import (
 )
 
 const (
-	sessionCookie = "sh_session"
-	stateCookie   = "sh_oauth_state"
+	sessionCookie   = "sh_session"
+	stateCookie     = "sh_oauth_state"
+	oauthCookiePath = "/auth/github"
 )
 
 type Handler struct {
@@ -110,9 +111,10 @@ func (h *Handler) startLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	state := hex.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
-		Name: stateCookie, Value: state, Path: "/auth/github",
+		Name: stateCookie, Value: state, Path: oauthCookiePath,
 		MaxAge: loginStateMaxAgeSeconds, HttpOnly: true, Secure: h.Secure, SameSite: http.SameSiteLaxMode,
 	})
+	h.setLoginReturn(w, r, state)
 	http.Redirect(w, r, h.Service.OAuth.AuthURL(state), http.StatusFound)
 }
 
@@ -128,13 +130,17 @@ func (h *Handler) finishLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: stateCookie, Value: "", Path: "/auth/github", MaxAge: -1,
+		Name: stateCookie, Value: "", Path: oauthCookiePath, MaxAge: -1,
 		HttpOnly: true, Secure: h.Secure, SameSite: http.SameSiteLaxMode,
 	})
+	target := h.consumeLoginReturn(w, r, sc.Value)
+	fail := func(failure loginFailure) {
+		redirectLoginFailureTo(w, r, target, failure)
+	}
 
 	if denial := r.URL.Query().Get("error"); denial != "" {
 		slog.Info("github declined the authorization", "error", denial)
-		h.redirectLoginFailure(w, r, providerDenial(denial))
+		fail(providerDenial(denial))
 		return
 	}
 
@@ -142,13 +148,13 @@ func (h *Handler) finishLogin(w http.ResponseWriter, r *http.Request) {
 	accessToken, err := h.Service.OAuth.Exchange(ctx, r.URL.Query().Get("code"))
 	if err != nil {
 		slog.Warn("github code exchange failed", "error", err)
-		h.redirectLoginFailure(w, r, gitHubFailure(err))
+		fail(gitHubFailure(err))
 		return
 	}
 	external, err := h.Service.OAuth.Identify(ctx, accessToken)
 	if err != nil {
 		slog.Warn("github user fetch failed", "error", err)
-		h.redirectLoginFailure(w, r, gitHubFailure(err))
+		fail(gitHubFailure(err))
 		return
 	}
 	token, err := h.Service.LoginOrSignup(ctx, external)
@@ -157,11 +163,11 @@ func (h *Handler) finishLogin(w http.ResponseWriter, r *http.Request) {
 		if !refused {
 			slog.Error("login failed", "error", err)
 		}
-		h.redirectLoginFailure(w, r, refusal)
+		fail(refusal)
 		return
 	}
 	h.setSessionCookie(w, token)
-	http.Redirect(w, r, h.appURL(), http.StatusFound)
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (h *Handler) appURL() string {
@@ -172,7 +178,11 @@ func (h *Handler) appURL() string {
 }
 
 func (h *Handler) redirectLoginFailure(w http.ResponseWriter, r *http.Request, failure loginFailure) {
-	target, err := url.Parse(h.appURL())
+	redirectLoginFailureTo(w, r, h.appURL(), failure)
+}
+
+func redirectLoginFailureTo(w http.ResponseWriter, r *http.Request, appURL string, failure loginFailure) {
+	target, err := url.Parse(appURL)
 	if err != nil {
 		target = &url.URL{Path: "/"}
 	}

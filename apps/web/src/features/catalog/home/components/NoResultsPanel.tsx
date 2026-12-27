@@ -1,21 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { SignInAction } from "../../../../shared/ui/SignIn";
-import { GenerateSkill } from "../../../creation";
 
 export function NoResultsPanel({
   confirmed,
-  query,
   degraded,
   querySuggestion,
   loggedIn,
-  generateExposed,
 }: {
   confirmed: boolean;
-  query: string;
   degraded: boolean;
   querySuggestion: string | undefined;
   loggedIn: boolean;
-  generateExposed: boolean;
 }) {
   return (
     <div>
@@ -33,7 +28,7 @@ export function NoResultsPanel({
         </>
       )}
       <p className="note">
-        <Link to="/" search={{}}>
+        <Link tabIndex={0} to="/" search={{}}>
           看看目錄裡有什麼
         </Link>
         ——不帶任何查詢，列出這個部署收錄的全部小工具。
@@ -42,7 +37,10 @@ export function NoResultsPanel({
         {loggedIn ? (
           <>
             手上已經有一個小工具套件的話，也可以
-            <Link to="/workspace/import">直接匯入它</Link>。
+            <Link tabIndex={0} to="/workspace/import">
+              直接匯入它
+            </Link>
+            。
           </>
         ) : (
           <>
@@ -50,7 +48,6 @@ export function NoResultsPanel({
           </>
         )}
       </div>
-      {generateExposed && <GenerateSkill initialTask={query} />}
     </div>
   );
 }

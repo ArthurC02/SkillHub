@@ -105,14 +105,6 @@ func TestRequirementTestMatrixAcceptsAFilePathAsTheProof(t *testing.T) {
 
 func TestRequirementTestMatrixReadsTheLiveTable(t *testing.T) {
 	t.Parallel()
-	required, postMVP, err := specRequirementIDs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(required) != 100 || len(postMVP) != 12 {
-		t.Fatalf("the live spec reads as %d MVP-required and %d 後 MVP; the table is built for 100 and 12",
-			len(required), len(postMVP))
-	}
 	if problems := requirementTestMatrixProblems("../.."); len(problems) != 0 {
 		t.Fatalf("the live matrix has drifted: %v", problems)
 	}

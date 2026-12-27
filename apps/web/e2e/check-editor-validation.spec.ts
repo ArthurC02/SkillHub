@@ -38,6 +38,7 @@ async function open(page: Page, width: number, kind: string) {
     return route.fulfill({ status: 201, json: draft });
   });
   await page.goto(`/lab/test-cases/${TEST_CASE}`);
+  await page.getByText("自訂判定方式（選用）", { exact: true }).click();
   await page.locator("#new-criterion").fill("新的驗收條件");
   await page.locator("#check-editor-root").selectOption(kind);
   await page.getByRole("button", { name: "開始設計", exact: true }).click();

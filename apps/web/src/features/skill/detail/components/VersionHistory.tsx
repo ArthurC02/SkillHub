@@ -71,6 +71,7 @@ export function VersionHistory({ skillId }: { skillId: string }) {
                       <p>
                         <strong>
                           <Link
+                            tabIndex={0}
                             to="/skills/$skillId/versions/$versionId"
                             params={{ skillId, versionId: version.version_id }}
                           >

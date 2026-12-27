@@ -1,6 +1,6 @@
 import type { SkillLicense } from "../../core/api/types";
 import { LabelledBadge } from "./LabelledBadge";
-import { SOURCE_LABELS } from "./LicenseBadge.model";
+import { licenseSourceLabel } from "./LicenseBadge.model";
 
 export function LicenseBadge({ license }: { license: SkillLicense }) {
   return (
@@ -8,9 +8,7 @@ export function LicenseBadge({ license }: { license: SkillLicense }) {
       <LabelledBadge kind="license" value={license.status} />
       {license.expression && <code className="license-expression">{license.expression}</code>}
       {license.source && (
-        <span className="badge badge-license-source">
-          {SOURCE_LABELS[license.source] ?? license.source}
-        </span>
+        <span className="badge badge-license-source">{licenseSourceLabel(license.source)}</span>
       )}
     </span>
   );

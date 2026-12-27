@@ -32,6 +32,16 @@ function runReceiver(transport: string, onBody: (body: string) => void) {
       incomplete: "{}",
       null: "null",
       valid: JSON.stringify({ run_id: RUN, status: "queued", provider: "unassigned" }),
+      "uppercase-id": JSON.stringify({
+        run_id: RUN.toUpperCase(),
+        status: "queued",
+        provider: "unassigned",
+      }),
+      "invalid-id": JSON.stringify({
+        run_id: "not-a-run",
+        status: "queued",
+        provider: "unassigned",
+      }),
     };
     response.writeHead(transport === "server" ? 503 : 201, headers).end(bodies[transport]);
   });
@@ -45,11 +55,22 @@ async function openPreflight(page: Page) {
   ).toBeEnabled();
 }
 
-for (const transport of ["network", "server", "malformed", "incomplete", "null", "valid"]) {
+for (const transport of [
+  "network",
+  "server",
+  "malformed",
+  "incomplete",
+  "null",
+  "invalid-id",
+  "valid",
+  "uppercase-id",
+]) {
   test(`${transport} Run acknowledgement preserves an honest result without automatic replay`, async ({
     page,
+    baseURL,
   }) => {
     await stubPlatform(page);
+    const completed = transport === "valid" || transport === "uppercase-id";
     await page.setViewportSize({ width: 375, height: 900 });
     let confirms = 0;
     const writes: string[] = [];
@@ -71,11 +92,11 @@ for (const transport of ["network", "server", "malformed", "incomplete", "null",
       await openPreflight(page);
       await page.getByRole("button", { name: "我確認以上權限,開始試跑", exact: true }).click();
       const main = page.getByRole("main");
-      if (transport === "valid") {
-        const result = main.getByRole("link", { name: "查看這次試跑的結果", exact: true });
+      if (completed) {
+        const result = main.getByRole("link", { name: "查看這次試跑的進度與結果", exact: true });
         await expect(result).toBeFocused();
         await expect(result).toHaveAttribute("href", `/runs/${RUN}`);
-        await expect(main.getByRole("status")).toHaveText("已開始試跑。");
+        await expect(main.getByRole("status")).toHaveText("試跑紀錄已建立。");
         await expect(main.getByRole("alert")).toHaveCount(0);
       } else {
         const alert = main.getByRole("alert");
@@ -83,12 +104,14 @@ for (const transport of ["network", "server", "malformed", "incomplete", "null",
           "無法確認試跑是否已開始。請先查看試跑紀錄，再決定是否重新送出；再次送出可能建立另一筆試跑並使用額度。",
         );
         await expect(alert).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(main.getByRole("link", { name: "查看試跑紀錄", exact: true })).toBeFocused();
         await expect(
           main.getByRole("button", { name: "核對後仍要再次開始試跑", exact: true }),
         ).toBeEnabled();
-        await expect(main.getByText("已開始試跑。", { exact: true })).toHaveCount(0);
+        await expect(main.getByText("試跑紀錄已建立。", { exact: true })).toHaveCount(0);
         await expect(
-          main.getByRole("link", { name: "查看這次試跑的結果", exact: true }),
+          main.getByRole("link", { name: "查看這次試跑的進度與結果", exact: true }),
         ).toHaveCount(0);
       }
       expect(confirms).toBe(1);
@@ -106,9 +129,17 @@ for (const transport of ["network", "server", "malformed", "incomplete", "null",
         path: test.info().outputPath("run-start-outcome.png"),
         fullPage: false,
       });
-      if (transport !== "valid") {
+      if (!completed) {
         await main.getByRole("link", { name: "查看試跑紀錄", exact: true }).click();
         await expect(page.getByRole("heading", { name: "試跑活動", exact: true })).toBeVisible();
+        expect(writes).toHaveLength(1);
+        expect(confirms).toBe(1);
+      } else {
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(new URL(`/runs/${RUN}`, baseURL).href);
+        await expect(
+          page.getByRole("heading", { level: 1, name: "試跑結果", exact: true }),
+        ).toBeVisible();
         expect(writes).toHaveLength(1);
         expect(confirms).toBe(1);
       }
@@ -119,7 +150,7 @@ for (const transport of ["network", "server", "malformed", "incomplete", "null",
   });
 }
 
-for (const confirmation of ["server", "malformed"]) {
+for (const confirmation of ["server", "malformed", "unconfirmed", "wrong-summary", "empty"]) {
   test(`${confirmation} confirmation failure is known not to have sent Run creation`, async ({
     page,
   }) => {
@@ -128,10 +159,24 @@ for (const confirmation of ["server", "malformed"]) {
     let starts = 0;
     await page.route("**/runs/preflight/confirm", (route) => {
       confirms += 1;
+      const replies: Record<string, unknown> = {
+        server: { error: "service unavailable" },
+        unconfirmed: {
+          confirmed: false,
+          summary_hash: "hash-one",
+          confirmed_at: "2026-11-03T10:00:00Z",
+        },
+        "wrong-summary": {
+          confirmed: true,
+          summary_hash: "another-hash",
+          confirmed_at: "2026-11-03T10:00:00Z",
+        },
+        empty: {},
+      };
       return route.fulfill({
         status: confirmation === "server" ? 503 : 201,
         contentType: "application/json",
-        body: confirmation === "server" ? JSON.stringify({ error: "service unavailable" }) : "{",
+        body: confirmation === "malformed" ? "{" : JSON.stringify(replies[confirmation]),
       });
     });
     await page.route(`**/skills/${SKILL}/runs`, (route) => {
@@ -141,6 +186,8 @@ for (const confirmation of ["server", "malformed"]) {
     await openPreflight(page);
     await page.getByRole("button", { name: "我確認以上權限,開始試跑", exact: true }).click();
     const main = page.getByRole("main");
+    await expect(main.getByRole("alert")).toBeVisible();
+    expect(starts).toBe(0);
     await expect(main.getByRole("alert")).toHaveText(
       "權限確認未完成，尚未送出開始試跑要求。請重試權限確認。",
     );
@@ -149,7 +196,6 @@ for (const confirmation of ["server", "malformed"]) {
     ).toBeEnabled();
     await expect(main.getByRole("link", { name: "查看試跑紀錄", exact: true })).toHaveCount(0);
     expect(confirms).toBe(1);
-    expect(starts).toBe(0);
   });
 }
 

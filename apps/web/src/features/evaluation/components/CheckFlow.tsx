@@ -75,6 +75,7 @@ export function CheckFlow({
       position: { x: p.column * COLUMN_WIDTH, y: p.row * ROW_HEIGHT },
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
+      measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
       data: { label: <span className="check-flow-label">{describe(p.path)}</span> },
       sourcePosition: Position.Right,
       targetPosition: Position.Left,

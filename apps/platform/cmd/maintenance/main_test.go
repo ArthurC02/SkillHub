@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -270,20 +271,77 @@ func TestTheIntentPassRunsEvenWhenTheExpiredPassFails(t *testing.T) {
 	}
 }
 
-func TestASecondRunOfAJobRefusesWhileTheFirstStillHoldsIt(t *testing.T) {
+type retentionStore struct {
+	removed []string
+}
+
+func (*retentionStore) Exists(context.Context, string) (bool, error) { return true, nil }
+
+func (s *retentionStore) Remove(_ context.Context, key string) error {
+	s.removed = append(s.removed, key)
+	return nil
+}
+
+func maintenanceTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("SKILLHUB_TEST_DATABASE_URL")
 	if dsn == "" {
 		if os.Getenv("SKILLHUB_REQUIRE_DB") == "1" {
 			t.Fatal("SKILLHUB_REQUIRE_DB=1 but SKILLHUB_TEST_DATABASE_URL is unset")
 		}
-		t.Skip("SKILLHUB_TEST_DATABASE_URL not set; skipping the job lock")
+		t.Skip("SKILLHUB_TEST_DATABASE_URL not set; skipping maintenance database checks")
 	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return pool
+}
+
+func TestRetentionPassesApplyTheBatchSeparatelyToEachCandidateSet(t *testing.T) {
+	pool := maintenanceTestPool(t)
+	t.Setenv("MAINTENANCE_BATCH", "2")
+	for _, backlog := range []int{2, 3} {
+		t.Run(fmt.Sprintf("backlog_%d", backlog), func(t *testing.T) {
+			store := &retentionStore{}
+			var expiredMarked, intentsMarked int
+			owner := func(prefix string, marked *int) objreconcile.RetentionOwner {
+				return objreconcile.RetentionOwner{
+					List: func(_ context.Context, limit int32) ([]objreconcile.Candidate, error) {
+						if limit != 2 {
+							t.Errorf("%s limit %d, want its own batch of 2", prefix, limit)
+						}
+						rows := make([]objreconcile.Candidate, min(backlog, int(limit)))
+						for i := range rows {
+							rows[i].ObjectKey = fmt.Sprintf("%s-%d", prefix, i)
+							rows[i].ID = pgtype.UUID{Bytes: [16]byte{byte(i + 1)}, Valid: true}
+						}
+						return rows, nil
+					},
+					Mark: func(context.Context, pgx.Tx, pgtype.UUID) error {
+						*marked++
+						return nil
+					},
+				}
+			}
+			passes := retentionPasses{
+				sweep: "retention", purgedKey: "expired",
+				expired: owner("expired", &expiredMarked), intents: owner("intent", &intentsMarked),
+			}
+			if err := passes.run(context.Background(), pool, store); err != nil {
+				t.Fatal(err)
+			}
+			if expiredMarked != 2 || intentsMarked != 2 || len(store.removed) != 4 {
+				t.Errorf("expired=%d intents=%d removed=%v, want two from each set, four objects total", expiredMarked, intentsMarked, store.removed)
+			}
+		})
+	}
+}
+
+func TestASecondRunOfAJobRefusesWhileTheFirstStillHoldsIt(t *testing.T) {
+	pool := maintenanceTestPool(t)
+	ctx := context.Background()
 	const job = "purge-audit"
 
 	holder, err := pool.Acquire(ctx)

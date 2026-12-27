@@ -8,6 +8,7 @@ import { MutationError } from "./MutationError";
 import { countNodes, type CheckNode } from "../../../evaluation";
 import { textLengthReason } from "../test-cases.model";
 import { useRevealOnChange } from "../../../../shared/ui/useRevealOnChange";
+import { useTestCaseDraft } from "./TestCaseDraftGuard";
 
 function criterionState(c: AcceptanceCriterion): string {
   if (c.confirmed_at) return `已確認（${formatAt(c.confirmed_at)}）`;
@@ -45,6 +46,7 @@ export function CriterionRow({
   const problem = criterionTextProblem(text);
   const saveReason = saveTextReason(edited, problem);
   const saveReasonNote = useRevealOnChange<HTMLParagraphElement>(saveReason);
+  useTestCaseDraft(`criterion-${criterion.id}`, edited || action.isPending);
 
   function saveText() {
     const submitted = text;

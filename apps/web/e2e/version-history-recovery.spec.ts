@@ -1,7 +1,7 @@
 import { setOffline } from "./offline";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "./axe";
-import { SKILL, SKILL_VERSIONS } from "../src/testing/fixtures/platform";
+import { DOWNLOADS, SKILL, SKILL_VERSIONS, skillDetail } from "../src/testing/fixtures/platform";
 import { stubPlatform } from "./stub";
 
 const CURRENT = {
@@ -15,6 +15,98 @@ const CURRENT = {
     ...SKILL_VERSIONS.versions,
   ],
 };
+
+for (const width of [375, 1280]) {
+  for (const scenario of ["latest", "historical", "delivery recovery"] as const) {
+    test(`version UUID continuation ${scenario} at ${width}px`, async ({ page }, info) => {
+      await stubPlatform(page);
+      await page.setViewportSize({ width, height: 900 });
+      const skillId = "ab12cd34-ef56-4789-8abc-000000000001";
+      const latestId = "cd12ab34-ef56-4789-8abc-000000000002";
+      const olderId = "ef12ab34-cd56-4789-8abc-000000000003";
+      const versions = {
+        versions: SKILL_VERSIONS.versions.map((version, index) => ({
+          ...version,
+          version_id: index === 0 ? latestId : olderId,
+        })),
+      };
+      const selectedId = scenario === "historical" ? olderId : latestId;
+      const number = scenario === "historical" ? 1 : 2;
+      const artifact = {
+        ...DOWNLOADS.downloads[0],
+        skill_id: skillId.toUpperCase(),
+        skill_version_id: selectedId.toUpperCase(),
+        file_name: `uuid-v${number}.zip`,
+      };
+      const writes: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() !== "GET") writes.push(request.url());
+      });
+      await page.route("**/runs?**", (route) => route.fulfill({ json: { runs: [] } }));
+      await page.route(new RegExp(`/api/skills/${skillId}(?:\\?.*)?$`, "i"), (route) =>
+        route.fulfill({
+          json: { ...skillDetail(skillId, "UUID tool"), version: versions.versions[0] },
+        }),
+      );
+      await page.route(new RegExp(`/skills/${skillId}/versions$`, "i"), (route) =>
+        route.fulfill({ json: versions }),
+      );
+      let unreadable = scenario === "delivery recovery";
+      await page.route("**/downloads", (route) =>
+        unreadable
+          ? route.fulfill({ status: 503, json: { error: "service unavailable" } })
+          : route.fulfill({ json: { downloads: [artifact] } }),
+      );
+      await page.goto(`/skills/${skillId.toUpperCase()}/versions/${selectedId.toUpperCase()}`);
+      await expect(
+        page.getByRole("heading", { name: `UUID tool v${number}`, exact: true }),
+      ).toBeVisible();
+      const active = page.locator('.version-workspace-list a[aria-current="page"]');
+      await expect(active).toHaveAttribute("href", `/skills/${skillId}/versions/${selectedId}`);
+      const deliveries = page
+        .getByRole("heading", { name: "這一版的交付套件", exact: true })
+        .locator("..");
+      if (unreadable) {
+        await expect(deliveries.getByRole("alert")).toContainText("暫時無法讀取這一版的交付套件");
+        await expect(deliveries.getByText("這一版還沒有交付套件", { exact: false })).toHaveCount(0);
+        unreadable = false;
+        await deliveries.getByRole("button", { name: "再試一次", exact: true }).click();
+      }
+      await expect(deliveries.getByText(`uuid-v${number}.zip`, { exact: true })).toBeVisible();
+      const file = page.locator("#skill-version-file");
+      await file.setInputFiles({
+        name: "private.zip",
+        mimeType: "application/zip",
+        buffer: Buffer.from("private bytes"),
+      });
+      await active.click();
+      await expect(page).toHaveURL(new RegExp(`/skills/${skillId}/versions/${selectedId}$`));
+      await expect
+        .poll(() => file.evaluate((input) => (input as HTMLInputElement).files?.[0]?.name))
+        .toBe("private.zip");
+      const axe = await new AxeBuilder({ page }).include("main").analyze();
+      expect(axe.violations).toEqual([]);
+      expect(axe.incomplete).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await deliveries.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("version-uuid-continuation.png") });
+      await page.getByRole("link", { name: `打包 v${number}`, exact: true }).click();
+      await expect(
+        page.getByText(`正在打包 v${number}${number === 2 ? "（最新版本）" : ""}`, { exact: true }),
+      ).toBeVisible();
+      await expect(page.locator(`#skill-version-${skillId}`)).toHaveValue(selectedId);
+      await expect(page.getByText("不在下面的清單裡", { exact: false })).toHaveCount(0);
+      expect(writes).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.screenshot({ path: info.outputPath("version-uuid-packaging.png") });
+    });
+  }
+}
+
 async function verifyVisibleFocus(page: Page) {
   const heading = page.getByRole("heading", { name: "版本", exact: true });
   await expect(heading).toBeFocused();

@@ -69,6 +69,31 @@ func TestAcceptTellsAMissingVersionApartFromAMissingRuntime(t *testing.T) {
 	})
 }
 
+func TestSearchIsAcceptedOnlyByTheRequestedRuntimeVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name, version, tool, want string
+	}{
+		{"ordinary old runtime", "1", "", ""},
+		{"search on old runtime", "1", "skillhub-web-search", "runtime claude_agent_sdk version 1 does not support web search"},
+		{"search on supporting runtime", "2", "skillhub-web-search", ""},
+		{"unregistered search tool", "2", "other-search", "search tool other-search is not supported here"},
+		{"unavailable version", "3", "skillhub-web-search", "runtime claude_agent_sdk version 3 is not available here"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := integratedConfig()
+			current := cfg.Runtimes[0]
+			current.Versions, current.WebSearch = []string{"2"}, "supported"
+			cfg.Runtimes = append(cfg.Runtimes, current)
+			req := boundedRequest()
+			req.Runtime.RuntimeVersion = tc.version
+			if tc.tool != "" {
+				req.ModelGateway = &ModelGatewayGrant{SearchTool: tc.tool}
+			}
+			assertAcceptVerdict(t, cfg.accept(req), tc.want)
+		})
+	}
+}
+
 func TestAcceptRefusesAnAgentIntegrationTheRuntimeDoesNotOffer(t *testing.T) {
 	runAcceptCases(t, integratedConfig(), []acceptCase{
 		{"no integration requested", func(*RunRequest) {}, ""},

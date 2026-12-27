@@ -12,9 +12,9 @@ import { Timestamp } from "../../../shared/ui/Timestamp";
 import { AdminPage } from "../components/AdminPage";
 import "./AdminHome.page.css";
 
-function priorityText(value: string | undefined, error: Error | null): string {
+function priorityText(value: string | undefined, error: Error | null, paused: boolean): string {
   if (error) return "無法取得";
-  return value ?? "讀取中";
+  return value ?? (paused ? "等待連線…" : "讀取中");
 }
 
 function dispatchPriority(status: DispatchStatus | undefined, error: Error | null) {
@@ -41,6 +41,7 @@ function PrioritySummary({
   exposure,
   loaded,
   fetching,
+  paused,
 }: {
   dispatch: ReturnType<typeof dispatchPriority>;
   proposals: ReturnType<typeof usePlatformAgentProposals>["data"];
@@ -48,7 +49,14 @@ function PrioritySummary({
   exposure: ReturnType<typeof useExposureQueue>["data"];
   loaded: number;
   fetching: boolean;
+  paused: boolean;
 }) {
+  if (paused)
+    return (
+      <p className="admin-home-summary" role="status" aria-busy="false">
+        等待連線以確認後台狀態；恢復連線後會繼續讀取。
+      </p>
+    );
   if (loaded !== 4) return null;
   const attention = [
     Boolean(dispatch?.tone),
@@ -67,7 +75,7 @@ function PrioritySummary({
   );
 }
 
-function Priorities() {
+function usePriorityReads() {
   const dispatch = useDispatchStatus();
   const proposals = usePlatformAgentProposals();
   const findings = usePlatformAgentFindings();
@@ -79,6 +87,12 @@ function Priorities() {
     : 0;
   const fetching =
     dispatch.isFetching || proposals.isFetching || findings.isFetching || exposure.isFetching;
+  const paused =
+    dispatch.fetchStatus === "paused" ||
+    proposals.fetchStatus === "paused" ||
+    findings.fetchStatus === "paused" ||
+    exposure.fetchStatus === "paused";
+  const busy = fetching || paused;
   const failures = [dispatch.error, proposals.error, findingReadError, exposure.error].filter(
     Boolean,
   ).length;
@@ -90,34 +104,26 @@ function Priorities() {
   ]
     .filter((read) => read.data && !read.error)
     .map((read) => read.dataUpdatedAt);
+  return {
+    dispatch,
+    proposals,
+    findings,
+    exposure,
+    dispatchSummary,
+    findingReadError,
+    readableFindings,
+    findingCount,
+    fetching,
+    paused,
+    busy,
+    failures,
+    availableAt,
+  };
+}
 
+function PriorityNotices({ failures, availableAt }: { failures: number; availableAt: number[] }) {
   return (
-    <section className="admin-home-priorities" aria-label="目前需留意">
-      <header>
-        <h2>目前需留意</h2>
-        <button
-          type="button"
-          disabled={fetching}
-          onClick={() =>
-            void Promise.all([
-              dispatch.refetch(),
-              proposals.refetch(),
-              findings.refetch(),
-              exposure.refetch(),
-            ])
-          }
-        >
-          {fetching ? "更新中…" : "重新整理狀態"}
-        </button>
-      </header>
-      <PrioritySummary
-        dispatch={dispatchSummary}
-        proposals={proposals.data}
-        findingCount={findingCount}
-        exposure={exposure.data}
-        loaded={availableAt.length}
-        fetching={fetching}
-      />
+    <>
       {failures > 0 && (
         <p role="alert" className="notice notice-warning">
           {failures} 項狀態無法取得；請重新整理後再判斷是否還有待處理事項。
@@ -129,6 +135,56 @@ function Priorities() {
           <Timestamp at={new Date(Math.min(...availableAt)).toISOString()} relative />。
         </p>
       )}
+    </>
+  );
+}
+
+function Priorities() {
+  const {
+    dispatch,
+    proposals,
+    findings,
+    exposure,
+    dispatchSummary,
+    findingReadError,
+    readableFindings,
+    findingCount,
+    fetching,
+    paused,
+    busy,
+    failures,
+    availableAt,
+  } = usePriorityReads();
+
+  return (
+    <section className="admin-home-priorities" aria-label="目前需留意">
+      <header>
+        <h2>目前需留意</h2>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void Promise.all([
+              dispatch.refetch(),
+              proposals.refetch(),
+              findings.refetch(),
+              exposure.refetch(),
+            ])
+          }
+        >
+          {paused ? "等待連線…" : fetching ? "更新中…" : "重新整理狀態"}
+        </button>
+      </header>
+      <PrioritySummary
+        dispatch={dispatchSummary}
+        proposals={proposals.data}
+        findingCount={findingCount}
+        exposure={exposure.data}
+        loaded={availableAt.length}
+        fetching={fetching}
+        paused={paused}
+      />
+      <PriorityNotices failures={failures} availableAt={availableAt} />
       <div className="admin-home-priority-list">
         <Link
           to="/admin/dispatch"
@@ -136,7 +192,13 @@ function Priorities() {
           data-state={dispatchSummary?.tone}
         >
           <span>派送狀態</span>
-          <strong>{priorityText(dispatchSummary?.label, dispatch.error)}</strong>
+          <strong>
+            {priorityText(
+              dispatchSummary?.label,
+              dispatch.error,
+              dispatch.fetchStatus === "paused",
+            )}
+          </strong>
         </Link>
         <Link
           to="/admin/agents"
@@ -149,7 +211,11 @@ function Priorities() {
         >
           <span>平台 Agent 提案</span>
           <strong>
-            {priorityText(proposals.data && `${proposals.data.total} 件待核准`, proposals.error)}
+            {priorityText(
+              proposals.data && `${proposals.data.total} 件待核准`,
+              proposals.error,
+              proposals.fetchStatus === "paused",
+            )}
           </strong>
         </Link>
         <Link
@@ -161,7 +227,11 @@ function Priorities() {
         >
           <span>平台 Agent 待辦</span>
           <strong>
-            {priorityText(readableFindings && `${findingCount} 件待辦`, findingReadError)}
+            {priorityText(
+              readableFindings && `${findingCount} 件待辦`,
+              findingReadError,
+              findings.fetchStatus === "paused",
+            )}
           </strong>
         </Link>
         <Link
@@ -179,6 +249,7 @@ function Priorities() {
             {priorityText(
               exposure.data && `${exposure.data.publications.length} 件待審`,
               exposure.error,
+              exposure.fetchStatus === "paused",
             )}
           </strong>
         </Link>

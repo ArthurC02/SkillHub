@@ -4,7 +4,78 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { childOverlay, parseDotEnv, readDotEnv, releasePath, resolve } from "./env.mjs";
+import {
+  childOverlay,
+  configuredModelServices,
+  parseDotEnv,
+  readDotEnv,
+  releasePath,
+  resolve,
+  serviceChildEnv,
+} from "./env.mjs";
+
+test("model cost disclosure follows the effective runtime connections and reveals only setting names", () => {
+  assert.deepEqual(configuredModelServices({}, {}), []);
+  assert.deepEqual(
+    configuredModelServices(
+      { LLM_SERVICE_URL: "http://llm.test/?token=private" },
+      {},
+    ),
+    ["LLM_SERVICE_URL"],
+  );
+  assert.deepEqual(
+    configuredModelServices(
+      {},
+      { SKILLHUB_MODEL_GATEWAY_URL: "http://gateway.test" },
+    ),
+    ["SKILLHUB_MODEL_GATEWAY_URL"],
+  );
+  assert.deepEqual(
+    configuredModelServices(
+      { LLM_SERVICE_URL: "http://llm.test" },
+      { SKILLHUB_MODEL_GATEWAY_URL: "http://gateway.test" },
+    ),
+    ["LLM_SERVICE_URL", "SKILLHUB_MODEL_GATEWAY_URL"],
+  );
+  assert.deepEqual(
+    configuredModelServices(
+      { LLM_SERVICE_URL: "http://llm.test" },
+      { LLM_SERVICE_URL: "" },
+    ),
+    ["LLM_SERVICE_URL"],
+  );
+  assert.deepEqual(
+    configuredModelServices(
+      { SKILLHUB_MODEL_GATEWAY_ADMIN_URL: "http://admin.test" },
+      {},
+    ),
+    [],
+  );
+});
+
+test("service children withhold the provider key without changing the parent or other settings", () => {
+  const parent = {
+    OPENAI_API_KEY: "sk-fake-provider",
+    PATH: "/usr/bin",
+    LLM_SERVICE_TOKEN: "service-token",
+    DATABASE_URL: "core-connection",
+    OBJSTORE_SECRET_KEY: "core-storage-secret",
+  };
+  assert.deepEqual(serviceChildEnv(parent), {
+    PATH: "/usr/bin",
+    LLM_SERVICE_TOKEN: "service-token",
+    DATABASE_URL: "core-connection",
+    OBJSTORE_SECRET_KEY: "core-storage-secret",
+  });
+  assert.deepEqual(parent, {
+    OPENAI_API_KEY: "sk-fake-provider",
+    PATH: "/usr/bin",
+    LLM_SERVICE_TOKEN: "service-token",
+    DATABASE_URL: "core-connection",
+    OBJSTORE_SECRET_KEY: "core-storage-secret",
+  });
+  assert.deepEqual(serviceChildEnv({ PATH: "/usr/bin" }), { PATH: "/usr/bin" });
+});
 
 test("parses the shapes .env.example actually writes", () => {
   const env = parseDotEnv(
@@ -55,8 +126,22 @@ test("a blank line in .env cannot shadow a value the launcher mints", () => {
 });
 
 test("a value supplied in .env counts as supplied", () => {
-  assert.equal(resolve({ SKILLHUB_TRACE_INGEST_SECRET: "mine" }, {}, "SKILLHUB_TRACE_INGEST_SECRET"), "mine");
-  assert.equal(resolve({ SKILLHUB_TRACE_INGEST_SECRET: "" }, {}, "SKILLHUB_TRACE_INGEST_SECRET"), "");
+  assert.equal(
+    resolve(
+      { SKILLHUB_TRACE_INGEST_SECRET: "mine" },
+      {},
+      "SKILLHUB_TRACE_INGEST_SECRET",
+    ),
+    "mine",
+  );
+  assert.equal(
+    resolve(
+      { SKILLHUB_TRACE_INGEST_SECRET: "" },
+      {},
+      "SKILLHUB_TRACE_INGEST_SECRET",
+    ),
+    "",
+  );
 });
 
 test("a checkout with no .env still resolves, to nothing", () => {
@@ -65,17 +150,32 @@ test("a checkout with no .env still resolves, to nothing", () => {
 });
 
 test("a trailing comment is not part of the value", () => {
-  assert.equal(parseDotEnv("GENERATE_SKILL_EXPOSED=on # 只在 demo 開").GENERATE_SKILL_EXPOSED, "on");
-  assert.equal(parseDotEnv("SKILLHUB_RUN_MODEL=gpt-5.4-mini # mini 層").SKILLHUB_RUN_MODEL, "gpt-5.4-mini");
+  assert.equal(
+    parseDotEnv("GENERATE_SKILL_EXPOSED=on # 只在 demo 開")
+      .GENERATE_SKILL_EXPOSED,
+    "on",
+  );
+  assert.equal(
+    parseDotEnv("SKILLHUB_RUN_MODEL=gpt-5.4-mini # mini 層").SKILLHUB_RUN_MODEL,
+    "gpt-5.4-mini",
+  );
   assert.equal(parseDotEnv("A=p#ss").A, "p#ss");
   assert.equal(parseDotEnv('A="on # 真的要這個字串"').A, "on # 真的要這個字串");
 });
 
 test("an exported-but-empty shell variable is not an instruction", () => {
   const dotEnv = { OPERATOR_USER_IDS: "abc" };
-  assert.equal(resolve(dotEnv, { OPERATOR_USER_IDS: "" }, "OPERATOR_USER_IDS"), "abc");
-  assert.deepEqual(childOverlay(dotEnv, { OPERATOR_USER_IDS: "" }), { OPERATOR_USER_IDS: "abc" });
-  assert.equal(resolve(dotEnv, { OPERATOR_USER_IDS: "xyz" }, "OPERATOR_USER_IDS"), "xyz");
+  assert.equal(
+    resolve(dotEnv, { OPERATOR_USER_IDS: "" }, "OPERATOR_USER_IDS"),
+    "abc",
+  );
+  assert.deepEqual(childOverlay(dotEnv, { OPERATOR_USER_IDS: "" }), {
+    OPERATOR_USER_IDS: "abc",
+  });
+  assert.equal(
+    resolve(dotEnv, { OPERATOR_USER_IDS: "xyz" }, "OPERATOR_USER_IDS"),
+    "xyz",
+  );
   assert.deepEqual(childOverlay(dotEnv, { OPERATOR_USER_IDS: "xyz" }), {});
 });
 
@@ -94,9 +194,16 @@ test("readDotEnv reads an existing file and returns {} when the file is missing"
 test("the release list the launcher announces is the one the API will read", () => {
   const fallback = "/tmp/launcher-owned.txt";
   assert.equal(releasePath({}, {}, fallback), fallback);
-  assert.equal(releasePath({ SKILLHUB_CLEAN_MODE_RELEASES: "D:/demo.txt" }, {}, fallback), "D:/demo.txt");
   assert.equal(
-    releasePath({ SKILLHUB_CLEAN_MODE_RELEASES: "D:/demo.txt" }, { SKILLHUB_CLEAN_MODE_RELEASES: "E:/x.txt" }, fallback),
+    releasePath({ SKILLHUB_CLEAN_MODE_RELEASES: "D:/demo.txt" }, {}, fallback),
+    "D:/demo.txt",
+  );
+  assert.equal(
+    releasePath(
+      { SKILLHUB_CLEAN_MODE_RELEASES: "D:/demo.txt" },
+      { SKILLHUB_CLEAN_MODE_RELEASES: "E:/x.txt" },
+      fallback,
+    ),
     "E:/x.txt",
   );
 });

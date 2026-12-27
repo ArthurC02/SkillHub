@@ -5,6 +5,11 @@
   max-width: 480px;
 }
 
-.version-upload-result {
+.version-upload-result,
+.version-upload-refusal {
   overflow-wrap: anywhere;
+}
+
+.version-upload-refusal {
+  margin: 0;
 }

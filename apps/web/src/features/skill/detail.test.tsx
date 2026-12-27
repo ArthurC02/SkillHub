@@ -1,15 +1,18 @@
 import { StrictMode, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { queryKeys } from "../../core/api/queryKeys";
+import type { SkillLicense } from "../../core/api/types";
 import { SkillDetail } from "./detail/SkillDetail.page";
+import { LicenseBadge, LicenseNotes } from "../../shared/ui/LicenseBadge";
 import {
   ME,
   CATEGORIES,
   SKILL_VERSIONS,
   VERSION,
+  platformResponse,
   skillDetail,
 } from "../../testing/fixtures/platform";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
@@ -20,6 +23,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  onlineManager.setOnline(true);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   queryClient.clear();
   container = document.createElement("div");
@@ -30,6 +34,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -76,7 +81,10 @@ function detailBody() {
   return skillDetail(SKILL, "PDF Summariser");
 }
 
-function stubOwner(detail: Record<string, unknown> = {}) {
+function stubOwner(
+  detail: Record<string, unknown> = {},
+  options: { versions?: () => unknown; ownSkills?: unknown } = {},
+) {
   const calls: Array<{ url: string; method: string; body?: unknown }> = [];
   let category = CATEGORIES.documents;
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
@@ -88,7 +96,8 @@ function stubOwner(detail: Record<string, unknown> = {}) {
     });
     const path = url.split("?")[0];
     if (path === "/me") return json(ME);
-    if (path === "/skills") return json({ skills: [], total: 0, limit: 100, truncated: false });
+    if (path === "/skills")
+      return json(options.ownSkills ?? { skills: [], total: 0, limit: 100, truncated: false });
     if (path.endsWith("/category") && init?.method === "PUT") {
       const body = JSON.parse(String(init.body)) as { category: keyof typeof CATEGORIES };
       category = CATEGORIES[body.category] ?? category;
@@ -111,7 +120,7 @@ function stubOwner(detail: Record<string, unknown> = {}) {
         },
         201,
       );
-    if (path.endsWith("/versions")) return json(SKILL_VERSIONS);
+    if (path.endsWith("/versions")) return json(options.versions?.() ?? SKILL_VERSIONS);
     if (path.startsWith("/api/skills/")) return json({ ...detailBody(), ...detail, category });
     return json({ error: "not found" }, 404);
   });
@@ -148,6 +157,35 @@ function waitFor(done: () => boolean, timeoutMs = DEFAULT_WAIT_MS) {
 const text = () => container.textContent ?? "";
 const settledAsOwner = () => text().includes("此小工具的測試題");
 const settledAsVisitor = () => text().includes("登入後即可把這個小工具複製");
+
+test.each([
+  ["manifest", "來源：套件 frontmatter 宣告"],
+  ["manifest-referenced-file", "來源：frontmatter 指向的套件內檔案"],
+  ["package-license-file", "來源：套件內 LICENSE 檔"],
+  ["repo-license-file", "來源：repo 根目錄 LICENSE"],
+  ["future-source", "future-source"],
+  ["constructor", "constructor"],
+  ["toString", "toString"],
+  ["__proto__", "__proto__"],
+])(
+  "a License source %s remains readable without changing its declaration",
+  async (source, expected) => {
+    const license = { ...detailBody().license, source: source as SkillLicense["source"] };
+    await render(
+      <>
+        <LicenseBadge license={license} />
+        <LicenseNotes license={license} />
+      </>,
+      () => true,
+    );
+    const badge = container.querySelector(".badge-license-source");
+    expect(badge?.textContent).toBe(expected);
+    expect(badge?.className).toBe("badge badge-license-source");
+    expect(container.querySelector(".license-expression")?.textContent).toBe("MIT");
+    expect(text()).toContain("License 已宣告");
+    expect(text()).toContain("來自 repo 根目錄的 LICENSE。");
+  },
+);
 
 function elementSaying(needle: string): Element {
   const holders = Array.from(container.querySelectorAll("h1,h2,h3,p,li,span,code,strong,a")).filter(
@@ -380,6 +418,25 @@ test("來源失效的判定照伺服器說的畫：失效才用風險色，暫�
   expect(elementSaying("暫時無法取得").closest(".badge-risk")).toBeNull();
 });
 
+test.each(["future_availability", "constructor", "toString", "__proto__"])(
+  "an unfamiliar %s source availability retains its visible explanation",
+  async (value) => {
+    stubOwner({
+      source: {
+        ...GIT_SOURCE,
+        availability: { value, label: "來源狀態尚未確認", note: "請稍後重新檢查來源。" },
+      },
+    });
+    await render(<SkillDetail />, settledAsOwner);
+
+    const availability = elementSaying("來源狀態尚未確認").closest("p");
+    expect(availability?.className).toBe("note");
+    expect(availability?.textContent).toContain("請稍後重新檢查來源。");
+    expect(availability?.closest("details")).toBeNull();
+    expect(availability?.querySelector("svg")).toBeNull();
+  },
+);
+
 test("§2.13: 「無權檢視」三處都在，但那段解釋只講一次", async () => {
   vi.stubGlobal("fetch", (input: string) => {
     const path = String(input)
@@ -608,5 +665,108 @@ test.each([
     expect(
       Array.from(container.querySelectorAll("button")).map((b) => b.textContent),
     ).not.toContain("再試一次");
+  },
+);
+
+test("offline versions keep both trial and packaging entry points waiting until the request completes", async () => {
+  const calls = stubOwner();
+  queryClient.setQueryData(queryKeys.me, ME);
+  queryClient.setQueryData(queryKeys.skills.detail(SKILL), detailBody());
+  onlineManager.setOnline(false);
+
+  await render(
+    <SkillDetail />,
+    () => queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.fetchStatus === "paused",
+  );
+
+  const waiting = "等待連線以讀取這個小工具在你工作區的版本；恢復連線後會繼續讀取。";
+  expect(text().match(new RegExp(waiting, "g"))).toHaveLength(2);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call.url === `/skills/${SKILL}/versions`)).toHaveLength(0);
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.status === "success" &&
+      text().includes("PDF Summariser") &&
+      !text().includes(waiting),
+  );
+  expect(calls.filter((call) => call.url === `/skills/${SKILL}/versions`)).toHaveLength(1);
+  expect(text()).toContain("v2");
+  expect(text()).not.toContain(waiting);
+});
+
+test.each([
+  {
+    name: "a complete empty workspace list",
+    ownSkills: { skills: [], total: 0, limit: 100, truncated: false },
+  },
+  {
+    name: "a known workspace copy",
+    ownSkills: {
+      skills: [
+        {
+          ...(platformResponse("/skills").body as { skills: Record<string, unknown>[] }).skills[0],
+          skill_id: "abcdef01-2345-4789-abcd-0123456789ab",
+          name: "PDF Summariser Workspace Copy",
+          forked_from_skill_id: SKILL,
+        },
+      ],
+      total: 1,
+      limit: 100,
+      truncated: false,
+    },
+  },
+])(
+  "empty cached versions do not settle ownership while paused with $name",
+  async ({ ownSkills }) => {
+    let recovered = false;
+    const calls = stubOwner(
+      {},
+      {
+        ownSkills,
+        versions: () => (recovered ? SKILL_VERSIONS : { skill_id: SKILL, versions: [] }),
+      },
+    );
+    queryClient.setQueryData(queryKeys.me, ME);
+    queryClient.setQueryData(queryKeys.skills.detail(SKILL), detailBody());
+
+    await render(
+      <SkillDetail />,
+      () =>
+        queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.status === "success" &&
+        text().includes("試跑"),
+    );
+    const key = queryKeys.skills.versions(SKILL);
+    expect(queryClient.getQueryState(key)?.data).toEqual({ skill_id: SKILL, versions: [] });
+    const reads = calls.filter((call) => call.url === `/skills/${SKILL}/versions`).length;
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => queryClient.refetchQueries({ queryKey: key, exact: true }));
+    await waitFor(() => queryClient.getQueryState(key)?.fetchStatus === "paused");
+
+    const waiting = "等待連線以讀取這個小工具在你工作區的版本；恢復連線後會繼續讀取。";
+    expect(queryClient.getQueryState(key)?.status).toBe("success");
+    await waitFor(() => text().includes(waiting));
+    expect(text()).toContain(waiting);
+    expect(text().match(new RegExp(waiting, "g"))).toHaveLength(2);
+    expect(text()).not.toContain("這個小工具不在你的工作區");
+    expect(container.querySelector(".loading-skeleton")).toBeNull();
+    expect(calls.filter((call) => call.url === `/skills/${SKILL}/versions`)).toHaveLength(reads);
+
+    recovered = true;
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(key)?.status === "success" &&
+        text().includes("v2") &&
+        !text().includes(waiting),
+    );
+    expect(container.querySelector('a[href^="/skills/"][href*="/versions/"]')).not.toBeNull();
+    expect(calls.filter((call) => call.url === `/skills/${SKILL}/versions`).length).toBeGreaterThan(
+      reads,
+    );
+    expect(calls.some((call) => call.method !== "GET")).toBe(false);
   },
 );

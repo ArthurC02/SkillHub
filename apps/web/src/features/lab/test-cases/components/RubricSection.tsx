@@ -1,14 +1,40 @@
 import { RubricItemTextMaxLength, RubricVersionMaxLength } from "@skillhub/api-client-ts/limits";
-import { useState } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useUpdateTestCase } from "../../testcases.service";
-import type { RubricItem, TestCase } from "../../testcases.service";
+import type { Rubric, RubricItem, TestCase } from "../../testcases.service";
 import { MutationError } from "./MutationError";
 import { RubricCriterionItem } from "./RubricCriterionItem";
 import { textLengthReason } from "../test-cases.model";
 import { useRevealOnChange } from "../../../../shared/ui/useRevealOnChange";
+import { useTestCaseDraft } from "./TestCaseDraftGuard";
 
 type RubricBlocker = { field: "version" | "item"; id: string; say: string };
 type RubricDraft = { version?: string; items?: Record<string, Partial<RubricItem>> };
+
+function saveRubricDraft(
+  save: ReturnType<typeof useUpdateTestCase>,
+  rubric: Rubric | null,
+  submitted: RubricDraft | null,
+  setDraft: Dispatch<SetStateAction<RubricDraft | null>>,
+) {
+  save.mutate(
+    { rubric },
+    { onSuccess: () => setDraft((current) => (current === submitted ? null : current)) },
+  );
+}
+
+function updateRubricDraft(
+  save: ReturnType<typeof useUpdateTestCase>,
+  setDraft: Dispatch<SetStateAction<RubricDraft | null>>,
+  id: string,
+  patch: Partial<RubricItem>,
+) {
+  save.reset();
+  setDraft((current) => ({
+    ...current,
+    items: { ...current?.items, [id]: { ...current?.items?.[id], ...patch } },
+  }));
+}
 
 function rubricBlocker(version: string, items: RubricItem[]): RubricBlocker | null {
   if (items.length === 0) return null;
@@ -28,12 +54,50 @@ function rubricBlocker(version: string, items: RubricItem[]): RubricBlocker | nu
   return null;
 }
 
-export function RubricSection({ testCase }: { testCase: TestCase }) {
-  const stored = testCase.rubric;
-  const [draft, setDraft] = useState<RubricDraft | null>(null);
-  const version = draft?.version ?? stored?.version ?? "";
+function rubricDiffersFromStored(
+  version: string,
+  criteria: TestCase["acceptance_criteria"],
+  currentItems: Record<string, RubricItem>,
+  stored: Rubric | undefined,
+) {
   const storedItems = new Map((stored?.items ?? []).map((item) => [item.id, item]));
-  const items = Object.fromEntries(
+  return (
+    version !== (stored?.version ?? "") ||
+    criteria.some(({ id }) => {
+      const current = currentItems[id];
+      const original = storedItems.get(id);
+      return (
+        current.text !== (original?.text ?? "") ||
+        current.weight !== original?.weight ||
+        current.evidence_required !== (original?.evidence_required ?? false)
+      );
+    }) ||
+    (stored?.items ?? []).some((item) => !criteria.some(({ id }) => id === item.id))
+  );
+}
+
+function rubricDraftIsDirty({
+  version,
+  criteria,
+  currentItems,
+  stored,
+  draft,
+  pending,
+}: {
+  version: string;
+  criteria: TestCase["acceptance_criteria"];
+  currentItems: Record<string, RubricItem>;
+  stored: Rubric | undefined;
+  draft: RubricDraft | null;
+  pending: boolean;
+}): boolean {
+  const changed = rubricDiffersFromStored(version, criteria, currentItems, stored);
+  return (draft !== null && changed) || pending;
+}
+
+function rubricItems(testCase: TestCase, draft: RubricDraft | null) {
+  const storedItems = new Map((testCase.rubric?.items ?? []).map((item) => [item.id, item]));
+  return Object.fromEntries(
     testCase.acceptance_criteria.map(({ id }) => [
       id,
       {
@@ -45,6 +109,14 @@ export function RubricSection({ testCase }: { testCase: TestCase }) {
       },
     ]),
   );
+}
+
+export function RubricSection({ testCase }: { testCase: TestCase }) {
+  const fields = useRef<HTMLUListElement>(null);
+  const stored = testCase.rubric;
+  const [draft, setDraft] = useState<RubricDraft | null>(null);
+  const version = draft?.version ?? stored?.version ?? "";
+  const items = rubricItems(testCase, draft);
   const save = useUpdateTestCase(testCase.test_case_id);
   const list = testCase.acceptance_criteria
     .map((c) => items[c.id])
@@ -52,20 +124,32 @@ export function RubricSection({ testCase }: { testCase: TestCase }) {
   const blocker = rubricBlocker(version, list);
   const versionProblem = blocker?.field === "version" ? blocker.say : null;
   const versionProblemNote = useRevealOnChange<HTMLSpanElement>(versionProblem);
+  useTestCaseDraft(
+    "rubric-version",
+    rubricDraftIsDirty({
+      version,
+      criteria: testCase.acceptance_criteria,
+      currentItems: items,
+      stored,
+      draft,
+      pending: save.isPending,
+    }),
+  );
   const saveRubric = () => {
-    const submitted = draft;
-    save.mutate(
-      { rubric: list.length === 0 ? null : { version: version.trim(), items: list } },
-      { onSuccess: () => setDraft((current) => (current === submitted ? null : current)) },
+    const invalidWeight = fields.current?.querySelector<HTMLInputElement>(
+      'input[aria-invalid="true"]',
     );
-  };
-
-  const update = (id: string, patch: Partial<RubricItem>) => {
-    save.reset();
-    setDraft((current) => ({
-      ...current,
-      items: { ...current?.items, [id]: { ...current?.items?.[id], ...patch } },
-    }));
+    if (invalidWeight) {
+      invalidWeight.focus({ preventScroll: true });
+      invalidWeight.scrollIntoView({ block: "center" });
+      return;
+    }
+    saveRubricDraft(
+      save,
+      list.length === 0 ? null : { version: version.trim(), items: list },
+      draft,
+      setDraft,
+    );
   };
 
   const used = list.length;
@@ -114,14 +198,14 @@ export function RubricSection({ testCase }: { testCase: TestCase }) {
               改動文字、權重或引文要求會建立新版本；評估報告會記下版本。
             </span>
           </p>
-          <ul className="criterion-list" data-role="evidence">
+          <ul className="criterion-list" data-role="evidence" ref={fields}>
             {testCase.acceptance_criteria.map((c) => (
               <RubricCriterionItem
                 key={c.id}
                 criterionId={c.id}
                 criterionText={c.text}
                 item={items[c.id]}
-                onUpdate={(patch) => update(c.id, patch)}
+                onUpdate={(patch) => updateRubricDraft(save, setDraft, c.id, patch)}
                 pending={save.isPending}
               />
             ))}

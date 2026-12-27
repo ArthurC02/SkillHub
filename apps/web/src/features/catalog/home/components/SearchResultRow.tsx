@@ -29,7 +29,7 @@ export function SearchResultRow({
         <span className="result-card-mark" aria-hidden="true">
           {mark}
         </span>
-        <Link to="/skills/$skillId" params={{ skillId: hit.skill_id }}>
+        <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: hit.skill_id }}>
           {hit.name}
         </Link>
         <label className="compare-pick">

@@ -37,6 +37,7 @@ function testCase(id = TEST_CASE) {
     name: id === TEST_CASE ? "去重複列" : "另一個情境",
     user_prompt: "整理這份資料",
     acceptance_criteria: [],
+    simulated_user_facts: [],
     created_at: "2026-08-01T00:00:00Z",
     updated_at: "2026-08-01T00:00:00Z",
   };

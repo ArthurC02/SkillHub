@@ -6,18 +6,18 @@
 
 ## 2. 名詞定義
 
-| 名詞 | 定義 |
-| --- | --- |
-| Skill | 符合 Agent Skills 概念的完整目錄套件，至少包含 `SKILL.md` |
-| Skill Version | 特定時間點不可變更的 Skill 內容快照 |
-| Fork | 保留來源關係、可由使用者獨立修改的 Skill 副本 |
-| Test Case | User Prompt、測試資料、環境設定與驗收條件的集合 |
-| Run | 使用特定 Skill Version 與 Test Case 進行的一次執行 |
-| Trace | Run 期間的 Skill 啟用、資源讀取、工具、MCP、Log、錯誤與成本事件 |
-| Evaluation | 依規格、執行結果、驗收條件與使用者判斷產生的評估 |
-| Artifact | Run 產生並可供查看或下載的檔案 |
-| Sandbox Provider | 建立、執行、監控、取消及銷毀隔離環境的可抽換實作 |
-| Local Runner | 在使用者電腦執行本機工具或存取私有資料的 Provider |
+| 名詞             | 定義                                                            |
+| ---------------- | --------------------------------------------------------------- |
+| Skill            | 符合 Agent Skills 概念的完整目錄套件，至少包含 `SKILL.md`       |
+| Skill Version    | 特定時間點不可變更的 Skill 內容快照                             |
+| Fork             | 保留來源關係、可由使用者獨立修改的 Skill 副本                   |
+| Test Case        | User Prompt、測試資料、環境設定與驗收條件的集合                 |
+| Run              | 使用特定 Skill Version 與 Test Case 進行的一次執行              |
+| Trace            | Run 期間的 Skill 啟用、資源讀取、工具、MCP、Log、錯誤與成本事件 |
+| Evaluation       | 依規格、執行結果、驗收條件與使用者判斷產生的評估                |
+| Artifact         | Run 產生並可供查看或下載的檔案                                  |
+| Sandbox Provider | 建立、執行、監控、取消及銷毀隔離環境的可抽換實作                |
+| Local Runner     | 在使用者電腦執行本機工具或存取私有資料的 Provider               |
 
 ## 3. 品質與信任狀態
 
@@ -59,14 +59,14 @@
 
 **篩選維度的允收階段**（此表只切分允收時程，不改變上方任何一條準則的內容）：
 
-| 篩選維度 | 允收階段 | 啟用條件 |
-| --- | --- | --- |
-| 是否包含 Script | **M1** | — |
-| 驗證狀態 | **M1** | — |
-| 類別 | **已啟用** | `skills.category` 為 nullable 欄位，值域 `documents`／`writing`／`data`／`unassigned`，`?category=` 逐字比對。`skills.category_source` 記來源：`curated`（策展清單回填，Fork 繼承）或 `owner`（擁有者以 `PUT /skills/{id}/category` 自己標，值為 `unassigned` 是清空指令，不是可篩選的第四值）；兩者皆空即 `unassigned`，畫面顯示 `尚未定值`（設計 §2.9），不推定、不歸類。`Labelled.note` 第一句依來源顯示「由平台策展時分類」或「由擁有者標示」。 |
-| 來源層級 | **已啟用** | `skills` 有 `curation_tier` 與 `curated_version_id`，通過 PDM-002 九項檢查的精選由 operator 端點 `PUT /admin/skills/{id}/tier` 寫入，目錄有 `curated`／`indexed` 兩種值。`curated` 綁版本：九項裡有五項是對特定 bytes 的判定，徽章只在被審的那一版仍是最新版時成立，出新版本即自動退回 `已索引`；因此 `已索引` 是「目前這一版沒有人工審查結論」，不等於從沒被審過，篩選器說明文字受此拘束。`external` 不是篩選值：外部結果從未匯入、沒有資料列可篩，`?tier=external` 回 400。 |
-| Agent 相容 | **已啟用** | 只開 runtime 一軸；capability 軸全目錄同值（`activated`），與「來源層級」同理不可篩。45 個目錄 Skill 各有一次基準試跑結果入庫（逐筆帶來源 `run_id`），該基準是在「Prompt 點名該 Skill」的條件下量的（`CONTENT-007`），所以 `activated` 說的是「被點名時載得起來」，不是「Agent 會自己想到要用它」，該值的 note 須帶這個但書。runtime 值域四態：`native`／`transpiled`／`failed`／`unverified`；`transpiled`（腳本不會被執行、由模型轉譯）是一條規則的結論，不是 passed 也不是 failed。runtime 軸由 `tools/content/backfill-agent-compatibility.sql` 依策展的 `deps_runtime` 與 operator 給的 `python_runtime` 變數推出，**沒有讀 Trace、也沒有觀察腳本是否真的執行**，畫面標為「執行環境相容」並逐值註明量到的或推出來的；capability 軸才來自 Trace。<br>**預期規則**：結論的鍵是 (Skill Version × Runtime Image)，回應帶 `runtime_image` 與 `measured_at`；換映像後應回到未驗證。<br>**現況（缺口）**：寫入端以該鍵分開保存，但讀取端不比對現行部署映像——`db/queries/skills.sql` 的 `GetLiveSkillListingFacts` 只取 `measured_at` 最新的一列、沒有 `runtime_image` 述詞，`discovery/projection.go` 原樣寫進 `search_documents`。因此換映像後畫面仍顯示舊映像上量到的結論，只靠該筆的映像標籤讓人自行比對（授權受限的四筆在 `2026.08-3` 尚無列，見 `03:CONTENT-010`）。<br>**未決**：(a) 讀取端加映像比對、不符即降回 `unverified`（代價是每次升映像全目錄空白直到重測）；(b) 保留舊值並明說「量於另一映像，與目前部署不同」。兩者落地前，不得以「換映像即回到未驗證」的形式引用本欄。 |
-| 是否需要 MCP | **後 MVP（隨 MCP 啟動）** | 靜態掃描與 manifest 皆未捕捉任何 MCP 訊號，訊號來源尚未定義；遠端 MCP 已移出 MVP 首發（見 `TEST-003`） |
+| 篩選維度        | 允收階段                  | 啟用條件                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 是否包含 Script | **M1**                    | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 驗證狀態        | **M1**                    | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 類別            | **已啟用**                | `skills.category` 為 nullable 欄位，值域 `documents`／`writing`／`data`／`unassigned`，`?category=` 逐字比對。`skills.category_source` 記來源：`curated`（策展清單回填，Fork 繼承）或 `owner`（擁有者以 `PUT /skills/{id}/category` 自己標，值為 `unassigned` 是清空指令，不是可篩選的第四值）；兩者皆空即 `unassigned`，畫面顯示 `尚未定值`（設計 §2.9），不推定、不歸類。`Labelled.note` 第一句依來源顯示「由平台策展時分類」或「由擁有者標示」。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 來源層級        | **已啟用**                | `skills` 有 `curation_tier` 與 `curated_version_id`，通過 PDM-002 九項檢查的精選由 operator 端點 `PUT /admin/skills/{id}/tier` 寫入，目錄有 `curated`／`indexed` 兩種值。`curated` 綁版本：九項裡有五項是對特定 bytes 的判定，徽章只在被審的那一版仍是最新版時成立，出新版本即自動退回 `已索引`；因此 `已索引` 是「目前這一版沒有人工審查結論」，不等於從沒被審過，篩選器說明文字受此拘束。`external` 不是篩選值：外部結果從未匯入、沒有資料列可篩，`?tier=external` 回 400。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Agent 相容      | **已啟用**                | 只開 runtime 一軸；capability 軸全目錄同值（`activated`），與「來源層級」同理不可篩。45 個目錄 Skill 各有一次基準試跑結果入庫（逐筆帶來源 `run_id`），該基準是在「Prompt 點名該 Skill」的條件下量的（`CONTENT-007`），所以 `activated` 說的是「被點名時載得起來」，不是「Agent 會自己想到要用它」，該值的 note 須帶這個但書。runtime 值域四態：`native`／`transpiled`／`failed`／`unverified`；`transpiled`（腳本不會被執行、由模型轉譯）是一條規則的結論，不是 passed 也不是 failed。runtime 軸由 `tools/content/backfill-agent-compatibility.sql` 依策展的 `deps_runtime` 與 operator 給的 `python_runtime` 變數推出，**沒有讀 Trace、也沒有觀察腳本是否真的執行**，畫面標為「執行環境相容」並逐值註明量到的或推出來的；capability 軸才來自 Trace。<br>**預期規則**：結論的鍵是 (Skill Version × Runtime Image)，回應帶 `runtime_image` 與 `measured_at`；換映像後應回到未驗證。<br>**現況（缺口）**：寫入端以該鍵分開保存，但讀取端不比對現行部署映像——`db/queries/skills.sql` 的 `GetLiveSkillListingFacts` 只取 `measured_at` 最新的一列、沒有 `runtime_image` 述詞，`discovery/projection.go` 原樣寫進 `search_documents`。因此換映像後畫面仍顯示舊映像上量到的結論，只靠該筆的映像標籤讓人自行比對（授權受限的四筆在 `2026.08-3` 尚無列，見 `03:CONTENT-010`）。<br>**未決**：(a) 讀取端加映像比對、不符即降回 `unverified`（代價是每次升映像全目錄空白直到重測）；(b) 保留舊值並明說「量於另一映像，與目前部署不同」。兩者落地前，不得以「換映像即回到未驗證」的形式引用本欄。 |
+| 是否需要 MCP    | **後 MVP（隨 MCP 啟動）** | 靜態掃描與 manifest 皆未捕捉任何 MCP 訊號，訊號來源尚未定義；遠端 MCP 已移出 MVP 首發（見 `TEST-003`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 **`partial_index` 的語意**（回應層級旗標，見 `contracts/openapi/public.yaml`）：完全沒有 metadata 的文件不會出現在公開搜尋結果裡（見 `SKILL-001`），因此不會以 `partial_index` 的身分被列出；這個旗標只代表「有 metadata、但沒有向量」的那一種殘缺（例如摘要與 tags 已寫入但 embedding 呼叫失敗），不再涵蓋「完全未增強」的情形。
 
@@ -352,14 +352,14 @@ Run 至少支援：
 
 上一條允收準則的數值取自 PDM-005。以下為該組值，作為本需求的可判定形式：
 
-| 項目 | 上限 | 現況 |
-| --- | --- | --- |
-| vCPU ／ 記憶體 ／ 暫存磁碟 | 2 ／ 4 GiB ／ 4 GiB（`/work` 3 GiB ＋ `/out` 1 GiB；暫存檔計入記憶體） | 已強制（`03` SBX-006） |
-| 程序數 ／ 檔案描述符 | 256 ／ 1024 | 已強制（`03` SBX-006） |
-| Wall clock | 軟上限 **10 分鐘**（進入 `timed_out`）／硬上限 **15 分鐘**（強制銷毀） | 已強制（`03` SBX-006、RUN-006） |
-| Artifact 輸出總量 | ≤ 100 MB，單檔 ≤ 25 MB，超過即截斷並在 Trace 標記 | 已強制（`03` SBX-008） |
-| 同一 Workspace 並行 Run | **2**（核可 PDM 值） | **現況：1 且已強制**。實作與核可產品值不一致，差異尚待產品確認；不得將現況 1 視為產品裁定。Provider 側容量與 Workspace 配額是不同的量；本限制仍是 `SEC-002` 閘門 B 的阻擋條件。 |
-| 模型 Token | 每 Run ≤ **300K input ／ 60K output** | 已強制（`03` SBX-013）——強制點為沙箱 harness 的逐回應累計 |
+| 項目                       | 上限                                                                   | 現況                                                                                                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| vCPU ／ 記憶體 ／ 暫存磁碟 | 2 ／ 4 GiB ／ 4 GiB（`/work` 3 GiB ＋ `/out` 1 GiB；暫存檔計入記憶體） | 已強制（`03` SBX-006）                                                                                                                                                          |
+| 程序數 ／ 檔案描述符       | 256 ／ 1024                                                            | 已強制（`03` SBX-006）                                                                                                                                                          |
+| Wall clock                 | 軟上限 **10 分鐘**（進入 `timed_out`）／硬上限 **15 分鐘**（強制銷毀） | 已強制（`03` SBX-006、RUN-006）                                                                                                                                                 |
+| Artifact 輸出總量          | ≤ 100 MB，單檔 ≤ 25 MB，超過即截斷並在 Trace 標記                      | 已強制（`03` SBX-008）                                                                                                                                                          |
+| 同一 Workspace 並行 Run    | **2**（核可 PDM 值）                                                   | **現況：1 且已強制**。實作與核可產品值不一致，差異尚待產品確認；不得將現況 1 視為產品裁定。Provider 側容量與 Workspace 配額是不同的量；本限制仍是 `SEC-002` 閘門 B 的阻擋條件。 |
+| 模型 Token                 | 每 Run ≤ **300K input ／ 60K output**                                  | 已強制（`03` SBX-013）——強制點為沙箱 harness 的逐回應累計                                                                                                                       |
 
 - Token 上限必須連同「輪數取決於每輪工具呼叫數」的說明呈現；權限摘要、中止訊息與文件不得把 300K 說成固定輪數。
 - **強制點有兩道：**Sandbox harness 累計每則模型回應，Go Worker 依每次輪詢取得的閘道用量檢查；兩者都以同一份 `policy_snapshot` 的嚴格大於上限判定並中止。harness 防合作式失控，Worker 防繞過 harness；讀不到用量時 Worker 記錄指標且不據此中止。Token 上限、`max_budget` 與 `tpm_limit` 分別管 token、花費與速率，互不替代。
@@ -460,6 +460,7 @@ Run 至少支援：
 - 套件保留必要 License、作者、原始來源及衍生關係資訊。
 
 作者資訊以套件位元組承載：`SKILL.md` frontmatter、套件根 `LICENSE` 與 `LICENSE.repo.provenance.json` 必須隨白名單原樣保留；產出 zip 對這些檔案及著作權人行作位元組比對。
+
 - Secrets、測試憑證、內部路徑及不應散布的 Run 資料不得被打入套件。
 - 使用者可選擇是否包含可散布的 Test Case 與範例資料。
 
@@ -478,12 +479,13 @@ Run 至少支援：
 
 **第二層：哪些 Test Case 與範例資料可以入包**
 
-| 可以進包 | 不可以進包 |
-| --- | --- |
-| 平台策展產生的範例 Dataset（合成內容、無 Secrets 與個資——`CONTENT-007` 已有這個判準） | **使用者上傳的 Dataset 位元組** |
-| User Prompt 與驗收條件的文字 | 任何 Run 結果、評估報告、改善建議文字與證據引文、Trace |
-| rubric（若該 Test Case 有） | 使用者上傳檔案的內容（檔名以外） |
+| 可以進包                                                                              | 不可以進包                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 平台策展產生的範例 Dataset（合成內容、無 Secrets 與個資——`CONTENT-007` 已有這個判準） | **使用者上傳的 Dataset 位元組**                        |
+| User Prompt 與驗收條件的文字                                                          | 任何 Run 結果、評估報告、改善建議文字與證據引文、Trace |
+| rubric（若該 Test Case 有）                                                           | 使用者上傳檔案的內容（檔名以外）                       |
 
+- 策展來源沿 Fork 血緣讀取最近的策展 Skill，不把來源的 Test Case 或 Dataset 複製到 Fork 工作區。血緣讀取失敗或不完整時不得當作「沒有策展資料」繼續打包。
 - **使用者自行上傳的 Dataset 預設不入包，且不提供選項。** 給一個「要不要包含我上傳的檔案」的核取方塊，看起來是尊重使用者，實際上是把一個授權判斷丟給不具備判斷材料的人（那些檔案可能是他公司的資料）。要放寬需要一個明確的產品決策，不是一個核取方塊。
 - 套件內容採**白名單**：只有該 Skill Version 套件位元組裡的檔案、加上平台自己產生的檔案可以進包，其餘一律不進。黑名單漏一項就是洩漏，白名單漏一項只是少一個檔案。
 
@@ -645,6 +647,18 @@ Run 至少支援：
 
 **未涵蓋（本節不主張）**：公開 Beta 之後的量級是否需要專用儲存；A／B 實驗框架不在 MVP 範圍（`01` §7.3）。
 
+#### O11Y-005：每週任務成果報表
+
+允收準則：
+
+- 報表只讀既有 Run、Evaluation、Download Artifact 與 Download Record；不新增使用行為事件、使用者確認欄位或領域狀態。
+- 以精確 Skill Version 與 UTC 週界計數；同一版本在同一週內至少有一份已完成且 `overall = 'met'` 的評估、至少有一筆下載紀錄，才計入成果。兩件事的先後不限，跨週不得拼接，重複評估、不同打包目標與重複下載不增加成果數。
+- 評估以 `evaluated_at` 記週；歷史資料未記錄此值時回退 `created_at` 並在精度限制中揭露。已被後續判定取代的符合評估仍是「曾判定符合」的紀錄，不將本指標改成目前判定。
+- 輸出每週符合版本數、下載版本數、兩者交集、實際涵蓋的半開時間區間及是否為不完整週；有限且遞增的查詢區間內，沒有活動的週也輸出零值。
+- 下載只從 `download_records` 關聯 `download_artifacts.skill_version_id`；按鈕點擊、僅建立套件及沒有單一 Skill Version 的 Bundle 套件均不得充當此紀錄。
+- 每列揭露：平台判定不等於使用者親口驗收；下載紀錄不證明傳輸完成或在目標 Agent 安裝成功；零值不證明收集管線正常或已有真人參與。輸出不得包含帳號、Workspace、查詢原文或 Prompt。
+- 以完整 migration 的真實 PostgreSQL schema 驗證同週、跨週、UTC 邊界、版本隔離、重複紀錄、未完成／不符合評估與空週；關鍵判定須有會失敗的反證。
+
 ### 4.9 從任務描述生成 Skill（M5）
 
 本節為 M5；準則於實作時生效，不納入 MVP 首發。生成物寫成版本後，一體適用 `SKILL-*`、`WS-*`、`TEST-*`、`RUN-*`、`EVAL-*` 與 `PACK-*` 的既有規則。
@@ -701,7 +715,6 @@ Run 至少支援：
 - 使用者可刪除自己生成的 Skill 與其版本，刪除範圍的說明與 `WS-002` 相同。
 
 **未涵蓋**：生成物**發佈到目錄的完整路徑與審核流程**——[從描述生成 Skill](../adr/README.md#從描述生成-skill)只定出三個解鎖前置，尚未落成需求 ID 與允收準則。
-
 
 #### GEN-005：上傳流程圖生成 Skill
 
@@ -889,7 +902,7 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 
 允收準則：
 
-- **不得**為本模式手寫任何替代資料層——具體形式是：不得出現第二個實作 `db/gen` 那批查詢方法的型別，也不得引入第二套 schema 定義。<br>（**不要點名 sqlc 只在某個選項下才生成的介面型別**——這個 repo 沒有開那個選項，那個型別不存在，而 `doc-identifier` 會擋下點名它的句子。）
+- **不得**為本模式手寫任何替代資料層——具體形式是：不得出現第二個實作 [sqlc 生成查詢](../../apps/platform/internal/foundation/persistence/db/gen/)方法的型別，也不得引入第二套 schema 定義。<br>（**不要點名 sqlc 只在某個選項下才生成的介面型別**——這個 repo 沒有開那個選項，那個型別不存在，而 `doc-identifier` 會擋下點名它的句子。）
 - 依據：[淨測試模式](../adr/README.md#淨測試模式)決策中對假資料層選項 A／B 的評估（量測與決策 1 由同一份文件延續）——`coder/coder` 走完這條路並於 2024-11 移除（PR #15291），理由是假實作與真 Postgres 行為分歧、部分測試只在假實作上驗證過。**本專案已三度被同一形狀的缺陷咬過，不再造第四個。**
 
 #### PORT-009：物件儲存的替身，以及它不涵蓋什麼
@@ -901,7 +914,7 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 - **不得以該替身作為 `SBX-008` 的證據。** 短效授權的三個性質（過期即失效、簽章不可竄改、GET 的票不能用來 PUT）**必須由一次對真 S3 相容服務的執行證明**，而該測試**必須被明文標記為不可 skip**——理由是這一類測試最常見的死法不是變紅，是在某次 CI 調整裡被安靜跳過（`restic` 的 `RESTIC_TEST_DISALLOW_SKIP` 是同一個問題的既有解法）。
 - presigned URL 的**生成與解析**可用純單元測試對字串斷言（效期參數、method、endpoint 覆寫），**不需要任何 server**；這一半與上一條是兩件事，不得互相取代。
 - **淨測試模式下不得聲稱提供短效授權。**（**改寫**：本條原本講的是瀏覽器自行產生 `blob:` URL 的形狀，[淨測試模式](../adr/README.md#淨測試模式)之後不再適用——瀏覽器拿到的是真後端發的 URL。）
- **但風險反而更隱蔽**：那個 URL **長得像 presigned 而承載不驗它**，所以「按下去有檔案出來」在該模式下不構成任何授權性質的證明。**這句話受 `PORT-003` 的揭露義務約束**，且它是上一條「不得作為 `SBX-008` 證據」在使用者介面上的同一件事。
+  **但風險反而更隱蔽**：那個 URL **長得像 presigned 而承載不驗它**，所以「按下去有檔案出來」在該模式下不構成任何授權性質的證明。**這句話受 `PORT-003` 的揭露義務約束**，且它是上一條「不得作為 `SBX-008` 證據」在使用者介面上的同一件事。
 
 #### PORT-010：乾淨模式的執行 Driver，以及它宣告自己不是什麼
 
@@ -1029,7 +1042,7 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 - `GET /me` 多一個必填的 `operator`（boolean）：呼叫者在 `OPERATOR_USER_IDS` 上為 `true`，否則為 `false`。它只決定前端畫不畫後台入口，**不是授權**。
 - 後台入口只出現在帳號選單（`AuthControls`），只有 `operator` 為 `true` 時才畫；不進主導覽列（[資訊架構 §0.1 R7](../design/information-architecture.md)）。
 - **真正擋人的是每一條 `/admin/...` 端點各自的 `RequireOperator`**：`member` 直接輸入 `/admin/*` 網址，看到的是一般的「這一頁現在不存在」；直接呼叫任一 `/admin/...` 端點一律 404。每一條新端點都在 `router.go` 逐條套上 `RequireOperator`，並列入 `authz_matrix_integration_test.go` 的路由表。
-- 淨測試模式（`DEV_LOGIN=1`）任何人都能以 operator 登入；`/admin/*` 每一頁頂端固定多一行字說明這件事。
+- 淨測試模式（`SKILLHUB_CLEAN_MODE=1`）搭配開發登入（`DEV_LOGIN=1`）時，任何人都能以 operator 身分登入；`/admin/*` 每一頁頂端固定多一行字說明這件事。
 
 #### OPS-002：以 email 找帳號
 
@@ -1188,7 +1201,7 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 允收準則：
 
 - Agent 只能提出動作登錄表裡、它被允許的動作；每個動作屬於唯讀、可逆、破壞性其中一級。
-- 提案帶預覽（會發生什麼、影響多少筆）、理由與逾期時間。破壞性動作每次都要營運者在後台核准；逾期未核准即作廢。
+- 提案帶預覽（會發生什麼、影響多少、處理單位與逐項批次上限）、理由與逾期時間。各項上限獨立適用，未設上限須明示；帳號與 Skill 的處理包含其關聯資料，上限不是資料庫總刪除列數。舊快照仍可讀，未記錄的單位與批次範圍不得推定。破壞性動作每次都要營運者在後台核准；逾期未核准即作廢。
 - 核准後由既有的實作執行，結果回寫提案；提出、核准、駁回、逾期、執行成功與失敗都寫稽核，核准者是營運者本人。
 - Agent 不能提出營運者本來就不能做的動作；登錄表的每一個動作都對應到一條既有的、受營運後台權力邊界管轄的實作。
 
@@ -1317,8 +1330,8 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 - 威脅優先序依「嚴重度 × 殘餘風險」排序，且每個里程碑結束複審一次。
 - 維護觸發條件明確：新增資產、新增 Provider、開放新的 egress 目的地、啟動 Local Runner 或遠端 MCP 時必須更新；引用的 ADR 被 `Superseded` 時同步改引用新 ADR。
 - **勾選前提**：Q15（匯入 SSRF 在 MVP 期間的歸屬）與 Q16（後 MVP 威脅不排入 M0–M4 是否為認可決定）已有負責人答覆。
- - **Q15 已裁定**：擴充 `SEC-003` 納入匯入抓取器防護，不另立需求 ID，理由與允收準則見該節；承接工作項 `03` `INGEST-014`。
- - **已答**：負責人追認「後 MVP 的 8 條威脅不排入 M0–M4」。**兩個勾選前提都有答覆，`03:SEC-001` 因此勾選。**
+- **Q15 已裁定**：擴充 `SEC-003` 納入匯入抓取器防護，不另立需求 ID，理由與允收準則見該節；承接工作項 `03` `INGEST-014`。
+- **已答**：負責人追認「後 MVP 的 8 條威脅不排入 M0–M4」。**兩個勾選前提都有答覆，`03:SEC-001` 因此勾選。**
 
 ### SEC-002：Sandbox 最低安全基線與阻擋條件
 
@@ -1333,18 +1346,19 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 - 每一項檢查都被 [m0/threat-model-and-sandbox-baseline.md](mvp/m0/threat-model-and-sandbox-baseline.md) **§5.6「基線的驗證方式」**的測試類型覆蓋（指威脅模型那份文件的 §5.6，不是本文件的 §5）；**M1 結束前不要求全數通過，M2 的 SelfHostedProvider 驗收必須全數通過**。
 - 六項門檻**已定值**（[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全)決策第二部分），每項的完整依據、量測點與違反時動作見該 ADR：
 
- | 檢查 | 值 | 量測點 | 違反時 |
- | --- | --- | --- | --- |
- | P-03 節點重建週期 | **7 天**滾動重建，另有事件觸發（gVisor 基準版本變更、逃逸疑慮、清理連續失敗） | 閘門 A 探針比對 `node_created_at` | 告警並排入重建；> 14 天由值班手動 drain |
- | P-04 gVisor 安全基準版本與更新 SLA | 基準 ＝ 上游 **N 或 N−1 且發佈 ≤ 90 天**；例行每月更新（隨節點重建）；CVE 應變：逃逸類 **24 h**（做不到即依 SEC-010 停用）、High **7 天**、Medium 以下隨例行。**24 h 自下述 cron 開出 issue 起算。** 維護者：平台維運負責人；來源檔 `infra/nodes/gvisor-baseline.txt` | **兩點**：①閘門 A 探針比對 `runsc --version`；②`.github/workflows/gvisor-baseline.yml` 每日比對上游 releases 與 security advisories，基準漂移或出現逃逸類 advisory 即開 issue | **阻擋**該節點加入池；已在池者 drain |
- | I-04 掃描結果有效期 | **30 天**，到期前 7 天告警 | GHCR 上隨 image digest 保存的掃描 attestation 的 `scanned_at` | 閘門 D：該 Image 不得發佈、不得被新 Run 引用 |
- | I-06 漏洞等級門檻與例外流程 | **可修的 Critical／High 一律阻擋且無豁免路徑**；無上游修復者逐項具名豁免（CVE ＋ 理由 ＋ 緩解層 ＋ 複審日），複審日 ＝ **`first_exempted_at`（該 CVE 首次被豁免的日期）** ＋ **90 天**，逾期即該次掃描結論失效並依 I-04 判為過期。批准者：產品負責人，形式為獨立的豁免清單變更 commit | `runtime-image` CI job | CI fail，Image 不得發佈 |
- | X-02 Reconciler 掃描頻率 | **每 5 分鐘**；年齡寬限**只適用於平台不認得的 sandbox**（5 分鐘，＝派工在途窗口），已辨識且已終態者**立即清除無寬限** | River periodic job 指標 | 停擺 > 10 分鐘 → 最高嚴重度告警並暫停新 Run 排入受影響節點池 |
- | X-03／X-04 遺留資源告警與暫停 | **告警**：同一 `provider_run_id` 連續 2 輪（10 分鐘）仍存在。**暫停**：單節點遺留 ≥ 該節點 slot 的 50%（下限 1 筆）→ drain 該節點（drain 期間暫停 P-03 例行滾動重建）；全池遺留 ≥ 總 slot 的 25%（**下限 2 筆**）→ 暫停整池派送。非 slot 類（Virtual Key、Network Rule）連續 3 輪撤銷失敗 → 最高嚴重度告警，**不暫停派送**；**物件短效授權不在此類**（預簽 URL 無撤銷手段，窗口上界＝簽發 TTL，屬明示殘餘風險） | Reconciler 的 in-flight orphan 表（`provider_run_id → first_seen_round`）＋ 分項失敗計數器 `gateway_revoke_failed`／`sandbox_destroy_failed`（**需新指標，`03` SBX-012**） | drain／暫停派送／SEC-010 |
+| 檢查                               | 值                                                                                                                                                                                                                                                                                                                                                                                                              | 量測點                                                                                                                                                                        | 違反時                                                       |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| P-03 節點重建週期                  | **7 天**滾動重建，另有事件觸發（gVisor 基準版本變更、逃逸疑慮、清理連續失敗）                                                                                                                                                                                                                                                                                                                                   | 閘門 A 探針比對 `node_created_at`                                                                                                                                             | 告警並排入重建；> 14 天由值班手動 drain                      |
+| P-04 gVisor 安全基準版本與更新 SLA | 基準 ＝ 上游 **N 或 N−1 且發佈 ≤ 90 天**；例行每月更新（隨節點重建）；CVE 應變：逃逸類 **24 h**（做不到即依 SEC-010 停用）、High **7 天**、Medium 以下隨例行。**24 h 自下述 cron 開出 issue 起算。** 維護者：平台維運負責人；來源檔 `infra/nodes/gvisor-baseline.txt`                                                                                                                                           | **兩點**：①閘門 A 探針比對 `runsc --version`；②`.github/workflows/gvisor-baseline.yml` 每日比對上游 releases 與 security advisories，基準漂移或出現逃逸類 advisory 即開 issue | **阻擋**該節點加入池；已在池者 drain                         |
+| I-04 掃描結果有效期                | **30 天**，到期前 7 天告警                                                                                                                                                                                                                                                                                                                                                                                      | GHCR 上隨 image digest 保存的掃描 attestation 的 `scanned_at`                                                                                                                 | 閘門 D：該 Image 不得發佈、不得被新 Run 引用                 |
+| I-06 漏洞等級門檻與例外流程        | **可修的 Critical／High 一律阻擋且無豁免路徑**；無上游修復者逐項具名豁免（CVE ＋ 理由 ＋ 緩解層 ＋ 複審日），複審日 ＝ **`first_exempted_at`（該 CVE 首次被豁免的日期）** ＋ **90 天**，逾期即該次掃描結論失效並依 I-04 判為過期。批准者：產品負責人，形式為獨立的豁免清單變更 commit                                                                                                                           | `runtime-image` CI job                                                                                                                                                        | CI fail，Image 不得發佈                                      |
+| X-02 Reconciler 掃描頻率           | **每 5 分鐘**；年齡寬限**只適用於平台不認得的 sandbox**（5 分鐘，＝派工在途窗口），已辨識且已終態者**立即清除無寬限**                                                                                                                                                                                                                                                                                           | River periodic job 指標                                                                                                                                                       | 停擺 > 10 分鐘 → 最高嚴重度告警並暫停新 Run 排入受影響節點池 |
+| X-03／X-04 遺留資源告警與暫停      | **告警**：同一 `provider_run_id` 連續 2 輪（10 分鐘）仍存在。**暫停**：單節點遺留 ≥ 該節點 slot 的 50%（下限 1 筆）→ drain 該節點（drain 期間暫停 P-03 例行滾動重建）；全池遺留 ≥ 總 slot 的 25%（**下限 2 筆**）→ 暫停整池派送。非 slot 類（Virtual Key、Network Rule）連續 3 輪撤銷失敗 → 最高嚴重度告警，**不暫停派送**；**物件短效授權不在此類**（預簽 URL 無撤銷手段，窗口上界＝簽發 TTL，屬明示殘餘風險） | Reconciler 的 in-flight orphan 表（`provider_run_id → first_seen_round`）＋ 分項失敗計數器 `gateway_revoke_failed`／`sandbox_destroy_failed`（**需新指標，`03` SBX-012**）    | drain／暫停派送／SEC-010                                     |
 
- **量測落地狀態**：I-03／I-04 的落點是 **GHCR**（見[Repo 結構、CI 與驗證層](../adr/README.md#repo-結構ci-與驗證層)）；`03:SBX-011` 與 `03:SBX-012` 皆已勾：<br>①**SBX-011**：`.github/workflows/runtime-image.yml` 在四道閘門全過之後 push 至 `ghcr.io/arthurc02/skillhub-runtime-agent-sdk`，再以 `actions/attest-sbom` 掛 **SPDX SBOM（I-03）**、`actions/attest` 掛 **in-toto vulns predicate（I-04，含機器可讀的 `scanned_at` 與 `fixable_critical_high`）** 到推上去的 digest，`push-to-registry: true` 使其成為 OCI referrer；另有每週 `rescan` job 對**已發佈的那個 digest** 重掃並重新 attest。<br>②**SBX-012**：migration `0021_reconciler_orphan_sightings` 的 in-flight orphan 表（連續輪次語意，本輪沒看到就刪列）＋ `skillhub_gateway_revoke_failed_total`／`skillhub_sandbox_destroy_failed_total{provider}`／`skillhub_orphan_sandbox_persistent{provider}`。
+**量測落地狀態**：I-03／I-04 的落點是 **GHCR**（見[Repo 結構、CI 與驗證層](../adr/README.md#repo-結構ci-與驗證層)）；`03:SBX-011` 與 `03:SBX-012` 皆已勾：<br>①**SBX-011**：`.github/workflows/runtime-image.yml` 在四道閘門全過之後 push 至 `ghcr.io/arthurc02/skillhub-runtime-agent-sdk`，再以 `actions/attest-sbom` 掛 **SPDX SBOM（I-03）**、`actions/attest` 掛 **in-toto vulns predicate（I-04，含機器可讀的 `scanned_at` 與 `fixable_critical_high`）** 到推上去的 digest，`push-to-registry: true` 使其成為 OCI referrer；另有每週 `rescan` job 對**已發佈的那個 digest** 重掃並重新 attest。<br>②**SBX-012**：migration `0021_reconciler_orphan_sightings` 的 in-flight orphan 表（連續輪次語意，本輪沒看到就刪列）＋ `skillhub_gateway_revoke_failed_total`／`skillhub_sandbox_destroy_failed_total{provider}`／`skillhub_orphan_sandbox_persistent{provider}`。
 
- **重新判定 I-03／I-04／X-03／X-04：前置條件已成立，判定仍待真機——四項都不改記為自動通過。** 理由逐條，不是保守：<br>• **I-03／I-04**：可自動判定的是**流水線側**（過不了 I-06 的映像到不了 registry，attestation 隨 digest 存在）。閘門判的卻是**節點上跑的那個映像**，而**閘門 A 的節點准入探針要在真實節點上查得到這兩份 attestation**——那一步逐字記在 `03:SBX-002` 的「仍不勾的唯一原因」，屬部署批（`SEC-009` 前置條件①）。另外 **I-04 的「到期前 7 天告警」發送端未接**（`03:SBX-011` 自己明說：判定材料在 attestation 裡，讀它並叫人是探針的工作）。<br>• **X-03／X-04**：指標與 orphan 表都在，`infra/observability/alerts.yml` 的規則也已升為正式形式，**但 drain 與暫停派送這兩條路徑在真實節點上一次都沒有被執行過**——`SEC-009` 的 T7 之所以要求「人工注入假遺留資源」，理由逐字就是「否則 X-04 的 drain 與暫停路徑沒有任何測項會執行到」。<br>**改寫後的規則**：原句的「兩者完成前不得記為自動通過」已滿足；**接續的條件是 `SEC-009` 的部署期驗收（T7、T10 與前置條件①）**，在那之前這四項一律記為 `unknown`，而依 `SEC-009` 的通過判準 **`unknown` ＝ fail**。
+**重新判定 I-03／I-04／X-03／X-04：前置條件已成立，判定仍待真機——四項都不改記為自動通過。** 理由逐條，不是保守：<br>• **I-03／I-04**：可自動判定的是**流水線側**（過不了 I-06 的映像到不了 registry，attestation 隨 digest 存在）。閘門判的卻是**節點上跑的那個映像**，而**閘門 A 的節點准入探針要在真實節點上查得到這兩份 attestation**——那一步逐字記在 `03:SBX-002` 的「仍不勾的唯一原因」，屬部署批（`SEC-009` 前置條件①）。另外 **I-04 的「到期前 7 天告警」發送端未接**（`03:SBX-011` 自己明說：判定材料在 attestation 裡，讀它並叫人是探針的工作）。<br>• **X-03／X-04**：指標與 orphan 表都在，`infra/observability/alerts.yml` 的規則也已升為正式形式，**但 drain 與暫停派送這兩條路徑在真實節點上一次都沒有被執行過**——`SEC-009` 的 T7 之所以要求「人工注入假遺留資源」，理由逐字就是「否則 X-04 的 drain 與暫停路徑沒有任何測項會執行到」。<br>**改寫後的規則**：原句的「兩者完成前不得記為自動通過」已滿足；**接續的條件是 `SEC-009` 的部署期驗收（T7、T10 與前置條件①）**，在那之前這四項一律記為 `unknown`，而依 `SEC-009` 的通過判準 **`unknown` ＝ fail**。
+
 - **已成立**：Q1 節點編排採 compose-per-VM（一節點一個 `sandboxd`，不裝叢集排程器）；Q2 節點為**執行平面單租戶**（節點只承載不受信任工作負載，不與應用混排；同節點多 Run 併存，橫向風險為明示的殘餘風險）；Q3 沙箱層 egress 採 nftables default-deny ＋節點固定 DNS 解析器，允許清單存於 `infra/egress/allowlist.yaml` 並有變更、複審與記錄流程。三者見[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全)第一部分。
 - **定值與有答案 ≠ 46 項全過。** 本需求仍未完全符合，**但不勾的理由只剩一個**：46 項基線尚未經 SEC-009 全數驗證。<br>**閘門 B 的四項額外阻擋都已落地**：權限摘要未確認在 `preflight.go`、能力超出 Provider 在 `schedule.go`，靜態掃描等級判斷與 Workspace 並行上限在 `apps/platform/internal/trial/execution/specification.go`（`requireScanNotBlocking` 重新掃描套件位元組、`requireRunSlot` 取並行上限，由 `service.go` 在建立 Run 的交易裡逐條呼叫），四者都 fail-closed。
 
@@ -1457,11 +1471,11 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 
 **(1) 嚴重度分級表**
 
-| 級別 | 判準（任一成立） | 自動動作（不等人） | 人的響應 |
-| --- | --- | --- | --- |
-| **P1** 停止服務 | 逃逸疑慮；P-02 探針偵測到 Sandbox → 核心資料庫連線（`SEC-008`，架構回歸訊號）；`TraceMaskingStopped`（遮罩器靜默失效，NFR-002 無其他偵測器）；隔離技術逃逸類 CVE 揭露（P-04）；Reconciler 停擺 > 10 分鐘（X-02） | **立即停止派送新 Run**（一鍵停用 `SelfHostedProvider`）並保留現場；受影響節點 drain | 1 小時內接手，走對應 runbook |
-| **P2** 降級但可服務 | 遺留資源達 X-03／X-04 的告警或暫停門檻；非 slot 類（Virtual Key／Network Rule）連續 3 輪撤銷失敗；清理連續失敗；Provider 長時間不可用；掃描結果過期（I-04）而 Image 仍被引用 | 依 [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) 各項既有動作（drain／暫停整池／阻擋發佈），不停整個平台 | 1 個工作日內處置 |
-| **P3** 需追蹤不需中斷 | gVisor 基準漂移 issue；掃描到期前 7 天告警；節點重建逾期（> 14 天）；門檻類告警首次觸發 | 開 issue | 下一次例行維護 |
+| 級別                  | 判準（任一成立）                                                                                                                                                                                                 | 自動動作（不等人）                                                                                                           | 人的響應                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **P1** 停止服務       | 逃逸疑慮；P-02 探針偵測到 Sandbox → 核心資料庫連線（`SEC-008`，架構回歸訊號）；`TraceMaskingStopped`（遮罩器靜默失效，NFR-002 無其他偵測器）；隔離技術逃逸類 CVE 揭露（P-04）；Reconciler 停擺 > 10 分鐘（X-02） | **立即停止派送新 Run**（一鍵停用 `SelfHostedProvider`）並保留現場；受影響節點 drain                                          | 1 小時內接手，走對應 runbook |
+| **P2** 降級但可服務   | 遺留資源達 X-03／X-04 的告警或暫停門檻；非 slot 類（Virtual Key／Network Rule）連續 3 輪撤銷失敗；清理連續失敗；Provider 長時間不可用；掃描結果過期（I-04）而 Image 仍被引用                                     | 依 [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) 各項既有動作（drain／暫停整池／阻擋發佈），不停整個平台 | 1 個工作日內處置             |
+| **P3** 需追蹤不需中斷 | gVisor 基準漂移 issue；掃描到期前 7 天告警；節點重建逾期（> 14 天）；門檻類告警首次觸發                                                                                                                          | 開 issue                                                                                                                     | 下一次例行維護               |
 
 **分級的唯一升級規則**：不確定屬 P1 或 P2 時**一律以 P1 處理**——P1 的代價是停止派送（可回復），誤判為 P2 的代價是繼續讓不受信任的工作負載執行（不可回復）。
 
@@ -1504,24 +1518,24 @@ Skill 執行時可以用平台的兩個工具補 Context：提問工具把只有
 - **受限狀態隨 Fork 傳播**：Fork 是同一批素材的另一份副本，旗標於 Fork 當下複製（`WS-001` 已要求 Fork 保留 License 關係，這是同一條理由）。未傳播即等於「Fork 一次就解除」。
 - **未知的原因碼一律視為受限**（fail-closed）：若原因碼不在已知清單內，仍受限並顯示通用說明——否則審查紀錄裡的一個錯字就是解鎖手段。
 - **旗標可解除**：終判允許後，把該欄位設回 NULL 即恢復；因此它不放在不可變的 `skill_versions` 上（鐵律 4）。
-- 
- >
- > **取代（[`05` R-77](05-pending-rulings.md)、[營運後台](../adr/README.md#營運後台)）**：「不做管理 UI」這半句不再成立——管理 UI 放在 `apps/web` 的 `/admin/*`，需求見 §4.12（`OPS-001`～`OPS-007`）。前半句照舊：operator 仍由部署設定 `OPERATOR_USER_IDS` 決定，`member` 呼叫這兩個端點仍一律 404；下面的 curl 仍然可用，只是不再是唯一的操作方式。
- >
- > ```bash
- > # 設定受限（reason 必須是平台認得的原因碼，目前只有 license-review；note 必填）
- > curl -X PUT -b "$COOKIE" -H 'Content-Type: application/json' \
- > -d '{"reason":"license-review","note":"anthropics/skills 條款待法務終判"}' \
- > https://<host>/admin/skills/<skill_id>/restriction
- >
- > # 解除（note 必填：解除同樣是需要交代的 operator 動作）
- > curl -X DELETE -b "$COOKIE" -H 'Content-Type: application/json' \
- > -d '{"note":"法務判定允許，恢復全文與試跑"}' \
- > https://<host>/admin/skills/<skill_id>/restriction
- > ```
- >
- > **兩者皆冪等**：重設同一原因碼回 200（並回報前一個狀態）、解除本來就沒有的限制回 204；兩種情況都照樣寫 audit event，因為「操作者做了這個動作」本身就是要留的事實。
- > **暫停沿 Fork 血統生效**（[`05` R-111](05-pending-rulings.md)）：端點只寫那一筆，但下載、打包、發佈、曝光、試跑與評估讀到的限制是「自己的，或沿 Fork 來源往上最近一個祖先的」，所以暫停之前就存在的 Fork（含 Fork 的 Fork）也一起受限，解除時一起恢復；不寫入別人的資料列。有一條測試證明：父或祖父任一層暫停時 Fork 的下載都被扣住，兩層都解除後恢復。`tools/content/restrict-anthropic-sa-display.sql` 仍保留，用途只剩全新部署時對那四筆目錄項下第一道暫停。
+-
+
+> **取代（[`05` R-77](05-pending-rulings.md)、[營運後台](../adr/README.md#營運後台)）**：「不做管理 UI」這半句不再成立——管理 UI 放在 `apps/web` 的 `/admin/*`，需求見 §4.12（`OPS-001`～`OPS-007`）。前半句照舊：operator 仍由部署設定 `OPERATOR_USER_IDS` 決定，`member` 呼叫這兩個端點仍一律 404；下面的 curl 仍然可用，只是不再是唯一的操作方式。
+>
+> ```bash
+> # 設定受限（reason 必須是平台認得的原因碼，目前只有 license-review；note 必填）
+> curl -X PUT -b "$COOKIE" -H 'Content-Type: application/json' \
+> -d '{"reason":"license-review","note":"anthropics/skills 條款待法務終判"}' \
+> https://<host>/admin/skills/<skill_id>/restriction
+>
+> # 解除（note 必填：解除同樣是需要交代的 operator 動作）
+> curl -X DELETE -b "$COOKIE" -H 'Content-Type: application/json' \
+> -d '{"note":"法務判定允許，恢復全文與試跑"}' \
+> https://<host>/admin/skills/<skill_id>/restriction
+> ```
+>
+> **兩者皆冪等**：重設同一原因碼回 200（並回報前一個狀態）、解除本來就沒有的限制回 204；兩種情況都照樣寫 audit event，因為「操作者做了這個動作」本身就是要留的事實。
+> **暫停沿 Fork 血統生效**（[`05` R-111](05-pending-rulings.md)）：端點只寫那一筆，但下載、打包、發佈、曝光、試跑與評估讀到的限制是「自己的，或沿 Fork 來源往上最近一個祖先的」，所以暫停之前就存在的 Fork（含 Fork 的 Fork）也一起受限，解除時一起恢復；不寫入別人的資料列。有一條測試證明：父或祖父任一層暫停時 Fork 的下載都被扣住，兩層都解除後恢復。`tools/content/restrict-anthropic-sa-display.sql` 仍保留，用途只剩全新部署時對那四筆目錄項下第一道暫停。
 
 ### SEC-013：OWASP Top 10 for LLM 對照與注入攻擊集
 

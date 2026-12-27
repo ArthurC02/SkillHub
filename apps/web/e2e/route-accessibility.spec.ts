@@ -15,6 +15,7 @@ for (const [name, url] of ROUTES) {
       await page.emulateMedia({ colorScheme: view.colorScheme, reducedMotion: "reduce" });
       await page.setViewportSize({ width: view.width, height: 900 });
       await page.goto(url);
+      await expect(page.getByRole("group", { name: "目前 Workspace", exact: true })).toHaveCount(1);
       await expect(page.locator("main h1")).toBeVisible();
       await expect(page.locator("[data-loading]")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
@@ -33,9 +34,6 @@ for (const [name, url] of ROUTES) {
           contentType: "image/png",
         });
       }
-      expect(await page.getByRole("group", { name: "目前 Workspace", exact: true }).count()).toBe(
-        1,
-      );
       expect(
         results.violations.map(({ id, nodes }) => ({
           id,

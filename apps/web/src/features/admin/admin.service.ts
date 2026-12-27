@@ -380,10 +380,33 @@ export function useDispatchHalt(method: "PUT" | "DELETE") {
   });
 }
 
+export async function getModelBudgets(): Promise<{ budgets: ModelCallBudget[] }> {
+  const result = await apiFetch<unknown>("/admin/model-budgets");
+  if (!result || typeof result !== "object" || Array.isArray(result))
+    throw new Error("Invalid model budgets response");
+  const response = result as { budgets?: unknown };
+  if (!Array.isArray(response.budgets) || !response.budgets.every(isModelCallBudget))
+    throw new Error("Invalid model budgets response");
+  return result as { budgets: ModelCallBudget[] };
+}
+
+function isModelCallBudget(value: unknown): value is ModelCallBudget {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const budget = value as Partial<ModelCallBudget>;
+  return (
+    typeof budget.kind === "string" &&
+    [budget.default_seconds, budget.min_seconds, budget.max_seconds].every(Number.isSafeInteger) &&
+    (budget.seconds === null || Number.isSafeInteger(budget.seconds)) &&
+    (budget.reason === null || typeof budget.reason === "string") &&
+    (budget.set_at === null ||
+      (typeof budget.set_at === "string" && Number.isFinite(Date.parse(budget.set_at))))
+  );
+}
+
 export function useModelBudgets() {
   return useQuery({
     queryKey: queryKeys.admin.modelBudgets,
-    queryFn: () => apiFetch<{ budgets: ModelCallBudget[] }>("/admin/model-budgets"),
+    queryFn: getModelBudgets,
     enabled: useOperator(),
   });
 }
@@ -392,10 +415,7 @@ export function useModelBudgetChange(method: "PUT" | "DELETE") {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ kind, ...body }: { kind: string; reason: string; seconds?: number }) =>
-      apiFetch<ModelCallBudget | undefined>(
-        `/admin/model-budgets/${encodeURIComponent(kind)}`,
-        send(method, body),
-      ),
+      apiFetch<unknown>(`/admin/model-budgets/${encodeURIComponent(kind)}`, send(method, body)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.modelBudgets }),
   });
 }
@@ -431,14 +451,53 @@ export function useRosters() {
 
 const AUDIT_PAGE = 50;
 
+type OperatorAuditPage = { events: OperatorAuditEvent[]; next_cursor?: string };
+
+export async function getOperatorAuditLog(cursor: string): Promise<OperatorAuditPage> {
+  const result = await apiFetch<unknown>(
+    `/admin/audit-log?limit=${AUDIT_PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+  if (!isOperatorAuditPage(result)) throw new Error("Invalid audit log response");
+  return result;
+}
+
+function isOperatorAuditPage(value: unknown): value is OperatorAuditPage {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const page = value as Partial<OperatorAuditPage>;
+  return (
+    Array.isArray(page.events) &&
+    page.events.every(isOperatorAuditEvent) &&
+    (page.next_cursor === undefined ||
+      (typeof page.next_cursor === "string" && page.next_cursor.length > 0))
+  );
+}
+
+function isOperatorAuditEvent(value: unknown): value is OperatorAuditEvent {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const event = value as Partial<OperatorAuditEvent>;
+  return (
+    ["person", "agent", "system"].includes(event.actor_kind ?? "") &&
+    [event.actor_user_id, event.actor_agent_id, event.resource_id, event.workspace_id].every(
+      (id) =>
+        id === null ||
+        (typeof id === "string" &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)),
+    ) &&
+    typeof event.action === "string" &&
+    typeof event.resource_type === "string" &&
+    typeof event.occurred_at === "string" &&
+    Number.isFinite(Date.parse(event.occurred_at)) &&
+    event.metadata !== null &&
+    typeof event.metadata === "object" &&
+    !Array.isArray(event.metadata)
+  );
+}
+
 export function useOperatorAuditLog() {
   return useInfiniteQuery({
     queryKey: queryKeys.admin.auditLog,
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      apiFetch<{ events: OperatorAuditEvent[]; next_cursor?: string }>(
-        `/admin/audit-log?limit=${AUDIT_PAGE}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`,
-      ),
+    queryFn: ({ pageParam }) => getOperatorAuditLog(pageParam),
     getNextPageParam: (last) => last.next_cursor,
     enabled: useOperator(),
   });
@@ -1070,7 +1129,13 @@ export type PlatformAgentProposalDetail = PlatformAgentProposal & {
   run_id: string;
   cites: string[];
   preview: {
-    counts: { key: string; count: number; at_most: boolean }[];
+    counts: {
+      key: string;
+      count: number;
+      at_most: boolean;
+      unit?: string;
+      batch_limit?: number;
+    }[];
     batch_limit?: number;
   };
   decided_by_user_id?: string;
@@ -1082,23 +1147,102 @@ export type PlatformAgentProposalDetail = PlatformAgentProposal & {
 
 export type ProposalQueueView = "proposed" | "processing" | "closed";
 
+function isProposalUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+function isPlatformAgentProposal(value: unknown): value is PlatformAgentProposal {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proposal = value as Partial<PlatformAgentProposal>;
+  return (
+    isProposalUuid(proposal.id) &&
+    [proposal.agent, proposal.action, proposal.reason].every((text) => typeof text === "string") &&
+    ["read_only", "reversible", "destructive"].includes(proposal.tier ?? "") &&
+    ["proposed", "approved", "rejected", "expired", "running", "succeeded", "failed"].includes(
+      proposal.status ?? "",
+    ) &&
+    [proposal.proposed_at, proposal.expires_at].every(
+      (at) => typeof at === "string" && Number.isFinite(Date.parse(at)),
+    ) &&
+    (proposal.finished_at === undefined ||
+      (typeof proposal.finished_at === "string" &&
+        Number.isFinite(Date.parse(proposal.finished_at))))
+  );
+}
+
+function isProposalPreview(value: unknown): value is PlatformAgentProposalDetail["preview"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const preview = value as Partial<PlatformAgentProposalDetail["preview"]>;
+  return (
+    Array.isArray(preview.counts) &&
+    preview.counts.every((item: unknown) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+      const count = item as Partial<PlatformAgentProposalDetail["preview"]["counts"][number]>;
+      return (
+        typeof count.key === "string" &&
+        Number.isSafeInteger(count.count) &&
+        typeof count.at_most === "boolean" &&
+        (count.unit === undefined ||
+          (typeof count.unit === "string" && count.unit.trim().length > 0)) &&
+        (count.batch_limit === undefined ||
+          (count.unit !== undefined &&
+            Number.isInteger(count.batch_limit) &&
+            count.batch_limit >= 1 &&
+            count.batch_limit <= 2147483647))
+      );
+    }) &&
+    (preview.batch_limit === undefined || Number.isSafeInteger(preview.batch_limit))
+  );
+}
+
+export async function getPlatformAgentProposals(
+  view: ProposalQueueView,
+  offset: number,
+): Promise<{ proposals: PlatformAgentProposal[]; total: number }> {
+  const result = await apiFetch<unknown>(`/admin/agents/proposals?view=${view}&offset=${offset}`);
+  if (!result || typeof result !== "object" || Array.isArray(result))
+    throw new Error("Invalid proposal queue response");
+  const page = result as { proposals?: unknown; total: number };
+  if (
+    !Array.isArray(page.proposals) ||
+    !page.proposals.every(isPlatformAgentProposal) ||
+    !Number.isSafeInteger(page.total) ||
+    page.total < 0 ||
+    (page.proposals.length > 0 && offset + page.proposals.length > page.total)
+  )
+    throw new Error("Invalid proposal queue response");
+  return result as { proposals: PlatformAgentProposal[]; total: number };
+}
+
+export async function getPlatformAgentProposal(id: string): Promise<PlatformAgentProposalDetail> {
+  const result = await apiFetch<unknown>(`/admin/agents/proposals/${encodeURIComponent(id)}`);
+  const detail = result as Partial<PlatformAgentProposalDetail>;
+  if (
+    !isPlatformAgentProposal(result) ||
+    result.id.toLowerCase() !== id.toLowerCase() ||
+    !isProposalUuid(detail.run_id) ||
+    !Array.isArray(detail.cites) ||
+    !detail.cites.every((cite) => typeof cite === "string") ||
+    !isProposalPreview(detail.preview) ||
+    !isAgentActor(detail.decided_by_user_id) ||
+    ![detail.decided_at, detail.started_at].every(
+      (at) => at === undefined || (typeof at === "string" && Number.isFinite(Date.parse(at))),
+    ) ||
+    ![detail.decision_note, detail.outcome].every(
+      (text) => text === undefined || typeof text === "string",
+    )
+  )
+    throw new Error("Invalid proposal detail response");
+  return result as PlatformAgentProposalDetail;
+}
+
 export function usePlatformAgentProposals(view: ProposalQueueView = "proposed", offset = 0) {
   return useQuery({
     queryKey: queryKeys.admin.agentProposalPage(view, offset),
-    queryFn: () =>
-      apiFetch<{ proposals: PlatformAgentProposal[]; total: number }>(
-        `/admin/agents/proposals?view=${view}&offset=${offset}`,
-      ).then((page) => {
-        if (
-          !Array.isArray(page.proposals) ||
-          !Number.isSafeInteger(page.total) ||
-          page.total < 0 ||
-          (page.proposals.length > 0 && offset + page.proposals.length > page.total)
-        ) {
-          throw new Error("proposal queue response is incomplete");
-        }
-        return page;
-      }),
+    queryFn: () => getPlatformAgentProposals(view, offset),
     enabled: useOperator(),
   });
 }
@@ -1106,8 +1250,7 @@ export function usePlatformAgentProposals(view: ProposalQueueView = "proposed", 
 export function usePlatformAgentProposal(id: string) {
   return useQuery({
     queryKey: queryKeys.admin.agentProposal(id),
-    queryFn: () =>
-      apiFetch<PlatformAgentProposalDetail>(`/admin/agents/proposals/${encodeURIComponent(id)}`),
+    queryFn: () => getPlatformAgentProposal(id),
     enabled: useOperator(),
   });
 }

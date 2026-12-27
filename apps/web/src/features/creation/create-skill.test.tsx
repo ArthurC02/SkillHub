@@ -1,4 +1,4 @@
-import { ME as PROFILE } from "../../testing/fixtures/platform";
+import { CREDIT_BALANCE, ME as PROFILE } from "../../testing/fixtures/platform";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -110,7 +110,7 @@ function creationRoute(seen: string[], sessions = [SESSION], onCreate?: (id: str
   return (path: string, init?: RequestInit) => {
     seen.push(path);
     if (path === "/creation-sessions/limits") return json(LIMITS);
-    if (path === "/me/credits") return json({ error: "not found" }, 404);
+    if (path === "/me/credits") return json(CREDIT_BALANCE);
     if (path === "/creation-sessions") {
       if (init?.method === "POST") {
         created = { ...SESSION, id: (JSON.parse(String(init.body)) as { id: string }).id };

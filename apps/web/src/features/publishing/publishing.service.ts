@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiFetch,
   ApiError,
@@ -10,7 +10,11 @@ import type { DeclarableLicense, OwnerCatalogExposureStateEnum } from "@skillhub
 import type { CategorizedFindings, Labelled } from "../../core/api/types";
 import { readPublicPublication } from "./public-publication.model";
 import { readOwnerPublications } from "./owner-publications.model";
-import { readOwnPublication, readOwnPublisher } from "./owner-publication.model";
+import {
+  readOwnPublication,
+  readOwnPublisher,
+  readPublicationWrite,
+} from "./owner-publication.model";
 import { readOwnBundleOverview, readOwnBundles } from "./owner-bundles.model";
 import { AcquisitionResultUnknown, readAcquisition } from "./acquisition.model";
 
@@ -188,12 +192,17 @@ export function useOwnPublications(enabled = true) {
 export function useRegisterPublisher() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) =>
-      apiFetch<Publisher>("/me/publisher", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      }),
+    mutationFn: async (name: string) => {
+      const publisher = readOwnPublisher(
+        await apiFetch<unknown>("/me/publisher", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name }),
+        }),
+      );
+      if (publisher.name !== name) throw new Error("無法確認註冊回應中的發佈者名稱。");
+      return publisher;
+    },
     onSettled: (_, error) => {
       if (error instanceof SessionNotReadyError) return;
       void client.invalidateQueries({ queryKey: queryKeys.publishing.publisher });
@@ -205,9 +214,18 @@ export function useOwnPublication(skillId: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.publishing.ownPublication(skillId),
     queryFn: async () =>
-      readOwnPublication(await apiFetch<unknown>(`/skills/${skillId}/publication`)),
+      readOwnPublication(await apiFetch<unknown>(`/skills/${skillId}/publication`), "skill"),
     enabled: skillId.length > 0 && enabled,
   });
+}
+
+export function useRefreshPublicationVersion(skillId: string) {
+  const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: queryKeys.skills.versions(skillId) }),
+      client.invalidateQueries({ queryKey: queryKeys.publishing.ownPublication(skillId) }),
+    ]);
 }
 
 export interface PublishRequest {
@@ -220,17 +238,20 @@ export interface PublishRequest {
 export function usePublish(skillId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, versionId, rightsAttested, declaredLicense }: PublishRequest) =>
-      apiFetch<Publication>(`/skills/${skillId}/publication`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          version_id: versionId,
-          rights_attested: rightsAttested,
-          declared_license: declaredLicense || undefined,
+    mutationFn: async ({ name, versionId, rightsAttested, declaredLicense }: PublishRequest) =>
+      readPublicationWrite(
+        await apiFetch<unknown>(`/skills/${skillId}/publication`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            version_id: versionId,
+            rights_attested: rightsAttested,
+            declared_license: declaredLicense || undefined,
+          }),
         }),
-      }),
+        { kind: "skill", status: "published", name, version: versionId },
+      ),
     onSettled: (_, error) => {
       if (error instanceof SessionNotReadyError) return;
       return Promise.all([
@@ -244,7 +265,11 @@ export function usePublish(skillId: string) {
 export function useDelist(skillId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => apiFetch<Publication>(`/skills/${skillId}/publication`, { method: "DELETE" }),
+    mutationFn: async () =>
+      readPublicationWrite(
+        await apiFetch<unknown>(`/skills/${skillId}/publication`, { method: "DELETE" }),
+        { kind: "skill", status: "delisted" },
+      ),
     onSettled: (_, error) => {
       if (error instanceof SessionNotReadyError) return;
       return Promise.all([
@@ -347,15 +372,30 @@ export interface PublishBundleRequest {
   rightsAttested?: boolean;
 }
 
+export function usePendingBundlePublications(bundle?: string) {
+  return (
+    useIsMutating({
+      mutationKey:
+        bundle === undefined
+          ? queryKeys.publishing.bundlePublicationWrites
+          : queryKeys.publishing.bundlePublicationWrite(bundle),
+    }) > 0
+  );
+}
+
 export function usePublishBundle(bundle: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, version, rightsAttested }: PublishBundleRequest) =>
-      apiFetch<Publication>(`/me/bundles/${bundle}/publication`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, version, rights_attested: rightsAttested }),
-      }),
+    mutationKey: queryKeys.publishing.bundlePublicationWrite(bundle),
+    mutationFn: async ({ name, version, rightsAttested }: PublishBundleRequest) =>
+      readPublicationWrite(
+        await apiFetch<unknown>(`/me/bundles/${bundle}/publication`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, version, rights_attested: rightsAttested }),
+        }),
+        { kind: "bundle", status: "published", name, version },
+      ),
     onSettled: (_, error) => {
       if (error instanceof SessionNotReadyError) return;
       return client.invalidateQueries({ queryKey: queryKeys.publishing.bundleOverview });
@@ -366,8 +406,12 @@ export function usePublishBundle(bundle: string) {
 export function useDelistBundle(bundle: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      apiFetch<Publication>(`/me/bundles/${bundle}/publication`, { method: "DELETE" }),
+    mutationKey: queryKeys.publishing.bundlePublicationWrite(bundle),
+    mutationFn: async () =>
+      readPublicationWrite(
+        await apiFetch<unknown>(`/me/bundles/${bundle}/publication`, { method: "DELETE" }),
+        { kind: "bundle", status: "delisted" },
+      ),
     onSettled: (_, error) => {
       if (error instanceof SessionNotReadyError) return;
       return client.invalidateQueries({ queryKey: queryKeys.publishing.bundleOverview });

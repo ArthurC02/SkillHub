@@ -4,7 +4,7 @@ import { ApiError, isLastingReadFailure } from "../../../core/api/client";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { continuationRoomOf, useRun, useRunDetailFollowsTrace } from "../runs.service";
+import { useRun, useRunDetailFollowsTrace } from "../runs.service";
 import { InFlight } from "./components/InFlight";
 import { useTrace, type TraceSummary } from "../trace.service";
 import { EvaluationPanel } from "../evaluation/EvaluationPanel";
@@ -30,18 +30,23 @@ function RunSourceContext({
       <strong>這次試跑的來源</strong>
       <ul className="chip-row">
         <li>
-          <Link to="/skills/$skillId" params={{ skillId }}>
+          <Link tabIndex={0} to="/skills/$skillId" params={{ skillId }}>
             來源小工具
           </Link>
         </li>
         <li>
-          <Link to="/skills/$skillId/versions/$versionId" params={{ skillId, versionId }}>
+          <Link
+            tabIndex={0}
+            to="/skills/$skillId/versions/$versionId"
+            params={{ skillId, versionId }}
+          >
             來源 Version
           </Link>
         </li>
         {testCaseId && (
           <li>
             <Link
+              tabIndex={0}
               to="/lab/test-cases/$testCaseId"
               params={{ testCaseId }}
               search={{ version: versionId }}
@@ -55,7 +60,17 @@ function RunSourceContext({
   );
 }
 
-function RunWorkspaceRail({ runId, status }: { runId: string; status?: string }) {
+function RunWorkspaceRail({
+  runId,
+  status,
+  cancelRequestedAt,
+  cancelRecordUnconfirmed,
+}: {
+  runId: string;
+  status?: string;
+  cancelRequestedAt?: string;
+  cancelRecordUnconfirmed: boolean;
+}) {
   return (
     <aside className="run-workspace-rail" aria-label="試跑紀錄操作與區段導覽">
       <section>
@@ -63,22 +78,34 @@ function RunWorkspaceRail({ runId, status }: { runId: string; status?: string })
         <nav aria-label="試跑結果導覽">
           <ul className="run-section-nav">
             <li>
-              <a href="#run-decision">任務判定</a>
+              <a tabIndex={0} href="#run-decision">
+                任務判定
+              </a>
             </li>
             <li>
-              <a href="#run-trace">執行紀錄</a>
+              <a tabIndex={0} href="#run-trace">
+                執行紀錄
+              </a>
             </li>
             <li>
-              <a href="#run-artifacts">產出</a>
+              <a tabIndex={0} href="#run-artifacts">
+                產出
+              </a>
             </li>
           </ul>
         </nav>
         <p>
-          <Link to="/runs/$runId/compare" params={{ runId }}>
+          <Link tabIndex={0} to="/runs/$runId/compare" params={{ runId }}>
             與另一個試跑比較
           </Link>
         </p>
-        <CancelRunControl runId={runId} status={status} />
+        <CancelRunControl
+          key={runId}
+          runId={runId}
+          status={status}
+          cancelRequestedAt={cancelRequestedAt}
+          recordUnconfirmed={cancelRecordUnconfirmed}
+        />
       </section>
     </aside>
   );
@@ -87,7 +114,7 @@ function RunWorkspaceRail({ runId, status }: { runId: string; status?: string })
 function retainedQuestions(runId: string, query: UseQueryResult<TraceSummary>) {
   const data = query.data;
   if (
-    data?.run_id !== runId ||
+    data?.run_id.toLowerCase() !== runId.toLowerCase() ||
     data.status !== "succeeded" ||
     unauthenticated(query.error) ||
     isLastingReadFailure(query.error)
@@ -102,6 +129,7 @@ export function RunTrace() {
   const [mode, setMode] = useState<"general" | "advanced">(linkedEvents ? "advanced" : "general");
   const run = useRun(runId);
   const general = useTrace(runId, "general");
+  const generalPaused = general.fetchStatus === "paused";
   const readableRun = run.error ? undefined : run.data;
   const readableTrace = general.error ? undefined : general.data;
   const runGone = run.error instanceof ApiError && run.error.status === 404 && !run.data;
@@ -126,6 +154,7 @@ export function RunTrace() {
           what="這次試跑"
           retry={runGone ? undefined : () => void run.refetch()}
           retrying={run.isFetching}
+          paused={run.fetchStatus === "paused"}
           focusTarget="run-heading"
         >
           {runGone && (
@@ -156,8 +185,9 @@ export function RunTrace() {
           runId={runId}
           mode={mode}
           setMode={setMode}
-          readableRun={readableRun}
+          run={run}
           general={general}
+          generalPaused={generalPaused}
         />
       )}
     </article>
@@ -168,16 +198,19 @@ function RunWorkspaceBody({
   runId,
   mode,
   setMode,
-  readableRun,
+  run,
   general,
+  generalPaused,
 }: {
   runId: string;
   mode: "general" | "advanced";
   setMode: (mode: "general" | "advanced") => void;
-  readableRun: ReturnType<typeof useRun>["data"];
+  run: ReturnType<typeof useRun>;
   general: UseQueryResult<TraceSummary>;
+  generalPaused: boolean;
 }) {
   const readableTrace = general.error ? undefined : general.data;
+  const readableRun = run.error ? undefined : run.data;
   const questions = retainedQuestions(runId, general);
   return (
     <>
@@ -187,7 +220,12 @@ function RunWorkspaceBody({
       </section>
 
       <div className="run-workspace-layout">
-        <RunWorkspaceRail runId={runId} status={readableTrace?.status} />
+        <RunWorkspaceRail
+          runId={runId}
+          status={readableTrace?.status}
+          cancelRequestedAt={readableRun?.cancel_requested_at}
+          cancelRecordUnconfirmed={!run.isSuccess || run.fetchStatus !== "idle"}
+        />
 
         <div className="run-workspace-main">
           <section className="run-workspace-panel" id="run-trace">
@@ -195,15 +233,28 @@ function RunWorkspaceBody({
             <h2 id="run-trace-heading" tabIndex={-1}>
               執行紀錄
             </h2>
+            {readableTrace && generalPaused && (
+              <p className="note" role="status">
+                等待連線以更新執行紀錄；目前顯示上次取得的內容。
+              </p>
+            )}
             {questions?.length ? (
               <AnswerQuestions
-                key={runId}
+                key={`answers-${runId}`}
                 runId={runId}
                 questions={questions}
-                room={continuationRoomOf(readableRun)}
-                readConfirmed={general.isSuccess && general.fetchStatus === "idle"}
-                checking={general.fetchStatus !== "idle"}
-                onRetryRead={() => void general.refetch()}
+                room={readableRun?.continuation}
+                readConfirmed={
+                  general.isSuccess &&
+                  general.fetchStatus === "idle" &&
+                  run.isSuccess &&
+                  run.fetchStatus === "idle"
+                }
+                checking={general.fetchStatus !== "idle" || run.fetchStatus !== "idle"}
+                onRetryRead={() => {
+                  void general.refetch();
+                  void run.refetch();
+                }}
               />
             ) : null}
             <p className="note" data-role="teaching">
@@ -238,7 +289,7 @@ function RunWorkspaceBody({
           </section>
 
           <section className="run-workspace-panel" id="run-artifacts">
-            <RunArtifacts runId={runId} />
+            <RunArtifacts key={runId} runId={runId} />
           </section>
         </div>
       </div>

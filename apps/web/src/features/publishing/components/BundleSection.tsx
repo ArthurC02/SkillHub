@@ -1,12 +1,14 @@
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { Loading } from "../../../shared/ui/Loading";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
+import { unauthenticated } from "../../../shared/ui/LoginRequired.model";
 import { Timestamp } from "../../../shared/ui/Timestamp";
 import { ListFreshness } from "../../../shared/ui/ListFreshness";
 import { ConfirmDelete } from "../../../shared/ui/ConfirmDelete";
 import { useContinuationFocus } from "../../../shared/ui/useContinuationFocus";
 import { usePaginationFocus } from "../../../shared/ui/usePaginationFocus";
+import { focusFeedback } from "../../../shared/ui/focusFeedback";
 import { API_BASE_URL, canRetainLoadedPage } from "../../../core/api/client";
 import type { SkillDetail, SkillVersionSummary } from "../../../core/api/types";
 import {
@@ -22,6 +24,7 @@ import {
   useOwnBundleOverview,
   useOwnBundles,
   usePublishBundle,
+  usePendingBundlePublications,
   type BundleVersion,
   type OwnerBundlePublicationSummary,
   type OwnerBundleSummary,
@@ -31,9 +34,10 @@ import {
   PUBLISHING_REFUSAL_LABEL,
   writeFailureSentence,
 } from "../publishing.model";
-import { packagingGate } from "../../packaging";
+import { packagingGate, revealDownloadRecord } from "../../packaging";
 import { AcquisitionFailure } from "./AcquisitionFailure";
 import { DeliveryAudience } from "./DeliveryAudience";
+import { PublicationActionFeedback } from "./PublicationActionFeedback";
 
 const PLUGIN_SCOPE_NOTE = "Plugin 只含 Agent 小工具，不含 MCP 設定或宿主專屬元件。";
 
@@ -70,7 +74,10 @@ interface MemberFocus {
 function continuationFor(choices: MemberChoice[], selectedVersion?: string) {
   return choices
     .flatMap((choice) => choice.versions.map((memberVersion) => ({ choice, memberVersion })))
-    .find(({ memberVersion }) => memberVersion.version_id === selectedVersion);
+    .find(
+      ({ memberVersion }) =>
+        memberVersion.version_id.toLowerCase() === selectedVersion?.toLowerCase(),
+    );
 }
 
 function useMemberChoices(): {
@@ -79,6 +86,7 @@ function useMemberChoices(): {
   isPending: boolean;
   paused: boolean;
   error: Error | null;
+  errorPaused: boolean;
   retryFailedReads: () => void;
   refresh: () => Promise<unknown>;
   fetching: boolean;
@@ -97,6 +105,7 @@ function useMemberChoices(): {
   const details = useEmbeddedSkillDetails(skillIds);
   const versions = useEmbeddedSkillVersions(skillIds);
   const queries = [ownSkills, ...details, ...versions];
+  const failedQuery = queries.find((query) => query.error);
 
   const choices: MemberChoice[] = [];
   skillIds.forEach((skillId, i) => {
@@ -117,11 +126,8 @@ function useMemberChoices(): {
     choices,
     isPending: queries.some((query) => query.isPending || query.fetchStatus !== "idle"),
     paused: queries.some((query) => query.fetchStatus === "paused"),
-    error:
-      ownSkills.error ??
-      details.find((detail) => detail.error)?.error ??
-      versions.find((versionList) => versionList.error)?.error ??
-      null,
+    error: failedQuery?.error ?? null,
+    errorPaused: failedQuery?.fetchStatus === "paused",
     fetching: queries.some((query) => query.isFetching),
     refresh: () => Promise.all(queries.map((query) => query.refetch())),
     retryFailedReads: () => {
@@ -139,8 +145,21 @@ function useMemberChoices(): {
   };
 }
 
+function bundleReadBlocksPublication(
+  bundles: ReturnType<typeof useOwnBundles>,
+  overview: ReturnType<typeof useOwnBundleOverview>,
+  publicationWriting: boolean,
+) {
+  return (
+    bundles.fetchStatus !== "idle" ||
+    overview.fetchStatus === "paused" ||
+    (overview.isFetching && !publicationWriting)
+  );
+}
+
 export function BundleSection({ selectedVersion }: { selectedVersion?: string }) {
   const bundles = useOwnBundles();
+  const publicationWriting = usePendingBundlePublications();
   const readableBundles = bundles.error ? undefined : bundles.data;
   const [creation, setCreation] = useState<{ request: number; result?: BundleVersion }>({
     request: 0,
@@ -150,12 +169,12 @@ export function BundleSection({ selectedVersion }: { selectedVersion?: string })
     (version) =>
       version.bundle === creation.result?.bundle && version.version === creation.result.version,
   );
+  const overview = useOwnBundleOverview(Boolean(readableBundles?.bundles.length));
   useContinuationFocus(
     creation.request ? String(creation.request) : undefined,
-    Boolean(createdVersion),
+    Boolean(createdVersion) && overview.fetchStatus !== "fetching",
     createdRow,
   );
-  const overview = useOwnBundleOverview(Boolean(readableBundles?.bundles.length));
   const memberRead = useMemberChoices();
   const {
     choices,
@@ -173,13 +192,13 @@ export function BundleSection({ selectedVersion }: { selectedVersion?: string })
   );
   const groupedBundles = useMemo(() => {
     const groups = new Map<string, BundleVersion[]>();
-    for (const bundle of readableBundles?.bundles ?? []) {
+    for (const bundle of bundles.data?.bundles ?? []) {
       const versions = groups.get(bundle.bundle) ?? [];
       versions.push(bundle);
       groups.set(bundle.bundle, versions);
     }
     return Array.from(groups, ([bundle, versions]) => ({ bundle, versions }));
-  }, [readableBundles]);
+  }, [bundles.data]);
   const overviewByBundle = useMemo(
     () =>
       new Map(
@@ -220,30 +239,33 @@ export function BundleSection({ selectedVersion }: { selectedVersion?: string })
         buttonRef={bindTarget}
       />
 
-      {readableBundles &&
-        (groupedBundles.length === 0 ? (
+      {groupedBundles.length === 0 ? (
+        readableBundles && (
           <p>目前還沒有 Bundle。先把一組可一起交付的小工具版本固定成第一個 Bundle Version。</p>
-        ) : (
-          <ul className="download-list" data-role="evidence">
-            {groupedBundles.map(({ bundle, versions }) => (
-              <li key={bundle} className="download-item">
-                <BundleOverviewCard
-                  bundle={bundle}
-                  versions={versions}
-                  overview={overviewByBundle.get(bundle)}
-                  overviewReady={overview.isSuccess}
-                  memberGateOf={memberGateOf}
-                  memberPolicyKnownOf={memberPolicyKnownOf}
-                  continuation={
-                    createdVersion?.bundle === bundle
-                      ? { version: createdVersion.version, target: createdRow }
-                      : undefined
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        ))}
+        )
+      ) : (
+        <ul className="download-list" data-role="evidence">
+          {groupedBundles.map(({ bundle, versions }) => (
+            <BundleOverviewCard
+              key={bundle}
+              bundle={bundle}
+              versions={versions}
+              overview={overviewByBundle.get(bundle)}
+              overviewReady={overview.isSuccess}
+              overviewReading={bundleReadBlocksPublication(bundles, overview, publicationWriting)}
+              readError={bundles.error ?? overview.error}
+              collectionError={bundles.error}
+              memberGateOf={memberGateOf}
+              memberPolicyKnownOf={memberPolicyKnownOf}
+              continuation={
+                createdVersion?.bundle === bundle
+                  ? { version: createdVersion.version, target: createdRow }
+                  : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
 
       <BundleCreationSection
         onCreateStart={() => setCreation(({ request }) => ({ request: request + 1 }))}
@@ -276,22 +298,26 @@ function BundleReadStatus({
   const lists = [bundles, overview];
   return (
     <>
-      {bundles.isPending && <Loading what="Bundle 清單" />}
+      {bundles.isPending && (
+        <Loading what="Bundle 清單" paused={bundles.fetchStatus === "paused"} />
+      )}
       <ReadFailure
         error={bundles.error}
         what="Bundle 清單"
         retry={() => void bundles.refetch()}
         retrying={bundles.isFetching}
+        paused={bundles.fetchStatus === "paused"}
         focusTarget="bundle-workspace-heading"
       />
       {Boolean(readableBundles?.bundles.length) && overview.isPending && (
-        <Loading what="Bundle 發佈概覽" />
+        <Loading what="Bundle 發佈概覽" paused={overview.fetchStatus === "paused"} />
       )}
       <ReadFailure
         error={overview.error}
         what="Bundle 發佈概覽"
         retry={() => void overview.refetch()}
         retrying={overview.isFetching}
+        paused={overview.fetchStatus === "paused"}
         focusTarget="bundle-workspace-heading"
       />
       {(members.error || members.isPending) && (
@@ -301,6 +327,7 @@ function BundleReadStatus({
             what="可加入 Bundle 的版本"
             retry={members.retryFailedReads}
             retrying={members.fetching}
+            paused={members.errorPaused}
             focusTarget="bundle-workspace-heading"
           >
             <p role="alert">暫時無法讀取可加入 Bundle 的版本。</p>
@@ -345,6 +372,9 @@ function BundleOverviewCard({
   versions,
   overview,
   overviewReady,
+  overviewReading,
+  readError,
+  collectionError,
   memberGateOf,
   memberPolicyKnownOf,
   continuation,
@@ -353,98 +383,210 @@ function BundleOverviewCard({
   versions: BundleVersion[];
   overview?: OwnerBundleSummary;
   overviewReady: boolean;
+  overviewReading: boolean;
+  readError: unknown;
+  collectionError: unknown;
   memberGateOf: (bundle: BundleVersion) => MemberGate;
   memberPolicyKnownOf: (version: BundleVersion) => boolean;
   continuation?: { version: string; target: RefObject<HTMLLIElement | null> };
 }) {
   const delist = useDelistBundle(bundle);
   const publish = usePublishBundle(bundle);
-  const pending = publish.isPending || delist.isPending;
+  const [exportFeedback, setExportFeedback] = useState<Record<string, boolean>>({});
+  const onExportStateChange = useCallback((version: string, active: boolean) => {
+    setExportFeedback((current) =>
+      (current[version] === true) === active ? current : { ...current, [version]: active },
+    );
+  }, []);
+  const pending = usePendingBundlePublications(bundle) || publish.isPending || delist.isPending;
   const focusTarget = `bundle-${bundle}`;
   const latestVersion = versions[0];
   const publication = overview?.publication;
 
+  const hasFeedback =
+    pending ||
+    publish.error ||
+    delist.error ||
+    versions.some((version) => exportFeedback[version.version]);
   return (
-    <article aria-labelledby={`bundle-${bundle}`}>
-      <header className="bundle-overview-header">
-        <div>
-          <p className="note">Bundle</p>
-          <h3 id={focusTarget} tabIndex={-1}>
-            {bundle}
-          </h3>
-          <p>{latestVersion.description}</p>
-        </div>
-        {publication && (
-          <span
-            role="status"
-            className={publication.status === "delisted" ? "badge badge-danger" : "badge"}
-          >
-            {publication.status === "published" ? "已發佈" : "已撤回"}
-          </span>
-        )}
-      </header>
+    <li className="download-item" hidden={Boolean(collectionError) && !hasFeedback}>
+      <article aria-labelledby={collectionError ? undefined : `bundle-${bundle}`}>
+        {collectionError ? (
+          <BundleCollectionOutcome
+            bundle={bundle}
+            publish={publish}
+            delist={delist}
+            readError={readError}
+            pending={pending}
+          />
+        ) : (
+          <>
+            <BundleOverviewHeader version={latestVersion} publication={publication} />
 
-      {pending && (
-        <p id={`${focusTarget}-pending`} role="status" className="note">
-          正在送出或核對 Bundle 發佈狀態，完成前暫停發佈與撤回。目前先顯示上次讀取的結果。
-        </p>
-      )}
-
-      {publication ? (
-        <BundleOverviewPublication
-          publication={publication}
-          delist={delist}
-          disabled={pending}
-          focusTarget={focusTarget}
-        />
-      ) : overviewReady && overview ? (
-        <p className="note">尚未發佈。可從下方任一不可變版本建立第一個公開 Release。</p>
-      ) : overviewReady ? (
-        <p role="status" className="note">
-          無法確認這個 Bundle 的發佈狀態；版本操作仍可使用，請重新整理後再確認。
-        </p>
-      ) : null}
-
-      {overviewReady && overview && !pending && (
-        <>
-          <ReadFailure error={publish.error} what="發佈">
-            <p role="alert">
-              v{publish.variables?.version}：
-              {actionFailureSentence(publish.error, writeFailureSentence(publish.error, "發佈"))}
-            </p>
-          </ReadFailure>
-          <ReadFailure error={delist.error} what="撤回">
-            <p role="alert">
-              {actionFailureSentence(delist.error, writeFailureSentence(delist.error, "撤回"))}
-            </p>
-          </ReadFailure>
-        </>
-      )}
-
-      <h4>不可變版本</h4>
-      <ul className="bundle-version-list">
-        {versions.map((version, index) => (
-          <li
-            key={version.version}
-            className="bundle-version-item"
-            ref={continuation?.version === version.version ? continuation.target : undefined}
-            tabIndex={continuation?.version === version.version ? -1 : undefined}
-          >
-            <BundleVersionOperations
-              bundle={version}
-              isLatest={index === 0}
-              publication={publication}
-              publicationKnown={overviewReady && Boolean(overview)}
-              gate={memberGateOf(version)}
-              memberPolicyKnown={memberPolicyKnownOf(version)}
+            <BundlePublicationFeedback
+              bundle={bundle}
               publish={publish}
+              delist={delist}
+              readError={readError}
               pending={pending}
-              focusTarget={focusTarget}
             />
-          </li>
-        ))}
-      </ul>
-    </article>
+
+            {(pending || overviewReading) && (
+              <p id={`${focusTarget}-pending`} role="status" className="note">
+                正在送出或核對 Bundle 發佈狀態，完成前暫停發佈與撤回。目前先顯示上次讀取的結果。
+              </p>
+            )}
+
+            {publication ? (
+              <BundleOverviewPublication
+                publication={publication}
+                delist={delist}
+                disabled={pending || overviewReading}
+                focusTarget={focusTarget}
+              />
+            ) : overviewReady && overview ? (
+              <p className="note">尚未發佈。可從下方任一不可變版本建立第一個公開 Release。</p>
+            ) : overviewReady ? (
+              <p role="status" className="note">
+                無法確認這個 Bundle 的發佈狀態；版本操作仍可使用，請重新整理後再確認。
+              </p>
+            ) : null}
+
+            <h4>不可變版本</h4>
+          </>
+        )}
+        <ul className="bundle-version-list">
+          {versions.map((version, index) => (
+            <li
+              key={version.version}
+              className={collectionError ? undefined : "bundle-version-item"}
+              hidden={Boolean(collectionError) && !exportFeedback[version.version]}
+              ref={continuation?.version === version.version ? continuation.target : undefined}
+              tabIndex={continuation?.version === version.version ? -1 : undefined}
+            >
+              <BundleVersionOperations
+                bundle={version}
+                isLatest={index === 0}
+                publication={publication}
+                publicationKnown={overviewReady && Boolean(overview) && !overviewReading}
+                gate={memberGateOf(version)}
+                memberPolicyKnown={memberPolicyKnownOf(version)}
+                publish={publish}
+                pending={pending}
+                focusTarget={focusTarget}
+                collectionError={collectionError}
+                readError={readError}
+                feedbackVisible={!collectionError || exportFeedback[version.version] === true}
+                onExportStateChange={onExportStateChange}
+              />
+            </li>
+          ))}
+        </ul>
+      </article>
+    </li>
+  );
+}
+
+function BundleOverviewHeader({
+  version,
+  publication,
+}: {
+  version: BundleVersion;
+  publication?: OwnerBundlePublicationSummary;
+}) {
+  return (
+    <header className="bundle-overview-header">
+      <div>
+        <p className="note">Bundle</p>
+        <h3 id={`bundle-${version.bundle}`} tabIndex={-1}>
+          {version.bundle}
+        </h3>
+        <p>{version.description}</p>
+      </div>
+      {publication && (
+        <span
+          role="status"
+          className={publication.status === "delisted" ? "badge badge-danger" : "badge"}
+        >
+          {publication.status === "published" ? "已發佈" : "已撤回"}
+        </span>
+      )}
+    </header>
+  );
+}
+
+function BundleCollectionOutcome({
+  bundle,
+  publish,
+  delist,
+  readError,
+  pending,
+}: {
+  bundle: string;
+  publish: ReturnType<typeof usePublishBundle>;
+  delist: ReturnType<typeof useDelistBundle>;
+  readError: unknown;
+  pending: boolean;
+}) {
+  const message = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    focusFeedback(message.current);
+    if (message.current && document.activeElement === message.current) {
+      message.current.scrollIntoView?.({ block: "start", behavior: "instant" });
+    }
+  }, [pending, publish.error, delist.error]);
+  if (!pending && !publish.error && !delist.error) return null;
+  return (
+    <div>
+      <div ref={message} tabIndex={-1} role="group" aria-label={`${bundle} 的操作結果`}>
+        {pending && (
+          <p role="status">
+            正在送出或核對「{bundle}」；目前無法讀取 Bundle 清單，核對完成前不會再次送出。
+          </p>
+        )}
+        <BundlePublicationFeedback
+          bundle={bundle}
+          publish={publish}
+          delist={delist}
+          readError={readError}
+          pending={pending}
+        />
+      </div>
+    </div>
+  );
+}
+
+function BundlePublicationFeedback({
+  bundle,
+  publish,
+  delist,
+  readError,
+  pending,
+}: {
+  bundle: string;
+  publish: ReturnType<typeof usePublishBundle>;
+  delist: ReturnType<typeof useDelistBundle>;
+  readError: unknown;
+  pending: boolean;
+}) {
+  if (pending) return null;
+  return (
+    <>
+      <PublicationActionFeedback
+        error={publish.error}
+        readError={readError}
+        action="發佈"
+        target={bundle}
+        message={`v${publish.variables?.version}：${actionFailureSentence(publish.error, writeFailureSentence(publish.error, "發佈"))}`}
+      />
+      <PublicationActionFeedback
+        error={delist.error}
+        readError={readError}
+        action="撤回"
+        target={bundle}
+        message={actionFailureSentence(delist.error, writeFailureSentence(delist.error, "撤回"))}
+      />
+    </>
   );
 }
 
@@ -466,6 +608,7 @@ function BundleOverviewPublication({
           <dt>公開頁</dt>
           <dd>
             <Link
+              tabIndex={0}
               to="/p/$publisher/$name"
               params={{ publisher: publication.publisher, name: publication.name }}
             >
@@ -500,15 +643,39 @@ function BundleOverviewPublication({
           pending={delist.isPending}
           disabled={disabled}
           disabledReasonId={`${focusTarget}-pending`}
+          onAsk={() => delist.reset()}
           onConfirm={() => {
             delist.mutate();
-            document.getElementById(focusTarget)?.focus();
+            const heading = document.getElementById(focusTarget);
+            heading?.focus();
+            heading?.scrollIntoView?.({ block: "start", behavior: "instant" });
           }}
-          scope={<>撤回會停止新的公開取得，但不會刪除 Bundle Version 或既有 Release 紀錄。</>}
+          scope={
+            <>
+              撤回「{publication.address}」會停止新的公開取得。既有取得副本、Bundle Version 與
+              Release 紀錄保留， 可用同一個公開名稱重新發佈。這不會刪除 Bundle
+              或其他發佈物；需要刪除的資料須另外處理。
+            </>
+          }
         />
       )}
     </section>
   );
+}
+
+interface BundleVersionActionProps {
+  bundle: BundleVersion;
+  publication?: OwnerBundlePublicationSummary;
+  publicationKnown: boolean;
+  gate: MemberGate;
+  memberPolicyKnown: boolean;
+  publish: ReturnType<typeof usePublishBundle>;
+  pending: boolean;
+  focusTarget: string;
+  collectionError: unknown;
+  readError: unknown;
+  feedbackVisible: boolean;
+  onExportStateChange: (version: string, active: boolean) => void;
 }
 
 function BundleVersionOperations({
@@ -521,41 +688,40 @@ function BundleVersionOperations({
   publish,
   pending,
   focusTarget,
-}: {
-  bundle: BundleVersion;
-  isLatest: boolean;
-  publication?: OwnerBundlePublicationSummary;
-  publicationKnown: boolean;
-  gate: MemberGate;
-  memberPolicyKnown: boolean;
-  publish: ReturnType<typeof usePublishBundle>;
-  pending: boolean;
-  focusTarget: string;
-}) {
+  collectionError,
+  readError,
+  feedbackVisible,
+  onExportStateChange,
+}: BundleVersionActionProps & { isLatest: boolean }) {
   return (
     <div>
-      <p>
-        <strong>v{bundle.version}</strong> {isLatest && <span className="badge">最新建立</span>}
-        {publication?.latest_release?.bundle_version === bundle.version && (
-          <span className="badge">目前 Release</span>
-        )}
-      </p>
-      <p>{bundle.description}</p>
-      <p className="note">
-        成員：{" "}
-        {bundle.members.map((member, index) => (
-          <span key={member.version_id}>
-            {index > 0 && "、"}
-            <Link
-              to="/skills/$skillId/versions/$versionId"
-              params={{ skillId: member.skill_id, versionId: member.version_id }}
-            >
-              {member.name} v{member.version_number}
-            </Link>
-          </span>
-        ))}
-      </p>
-      <p className="note">{PLUGIN_SCOPE_NOTE}</p>
+      {!collectionError && (
+        <>
+          <p>
+            <strong>v{bundle.version}</strong> {isLatest && <span className="badge">最新建立</span>}
+            {publication?.latest_release?.bundle_version === bundle.version && (
+              <span className="badge">目前 Release</span>
+            )}
+          </p>
+          <p>{bundle.description}</p>
+          <p className="note">
+            成員：{" "}
+            {bundle.members.map((member, index) => (
+              <span key={member.version_id}>
+                {index > 0 && "、"}
+                <Link
+                  tabIndex={0}
+                  to="/skills/$skillId/versions/$versionId"
+                  params={{ skillId: member.skill_id, versionId: member.version_id }}
+                >
+                  {member.name} v{member.version_number}
+                </Link>
+              </span>
+            ))}
+          </p>
+          <p className="note">{PLUGIN_SCOPE_NOTE}</p>
+        </>
+      )}
       <BundleVersionActions
         bundle={bundle}
         publication={publication}
@@ -565,6 +731,10 @@ function BundleVersionOperations({
         publish={publish}
         pending={pending}
         focusTarget={focusTarget}
+        collectionError={collectionError}
+        readError={readError}
+        feedbackVisible={feedbackVisible}
+        onExportStateChange={onExportStateChange}
       />
     </div>
   );
@@ -579,18 +749,24 @@ function BundleVersionActions({
   publish,
   pending,
   focusTarget,
-}: {
-  bundle: BundleVersion;
-  publication?: OwnerBundlePublicationSummary;
-  publicationKnown: boolean;
-  gate: MemberGate;
-  memberPolicyKnown: boolean;
-  publish: ReturnType<typeof usePublishBundle>;
-  pending: boolean;
-  focusTarget: string;
-}) {
-  const exportBundle = useExportBundle(bundle.bundle, bundle.version);
+  collectionError,
+  readError,
+  feedbackVisible,
+  onExportStateChange,
+}: BundleVersionActionProps) {
   const [attested, setAttested] = useState(false);
+  const exportBundle = useExportBundle(bundle.bundle, bundle.version);
+  const hiddenLoginError = unauthenticated(exportBundle.error) && unauthenticated(readError);
+  useEffect(() => {
+    onExportStateChange(bundle.version, !exportBundle.isIdle && !hiddenLoginError);
+  }, [bundle.version, exportBundle.isIdle, hiddenLoginError, onExportStateChange]);
+  const [exportRequest, setExportRequest] = useState(0);
+  const download = useRef<HTMLAnchorElement>(null);
+  useContinuationFocus(
+    exportRequest ? String(exportRequest) : undefined,
+    exportBundle.isSuccess && feedbackVisible,
+    download,
+  );
   const { needsAttestation, refusal } = gate;
   const disabledReason =
     refusal ??
@@ -603,57 +779,73 @@ function BundleVersionActions({
 
   return (
     <>
-      <BundleAttestation
-        required={needsAttestation}
-        checked={attested}
-        onChange={setAttested}
-        disabled={pending}
-        disabledReasonId={`${focusTarget}-pending`}
-      />
-      <p className="bundle-version-actions">
-        <button
-          type="button"
-          onClick={() => exportBundle.mutate()}
-          disabled={exportBundle.isPending}
-        >
-          {exportBundle.isPending
-            ? `正在匯出 v${bundle.version}…`
-            : `匯出 v${bundle.version} Plugin`}
-        </button>{" "}
-        <button
-          type="button"
-          disabled={pending || Boolean(blockedReason)}
-          aria-describedby={
-            pending
-              ? `${focusTarget}-pending`
-              : blockedReason
-                ? `bundle-publish-disabled-${bundle.bundle}-${bundle.version}`
-                : undefined
-          }
-          onClick={() => {
-            publish.mutate({
-              name: publication ? undefined : bundle.bundle,
-              version: bundle.version,
-              rightsAttested: attested,
-            });
-            document.getElementById(focusTarget)?.focus();
-          }}
-        >
-          {publish.isPending && publish.variables?.version === bundle.version
-            ? `正在發佈 v${bundle.version}…`
-            : !publicationKnown
-              ? "確認發佈狀態後可操作"
-              : publication
-                ? `發佈 v${bundle.version}`
-                : `首次發佈 v${bundle.version}`}
-        </button>
-      </p>
-      {blockedReason && (
-        <p className="note" id={`bundle-publish-disabled-${bundle.bundle}-${bundle.version}`}>
-          {blockedReason}
-        </p>
+      {!collectionError && (
+        <>
+          <BundleAttestation
+            required={needsAttestation}
+            checked={attested}
+            onChange={setAttested}
+            disabled={pending}
+            disabledReasonId={`${focusTarget}-pending`}
+          />
+          <p className="bundle-version-actions">
+            <button
+              type="button"
+              onClick={() => {
+                setExportRequest((request) => request + 1);
+                exportBundle.mutate();
+              }}
+              disabled={exportBundle.isPending}
+            >
+              {exportBundle.isPending
+                ? `正在匯出 v${bundle.version}…`
+                : `匯出 v${bundle.version} Plugin`}
+            </button>{" "}
+            <button
+              type="button"
+              disabled={pending || Boolean(blockedReason)}
+              aria-describedby={
+                pending
+                  ? `${focusTarget}-pending`
+                  : blockedReason
+                    ? `bundle-publish-disabled-${bundle.bundle}-${bundle.version}`
+                    : undefined
+              }
+              onClick={() => {
+                publish.mutate({
+                  name: publication ? undefined : bundle.bundle,
+                  version: bundle.version,
+                  rightsAttested: attested,
+                });
+                const heading = document.getElementById(focusTarget);
+                heading?.focus();
+                heading?.scrollIntoView?.({ block: "start", behavior: "instant" });
+              }}
+            >
+              {publish.isPending && publish.variables?.version === bundle.version
+                ? `正在發佈 v${bundle.version}…`
+                : !publicationKnown
+                  ? "確認發佈狀態後可操作"
+                  : publication
+                    ? `發佈 v${bundle.version}`
+                    : `首次發佈 v${bundle.version}`}
+            </button>
+          </p>
+          {blockedReason && (
+            <p className="note" id={`bundle-publish-disabled-${bundle.bundle}-${bundle.version}`}>
+              {blockedReason}
+            </p>
+          )}
+        </>
       )}
-      <BundleActionFeedback exportBundle={exportBundle} />
+      <BundleActionFeedback
+        bundle={bundle}
+        exportBundle={exportBundle}
+        continuationRef={download}
+        collectionError={collectionError}
+        hiddenLoginError={hiddenLoginError}
+        visible={feedbackVisible}
+      />
     </>
   );
 }
@@ -689,30 +881,84 @@ function BundleAttestation({
 }
 
 function BundleActionFeedback({
+  bundle,
   exportBundle,
+  continuationRef,
+  collectionError,
+  hiddenLoginError,
+  visible,
 }: {
+  bundle: BundleVersion;
   exportBundle: ReturnType<typeof useExportBundle>;
+  continuationRef: RefObject<HTMLAnchorElement | null>;
+  collectionError: unknown;
+  hiddenLoginError: boolean;
+  visible: boolean;
 }) {
+  const message = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!collectionError || !visible) return;
+    focusFeedback(message.current);
+    if (message.current && document.activeElement === message.current) {
+      message.current.scrollIntoView?.({ block: "start", behavior: "instant" });
+    }
+  }, [collectionError, visible, exportBundle.status]);
+  if (exportBundle.isIdle || hiddenLoginError) return null;
   return (
-    <>
+    <div
+      role="group"
+      aria-label={`${bundle.bundle} v${bundle.version} 的匯出結果`}
+      ref={message}
+      tabIndex={-1}
+    >
+      {Boolean(collectionError) &&
+        (exportBundle.isPending ? (
+          <p role="status">
+            正在匯出「{bundle.bundle}」v{bundle.version} Plugin；目前無法讀取 Bundle
+            清單，請等候結果。
+          </p>
+        ) : (
+          <p className="note">
+            「{bundle.bundle}」v{bundle.version} 的匯出結果
+          </p>
+        ))}
       <AcquisitionFailure
         error={exportBundle.error}
-        what="匯出 Plugin"
+        what={`匯出「${bundle.bundle}」v${bundle.version} Plugin`}
         fallback="匯出沒有完成；請確認版本狀態後再試一次。"
       />
       {exportBundle.isSuccess && (
         <p role="status">
-          <a href={`${API_BASE_URL}${exportBundle.data.content_url}`}>
+          <a
+            ref={continuationRef}
+            tabIndex={0}
+            href={`${API_BASE_URL}${exportBundle.data.content_url}`}
+          >
             下載 {exportBundle.data.file_name}
           </a>
           （到期時間：
           <Timestamp at={exportBundle.data.expires_at} />）{" · "}
-          <Link to="/workspace/downloads" search={{ artifact: exportBundle.data.artifact_id }}>
+          <Link
+            tabIndex={0}
+            to="/workspace/downloads"
+            resetScroll={false}
+            search={{ artifact: exportBundle.data.artifact_id }}
+            onClick={(event) => {
+              if (
+                event.button === 0 &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.altKey &&
+                !event.shiftKey
+              )
+                revealDownloadRecord(exportBundle.data.artifact_id);
+            }}
+          >
             查看這次交付紀錄
           </Link>
         </p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -804,6 +1050,7 @@ function CreateBundleForm({
     [choices, selectedVersion],
   );
   const choicesReady = !choicesPending && !choicesError;
+  const continuationId = selectedVersion?.toLowerCase();
 
   function clearResult() {
     if (!create.isPending && (create.isSuccess || create.isError)) create.reset();
@@ -811,18 +1058,17 @@ function CreateBundleForm({
 
   useEffect(() => {
     if (
-      !selectedVersion ||
       !continuation ||
       !choicesReady ||
       create.isPending ||
-      appliedVersion.current === selectedVersion
+      appliedVersion.current === continuationId
     )
       return;
-    appliedVersion.current = selectedVersion;
-    setSelected(new Map([[continuation.choice.skillId, selectedVersion]]));
-  }, [choicesReady, continuation, create.isPending, selectedVersion]);
+    appliedVersion.current = continuationId;
+    setSelected(new Map([[continuation.choice.skillId, continuation.memberVersion.version_id]]));
+  }, [choicesReady, continuation, continuationId, create.isPending]);
 
-  useContinuationFocus(selectedVersion, Boolean(continuation && choicesReady), continuationSelect);
+  useContinuationFocus(continuationId, Boolean(continuation && choicesReady), continuationSelect);
 
   function selectVersion(skillId: string, memberVersionId: string) {
     clearResult();
@@ -1069,7 +1315,9 @@ function BundleMemberChoices({
             disabled={!choicesReady || pending}
             aria-describedby={!choicesReady ? "bundle-members-read-status" : undefined}
             data-bundle-version={
-              continuation?.choice.skillId === choice.skillId ? selectedVersion : undefined
+              continuation?.choice.skillId === choice.skillId
+                ? continuation.memberVersion.version_id
+                : undefined
             }
           >
             <option value="">不加入</option>

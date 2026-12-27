@@ -1,5 +1,6 @@
 import { act } from "react";
-import { expect, test } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { queryKeys } from "../../core/api/queryKeys";
 import {
@@ -222,7 +223,7 @@ const agentRetryCases: {
     path: `/admin/agents/proposals/${AGENT_PROPOSAL}`,
     search: { proposal: AGENT_PROPOSAL },
     failed: "這個提案",
-    recovered: "會發生什麼",
+    recovered: "提出時的預覽",
     focus: "admin-proposal-heading",
   },
   {
@@ -315,6 +316,53 @@ test("OPS-012: a run in the address shows its report, then each step's tool, ans
   const rawSteps = container.querySelectorAll(".agent-step-raw");
   expect(rawSteps).toHaveLength(2);
   expect([...rawSteps].every((step) => !(step as HTMLDetailsElement).open)).toBe(true);
+});
+
+test("an empty cached live-run step list waits while its refresh is paused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let recovered = false;
+  const stepPath = `/admin/agents/runs/${AGENT_REPORT_RUN}/steps`;
+  stub(true, (path, method) => {
+    if (path === "/admin/agents/runs" && method === "GET")
+      return { body: ADMIN_AGENT_RUNS, status: 200 };
+    if (path === `/admin/agents/runs/${AGENT_REPORT_RUN}` && method === "GET")
+      return {
+        body: { ...ADMIN_AGENT_RUNS.runs[1], status: "running", finished_at: undefined },
+        status: 200,
+      };
+    if (path === stepPath && method === "GET")
+      return { body: recovered ? ADMIN_AGENT_STEPS : { steps: [] }, status: 200 };
+    return undefined;
+  });
+  const key = queryKeys.admin.agentSteps(AGENT_REPORT_RUN);
+  try {
+    await mountAt("/admin/agents", { run: AGENT_REPORT_RUN });
+    await waitFor(has("這次執行沒有任何步驟：0 步。"));
+    const reads = calls.filter((call) => call.url === stepPath).length;
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => queryClient.refetchQueries({ queryKey: key, exact: true }));
+    await waitFor(() => queryClient.getQueryState(key)?.fetchStatus === "paused");
+
+    expect(queryClient.getQueryState(key)?.status).toBe("success");
+    await waitFor(has("等待連線以讀取執行步驟；恢復連線後會繼續讀取。"));
+    expect(has("等待連線以讀取執行步驟；恢復連線後會繼續讀取。")()).toBe(true);
+    expect(has("這次執行沒有任何步驟：0 步。")()).toBe(false);
+    expect(calls.filter((call) => call.url === stepPath)).toHaveLength(reads);
+
+    recovered = true;
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(key)?.status === "success" &&
+        has("maintenance_report")() &&
+        !has("等待連線以讀取執行步驟")(),
+    );
+    expect(calls.filter((call) => call.url === stepPath).length).toBeGreaterThan(reads);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
 });
 
 test("OPS-012: a linked run still shows its report after it leaves the recent-50 list", async () => {

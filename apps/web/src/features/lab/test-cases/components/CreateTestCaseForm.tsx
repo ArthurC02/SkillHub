@@ -4,6 +4,24 @@ import { useCreateTestCase } from "../../testcases.service";
 import { CreateValidation } from "./CreateValidation";
 import { MAX_NAME_CHARS, MAX_PROMPT_CHARS, oversizeReason } from "../test-cases.model";
 import { MutationError } from "./MutationError";
+import { useRef } from "react";
+import { isWriteResultUnknown } from "../../../../core/api/client";
+import { useContinuationFocus } from "../../../../shared/ui/useContinuationFocus";
+
+type CreateTestCaseFormProps = {
+  skills: OwnSkills | undefined;
+  skillsError: Error | null;
+  retrySkills: () => void;
+  retryingSkills: boolean;
+  chosenSkill: string;
+  onSkillChange: (skillId: string) => void;
+  name: string;
+  onNameChange: (name: string) => void;
+  prompt: string;
+  onPromptChange: (prompt: string) => void;
+  create: ReturnType<typeof useCreateTestCase>;
+  onCreated: (testCaseId: string) => void;
+};
 
 export function CreateTestCaseForm({
   skills,
@@ -18,22 +36,13 @@ export function CreateTestCaseForm({
   onPromptChange,
   create,
   onCreated,
-}: {
-  skills: OwnSkills | undefined;
-  skillsError: Error | null;
-  retrySkills: () => void;
-  retryingSkills: boolean;
-  chosenSkill: string;
-  onSkillChange: (skillId: string) => void;
-  name: string;
-  onNameChange: (name: string) => void;
-  prompt: string;
-  onPromptChange: (prompt: string) => void;
-  create: ReturnType<typeof useCreateTestCase>;
-  onCreated: (testCaseId: string) => void;
-}) {
+}: CreateTestCaseFormProps) {
   const sizeReason = oversizeReason(name, prompt);
   const skillUnavailable = !skills?.skills.some((skill) => skill.skill_id === chosenSkill);
+  const pendingFields = {
+    disabled: create.isPending,
+    "aria-describedby": create.isPending ? "create-pending-why" : undefined,
+  };
 
   return (
     <>
@@ -47,7 +56,8 @@ export function CreateTestCaseForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (oversizeReason(name, prompt) || skillsError || skillUnavailable) return;
+          if (create.isPending || oversizeReason(name, prompt) || skillsError || skillUnavailable)
+            return;
           create.mutate(
             { skillId: chosenSkill, name, prompt },
             { onSuccess: (tc) => onCreated(tc.test_case_id) },
@@ -56,7 +66,12 @@ export function CreateTestCaseForm({
       >
         <p className="field">
           <label htmlFor="tc-skill">小工具</label>
-          <select id="tc-skill" value={chosenSkill} onChange={(e) => onSkillChange(e.target.value)}>
+          <select
+            {...pendingFields}
+            id="tc-skill"
+            value={chosenSkill}
+            onChange={(e) => onSkillChange(e.target.value)}
+          >
             <option value="">請選擇</option>
             {skills?.skills.map((s) => (
               <option key={s.skill_id} value={s.skill_id}>
@@ -68,6 +83,7 @@ export function CreateTestCaseForm({
         <p className="field">
           <label htmlFor="tc-name">名稱</label>
           <input
+            {...pendingFields}
             id="tc-name"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
@@ -76,9 +92,11 @@ export function CreateTestCaseForm({
           <span className="note">名稱最多 {MAX_NAME_CHARS} 個字。</span>
         </p>
         <p className="field">
-          <label htmlFor="tc-prompt">User Prompt</label>
+          <label htmlFor="tc-prompt">任務提示（User Prompt）</label>
           <textarea
+            {...pendingFields}
             id="tc-prompt"
+            placeholder="例如：把會議記錄整理成三項待辦，並列出負責人。"
             rows={4}
             cols={60}
             value={prompt}
@@ -100,6 +118,11 @@ export function CreateTestCaseForm({
             {sizeReason}
           </p>
         )}
+        {create.isPending && (
+          <p id="create-pending-why" role="status">
+            正在建立測試題；完成後會開啟新題目，再補測試資料與驗收條件。
+          </p>
+        )}
         <CreateTestCaseButton
           pending={create.isPending}
           skillsError={skillsError}
@@ -110,12 +133,30 @@ export function CreateTestCaseForm({
           sizeReason={sizeReason}
         />
       </form>
+      <CreateTestCaseFeedback create={create} />
+    </>
+  );
+}
+
+function CreateTestCaseFeedback({ create }: { create: ReturnType<typeof useCreateTestCase> }) {
+  const feedback = useRef<HTMLParagraphElement>(null);
+  useContinuationFocus(String(create.submittedAt), Boolean(create.error), feedback);
+  return (
+    <>
       <MutationError
+        resultRef={feedback}
         error={create.error}
         what="測試題"
         fallback="建立沒有成功，可以再按一次。"
-        unknown="尚未確認測試題是否已建立；清單已重新讀取，請先確認裡面有沒有它，再決定要不要重按，以免多一題。"
+        unknown="尚未確認測試題是否已建立；請先核對最新清單，再決定是否重新送出，以免建立重複題目。"
       />
+      {create.error && isWriteResultUnknown(create.error) && (
+        <p>
+          <a href="#existing-test-cases-heading" tabIndex={0}>
+            先核對測試題清單
+          </a>
+        </p>
+      )}
     </>
   );
 }

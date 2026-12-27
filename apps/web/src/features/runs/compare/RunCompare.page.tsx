@@ -98,7 +98,14 @@ export function RunCompare() {
       )}
 
       <p className="note">
-        <Link to="/runs/$runId" params={{ runId }} target="_blank" rel="noopener" preload={false}>
+        <Link
+          tabIndex={0}
+          to="/runs/$runId"
+          params={{ runId }}
+          target="_blank"
+          rel="noopener"
+          preload={false}
+        >
           另開比較基準的試跑結果
         </Link>
       </p>

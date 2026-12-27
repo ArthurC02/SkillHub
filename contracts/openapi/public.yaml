@@ -94,18 +94,43 @@ paths:
                           type: array
                           items: { type: string }
                           description: Variable NAMES, never values. Clean test mode only.
-                        detail: { type: string, description: Clean test mode only. }
-                        without: { type: string, description: What a user meets without it. Clean test mode only. }
-                        fix: { type: string, description: How to supply it. Clean test mode only. }
-                        measured_for: { type: string, description: How long the probe took. }
+                        detail:
+                          { type: string, description: Clean test mode only. }
+                        without:
+                          {
+                            type: string,
+                            description: What a user meets without it. Clean test mode only.,
+                          }
+                        fix:
+                          {
+                            type: string,
+                            description: How to supply it. Clean test mode only.,
+                          }
+                        measured_for:
+                          {
+                            type: string,
+                            description: How long the probe took.,
+                          }
   /auth/github/login:
     get:
       operationId: startGithubLogin
       summary: Begin GitHub OAuth login
       security: []
+      parameters:
+        - name: return_to
+          in: query
+          required: false
+          description: |-
+            App-relative path, query and fragment to resume after login, at most
+            2048 UTF-8 bytes. Invalid or external targets fall back to the app URL.
+          schema:
+            type: string
+            x-max-bytes: 2048
       responses:
         "302":
           description: Redirect to GitHub authorization, with a one-shot state cookie.
+        "303":
+          description: Login unavailable; redirect to the app with login_error.
   /auth/github/callback:
     get:
       operationId: finishGithubLogin
@@ -114,27 +139,23 @@ paths:
       parameters:
         - name: code
           in: query
-          required: true
+          required: false
           schema: { type: string }
+          description: Authorization code returned by the provider on successful login.
+        - name: error
+          in: query
+          required: false
+          schema: { type: string }
+          description: Provider refusal instead of an authorization code.
         - name: state
           in: query
           required: true
           schema: { type: string }
       responses:
         "302":
-          description: Login succeeded; session cookie set, redirect to the app.
-        "401":
-          description: State mismatch or code exchange failed.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: The account already entered its deletion flow and cannot create a new session.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          description: Login succeeded; session cookie set, redirect to the validated original app location or app URL.
+        "303":
+          description: Login failed or was cancelled; redirect to the validated original app location or app URL with login_error.
   /auth/dev/login:
     post:
       operationId: devLogin
@@ -427,7 +448,8 @@ paths:
           description: At least one source could not provide its facts; no partial page is returned.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/WorkspaceActivityUnavailable" }
+              schema:
+                { $ref: "#/components/schemas/WorkspaceActivityUnavailable" }
   /policy/data-retention:
     get:
       operationId: getDataRetentionPolicy
@@ -993,7 +1015,8 @@ paths:
         - name: agent
           in: query
           required: false
-          schema: { type: string, enum: [native, transpiled, failed, unverified] }
+          schema:
+            { type: string, enum: [native, transpiled, failed, unverified] }
           description: |
             DISC-002's Agent dimension, live since migration 0022. It filters the
             `runtime` axis of `compatibility` and only that axis, matching the
@@ -1094,19 +1117,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CorrectedSearchRequest'
+              $ref: "#/components/schemas/CorrectedSearchRequest"
       responses:
         "200":
           description: Search results with the accepted correction.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PublicSearchResponse'
+                $ref: "#/components/schemas/PublicSearchResponse"
         "400":
           description: Invalid query, interpretation, keywords, filters or limit.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/skills/search/reasons:
     post:
@@ -1125,19 +1148,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SearchMatchReasonsRequest'
+              $ref: "#/components/schemas/SearchMatchReasonsRequest"
       responses:
         "200":
           description: Reasons the model wrote; possibly fewer than requested.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SearchMatchReasonsResponse'
+                $ref: "#/components/schemas/SearchMatchReasonsResponse"
         "400":
           description: Invalid query or skill ids.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/skills/catalog:
     get:
@@ -1196,7 +1219,8 @@ paths:
         - name: agent
           in: query
           required: false
-          schema: { type: string, enum: [native, transpiled, failed, unverified] }
+          schema:
+            { type: string, enum: [native, transpiled, failed, unverified] }
           description: As on `GET /api/skills/search`. Absent = not filtered.
         - name: tier
           in: query
@@ -1599,7 +1623,8 @@ paths:
                 properties:
                   publications:
                     type: array
-                    items: { $ref: "#/components/schemas/OwnerPublicationSummary" }
+                    items:
+                      { $ref: "#/components/schemas/OwnerPublicationSummary" }
         "401":
           description: No valid session.
           content:
@@ -1950,7 +1975,8 @@ paths:
                 name: { type: string }
                 version_id: { type: string, format: uuid }
                 rights_attested: { type: boolean }
-                declared_license: { $ref: "#/components/schemas/DeclarableLicense" }
+                declared_license:
+                  { $ref: "#/components/schemas/DeclarableLicense" }
       responses:
         "200":
           description: Published; the publication with every release, newest first.
@@ -2182,7 +2208,8 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [version_id, version_number, content_hash, created_at]
+                      required:
+                        [version_id, version_number, content_hash, created_at]
                       properties:
                         version_id: { type: string, format: uuid }
                         version_number: { type: integer }
@@ -2327,7 +2354,8 @@ paths:
                         items: { type: string, format: uuid }
                       rejected_suggestions:
                         type: array
-                        items: { $ref: "#/components/schemas/RejectedSuggestion" }
+                        items:
+                          { $ref: "#/components/schemas/RejectedSuggestion" }
         "400":
           description: |
             Body is not JSON, the ids are not UUIDs, or at least one named
@@ -2370,7 +2398,8 @@ paths:
                     properties:
                       rejected_suggestions:
                         type: array
-                        items: { $ref: "#/components/schemas/RejectedSuggestion" }
+                        items:
+                          { $ref: "#/components/schemas/RejectedSuggestion" }
   /skills/{id}/diff:
     get:
       operationId: diffSkillVersions
@@ -2824,7 +2853,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [release_id, expected_sequence, expected_snapshot_digest, decision, reason]
+              required:
+                [
+                  release_id,
+                  expected_sequence,
+                  expected_snapshot_digest,
+                  decision,
+                  reason,
+                ]
               properties:
                 release_id: { type: string, format: uuid }
                 expected_sequence: { type: integer }
@@ -3076,7 +3112,12 @@ paths:
                 license_source:
                   type: string
                   enum:
-                    [manifest, manifest-referenced-file, package-license-file, repo-license-file]
+                    [
+                      manifest,
+                      manifest-referenced-file,
+                      package-license-file,
+                      repo-license-file,
+                    ]
                   description: |
                     Required when `value` is `allowed`. The provenance
                     tier the operator relied on, named separately from the
@@ -3113,7 +3154,8 @@ paths:
                     properties:
                       value:
                         type: string
-                        enum: [allowed, blocked, unknown, self_supplied, generated]
+                        enum:
+                          [allowed, blocked, unknown, self_supplied, generated]
                       label: { type: string }
                       note:
                         type: string
@@ -3253,7 +3295,14 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [target, source, reason, declared_at, automatic_recovery]
+                      required:
+                        [
+                          target,
+                          source,
+                          reason,
+                          declared_at,
+                          automatic_recovery,
+                        ]
                       properties:
                         target:
                           type: string
@@ -4063,7 +4112,8 @@ paths:
                     description: Present when older findings remain in the selected status view.
                   counts:
                     type: object
-                    required: [open, acknowledged, resolved, dismissed, recovered]
+                    required:
+                      [open, acknowledged, resolved, dismissed, recovered]
                     properties:
                       open: { type: integer }
                       acknowledged: { type: integer }
@@ -4101,7 +4151,8 @@ paths:
                   finding: { $ref: "#/components/schemas/PlatformAgentFinding" }
                   events:
                     type: array
-                    items: { $ref: "#/components/schemas/PlatformAgentFindingEvent" }
+                    items:
+                      { $ref: "#/components/schemas/PlatformAgentFindingEvent" }
         "400":
           description: The id is not a UUID.
           content:
@@ -4197,7 +4248,8 @@ paths:
                 properties:
                   proposals:
                     type: array
-                    items: { $ref: "#/components/schemas/PlatformAgentProposal" }
+                    items:
+                      { $ref: "#/components/schemas/PlatformAgentProposal" }
                   total: { type: integer, minimum: 0 }
         "400":
           description: Invalid view or offset.
@@ -4224,7 +4276,8 @@ paths:
           description: The proposal.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/PlatformAgentProposalDetail" }
+              schema:
+                { $ref: "#/components/schemas/PlatformAgentProposalDetail" }
         "400":
           description: The id is not a UUID.
           content:
@@ -4889,7 +4942,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RunPermissionSummary" }
         "400":
-          description: '`version_id` or `test_case_id` missing or not a UUID.'
+          description: "`version_id` or `test_case_id` missing or not a UUID."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -5651,13 +5704,26 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [reference, candidate, paired, unpaired, candidate_better, reference_better, tied]
+                required:
+                  [
+                    reference,
+                    candidate,
+                    paired,
+                    unpaired,
+                    candidate_better,
+                    reference_better,
+                    tied,
+                  ]
                 properties:
                   reference: { $ref: "#/components/schemas/EvaluationBatch" }
                   candidate: { $ref: "#/components/schemas/EvaluationBatch" }
                   paired: { type: integer }
                   unpaired: { type: integer }
-                  difference: { type: number, description: Mean of candidate minus reference pass rate per test case. }
+                  difference:
+                    {
+                      type: number,
+                      description: Mean of candidate minus reference pass rate per test case.,
+                    }
                   difference_95:
                     type: object
                     required: [low, high]
@@ -5851,7 +5917,12 @@ paths:
         earlier version keep judging with it. Platform graders are revised
         only from the admin route.
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
       requestBody:
         required: true
         content:
@@ -5940,7 +6011,12 @@ paths:
       summary: Save a new version of a platform prompt grader (EVAL-014)
       description: Operator only. Checks that name an earlier version keep judging with it.
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
       requestBody:
         required: true
         content:
@@ -6019,7 +6095,12 @@ paths:
       summary: Withdraw an MCP tool from the list (SKILL-007)
       description: Operator only. The row stays with its reason; Skills that declare it are warned from then on.
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
       requestBody:
         required: true
         content:
@@ -6211,7 +6292,16 @@ paths:
                       POST /skills/{id}/versions/from-suggestions.
                   outcome:
                     type: string
-                    enum: [restricted, not_needed, no_evidence, unavailable, none_proposed, none_kept, kept]
+                    enum:
+                      [
+                        restricted,
+                        not_needed,
+                        no_evidence,
+                        unavailable,
+                        none_proposed,
+                        none_kept,
+                        kept,
+                      ]
                     description: |
                       Why the list holds what it holds, so an empty list is not
                       read as "the skill is fine". `restricted`: the skill is
@@ -6228,7 +6318,8 @@ paths:
                       evaluation predates this field.
                   suggestions:
                     type: array
-                    items: { $ref: "#/components/schemas/ImprovementSuggestion" }
+                    items:
+                      { $ref: "#/components/schemas/ImprovementSuggestion" }
         "401":
           description: No valid session.
           content:
@@ -6281,7 +6372,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RunComparison" }
         "400":
-          description: '`against` is missing, is not a UUID, or names this same run.'
+          description: "`against` is missing, is not a UUID, or names this same run."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -6666,7 +6757,8 @@ paths:
                   oneOf:
                     - $ref: "#/components/schemas/Rubric"
                     - type: "null"
-                simulated_user_facts: { $ref: "#/components/schemas/SimulatedUserFacts" }
+                simulated_user_facts:
+                  { $ref: "#/components/schemas/SimulatedUserFacts" }
       responses:
         "200":
           description: Updated draft.
@@ -6815,7 +6907,8 @@ paths:
             valid answer.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AcceptanceCriteriaSuggestions" }
+              schema:
+                { $ref: "#/components/schemas/AcceptanceCriteriaSuggestions" }
         "401":
           description: No valid session.
           content:
@@ -7151,7 +7244,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PackagingPreview" }
         "400":
-          description: '`target` is missing or outside the enum.'
+          description: "`target` is missing or outside the enum."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -7368,20 +7461,15 @@ paths:
     delete:
       operationId: deleteDownloadArtifact
       summary: Delete a download artifact of one's own (WS-002, SEC-006)
-      description: |
-        Removes the stored object, and the row stops being visible: it leaves
-        this list, `GET /downloads/{artifactId}` answers 404, and so does the
-        content route. That is what 02:SEC-006 asks for — deleted content no
-        longer appearing in ordinary access surfaces.
+      description: |-
+        Logically deletes the caller's artifact. It leaves the download list;
+        `GET /downloads/{artifactId}` and the content route then answer 404.
+        The immutable packaging row and its download records are retained.
 
-        The row itself is kept rather than dropped, for two reasons that both
-        outrank tidiness: the download *records* have a foreign key onto it and
-        outlive it by design (`WS-004` — they say the user once downloaded this,
-        which stays true after the file is gone), and the packaging row is
-        immutable (iron rule 4). The bytes are what actually go, and they can:
-        every packaging run writes its own object, unlike a skill version's
-        package object, which forks share by content address and the governance
-        purge deliberately spares.
+        Stored objects may be shared by multiple artifacts. After committing
+        the logical deletion, cleanup removes the object only when no other
+        live artifact references it. Cleanup failures are retried; a 204 response
+        confirms logical deletion, not that the stored bytes have been erased.
 
         Idempotent, and 204 for an id that is not there — the caller's intent
         (this artifact must not exist) is satisfied either way, and answering 404
@@ -7685,8 +7773,7 @@ paths:
                 $ref: "#/components/schemas/Error"
   /creation-sessions/{session_id}:
     parameters:
-      -
-        name: "session_id"
+      - name: "session_id"
         in: "path"
         required: true
         schema:
@@ -7744,17 +7831,76 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /creation-sessions/{session_id}/trace:
+    parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCreationTrace
+      summary: Private creation revision evidence
+      description: |
+        Creation-owned events, scoped to the caller's live session and the same
+        exposure and invitation guards as its snapshot. No Run is invented.
+        Details contain only numeric observations and fixed outcome/tool names;
+        prompts, messages, fetched text and credentials are never copied here.
+        Absent details mean the historical event has no retained step evidence.
+        A null historical event state was not retained as a recognized state;
+        it is never replaced with the session's current state.
+        history_complete describes revision continuity, not model accuracy or
+        the availability of every observation. Unknown cost is never zero.
+      parameters:
+        - name: after
+          in: query
+          schema:
+            {
+              type: integer,
+              format: int64,
+              minimum: 0,
+              maximum: 9007199254740991,
+              default: 0,
+            }
+      responses:
+        "200":
+          description: At most 100 events from a consistent session revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreationTracePage" }
+        "400":
+          description: Invalid session identifier or cursor.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: A session is required.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Invitation required.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Absent, expired, foreign or unexposed session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Retained evidence could not be read; no empty-success fallback.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /creation-sessions/{session_id}/events:
     parameters:
-      -
-        name: "session_id"
+      - name: "session_id"
         in: "path"
         required: true
         schema:
           type: "string"
           format: "uuid"
-      -
-        name: "Last-Event-ID"
+      - name: "Last-Event-ID"
         in: "header"
         required: false
         description: "The revision of the last event this client already has; the server replays from the next one, so a reconnect loses nothing and repeats nothing. Absent means 「everything this session has」. Named as the SSE specification names it — HTTP header names are case-insensitive, and a browser's own reconnect sends exactly this."
@@ -7830,8 +7976,7 @@ paths:
                 $ref: "#/components/schemas/Error"
   /creation-sessions/{session_id}/actions:
     parameters:
-      -
-        name: "session_id"
+      - name: "session_id"
         in: "path"
         required: true
         schema:
@@ -7953,7 +8098,18 @@ components:
           enum: [ok]
     PlatformAgent:
       type: object
-      required: [name, purpose, model_role, daily_spend_cap_usd_micros, default_daily_spend_cap_usd_micros, daily_spend_cap_overridden, tools, actions, enabled]
+      required:
+        [
+          name,
+          purpose,
+          model_role,
+          daily_spend_cap_usd_micros,
+          default_daily_spend_cap_usd_micros,
+          daily_spend_cap_overridden,
+          tools,
+          actions,
+          enabled,
+        ]
       properties:
         name: { type: string }
         purpose: { type: string }
@@ -7996,14 +8152,22 @@ components:
             credits_per_million_tokens:
               type: integer
               description: Present once an operator has priced the check.
-            reason: { type: string, description: Present once an operator has changed the setting. }
+            reason:
+              {
+                type: string,
+                description: Present once an operator has changed the setting.,
+              }
             set_at: { type: string, format: date-time }
         judge_panel:
           type: object
           required: [enabled]
           properties:
             enabled: { type: boolean }
-            reason: { type: string, description: Present once an operator has changed the setting. }
+            reason:
+              {
+                type: string,
+                description: Present once an operator has changed the setting.,
+              }
             set_by_user_id: { type: string, format: uuid }
             set_at: { type: string, format: date-time }
     RunSettings:
@@ -8018,11 +8182,20 @@ components:
             minute. Every key issued from now on reads the current value, so a
             change also reaches runs already created at their next attempt.
           properties:
-            limit: { type: integer, description: The limit a key issued now gets. }
-            default_limit: { type: integer, description: "The deployment's limit, which applies when no operator has set one." }
+            limit:
+              { type: integer, description: The limit a key issued now gets. }
+            default_limit:
+              {
+                type: integer,
+                description: "The deployment's limit, which applies when no operator has set one.",
+              }
             min: { type: integer }
             max: { type: integer }
-            reason: { type: string, description: Present while an operator-set limit replaces the default. }
+            reason:
+              {
+                type: string,
+                description: Present while an operator-set limit replaces the default.,
+              }
             set_by_user_id: { type: string, format: uuid }
             set_at: { type: string, format: date-time }
         model_budget:
@@ -8034,32 +8207,65 @@ components:
             reassigned attempt gets what is left of it. Each run keeps the ceiling
             it was created under.
           properties:
-            credits: { type: integer, description: The ceiling a run created now gets. }
-            default_credits: { type: integer, description: "The deployment's ceiling, which applies when no operator has set one." }
+            credits:
+              {
+                type: integer,
+                description: The ceiling a run created now gets.,
+              }
+            default_credits:
+              {
+                type: integer,
+                description: "The deployment's ceiling, which applies when no operator has set one.",
+              }
             min_credits: { type: integer }
             max_credits: { type: integer }
-            reason: { type: string, description: Present while an operator-set ceiling replaces the default. }
+            reason:
+              {
+                type: string,
+                description: Present while an operator-set ceiling replaces the default.,
+              }
             set_by_user_id: { type: string, format: uuid }
             set_at: { type: string, format: date-time }
         continuation_rounds:
           type: object
           required: [rounds, min, max]
           properties:
-            rounds: { type: integer, description: Answered rounds one conversation may hold. }
+            rounds:
+              {
+                type: integer,
+                description: Answered rounds one conversation may hold.,
+              }
             min: { type: integer }
             max: { type: integer }
-            reason: { type: string, description: Present once an operator has changed the setting. }
+            reason:
+              {
+                type: string,
+                description: Present once an operator has changed the setting.,
+              }
             set_by_user_id: { type: string, format: uuid }
             set_at: { type: string, format: date-time }
     EvaluationBatch:
       type: object
-      required: [id, skill_id, skill_version_id, trials, with_skill_withheld, status, created_at]
+      required:
+        [
+          id,
+          skill_id,
+          skill_version_id,
+          trials,
+          with_skill_withheld,
+          status,
+          created_at,
+        ]
       properties:
         id: { type: string, format: uuid }
         skill_id: { type: string, format: uuid }
         skill_version_id: { type: string, format: uuid }
         trials: { type: integer, minimum: 1, maximum: 10 }
-        with_skill_withheld: { type: boolean, description: Every trial also runs with the skill withheld. }
+        with_skill_withheld:
+          {
+            type: boolean,
+            description: Every trial also runs with the skill withheld.,
+          }
         status:
           type: string
           enum: [launching, launched, paused, stopped]
@@ -8080,14 +8286,29 @@ components:
       required: [trial, outcome]
       properties:
         trial: { type: integer, minimum: 1 }
-        run_id: { type: string, format: uuid, description: Absent until the batch starts this trial. }
+        run_id:
+          {
+            type: string,
+            format: uuid,
+            description: Absent until the batch starts this trial.,
+          }
         end_run_id:
           type: string
           format: uuid
           description: The last run of the conversation this trial started; the same as run_id when nobody answered a question.
         outcome:
           type: string
-          enum: [pending, running, awaiting_answer, met, partially_met, not_met, undetermined, not_evaluated]
+          enum:
+            [
+              pending,
+              running,
+              awaiting_answer,
+              met,
+              partially_met,
+              not_met,
+              undetermined,
+              not_evaluated,
+            ]
     EvaluationBatchTestCase:
       type: object
       required: [test_case_id, trials, passed, judged, prompt_varied_across]
@@ -8096,8 +8317,16 @@ components:
         trials:
           type: array
           items: { $ref: "#/components/schemas/EvaluationBatchTrial" }
-        passed: { type: integer, description: Trials whose conversation met every criterion. }
-        judged: { type: integer, description: "Trials judged met, partially met or not met." }
+        passed:
+          {
+            type: integer,
+            description: Trials whose conversation met every criterion.,
+          }
+        judged:
+          {
+            type: integer,
+            description: "Trials judged met, partially met or not met.",
+          }
         pass_at_k:
           type: boolean
           description: At least one trial passed; absent until that is known.
@@ -8131,8 +8360,10 @@ components:
       required: [paired, unpaired, better, worse, tied]
       properties:
         paired: { type: integer }
-        unpaired: { type: integer, description: Test cases judged in only one arm. }
-        difference: { type: number, description: Absent while nothing is paired. }
+        unpaired:
+          { type: integer, description: Test cases judged in only one arm. }
+        difference:
+          { type: number, description: Absent while nothing is paired. }
         difference_95:
           type: object
           description: Absent with fewer than two pairs.
@@ -8140,19 +8371,28 @@ components:
           properties:
             low: { type: number }
             high: { type: number }
-        better: { type: integer, description: Test cases where the first arm passed more often. }
+        better:
+          {
+            type: integer,
+            description: Test cases where the first arm passed more often.,
+          }
         worse: { type: integer }
         tied: { type: integer }
     EvaluationBatchArm:
       type: object
-      required: [test_cases, passed, judged, test_cases_all_passed, test_cases_decided]
+      required:
+        [test_cases, passed, judged, test_cases_all_passed, test_cases_decided]
       properties:
         test_cases:
           type: array
           items: { $ref: "#/components/schemas/EvaluationBatchTestCase" }
         passed: { type: integer }
         judged: { type: integer }
-        pass_rate: { type: number, description: passed / judged; absent while nothing is judged. }
+        pass_rate:
+          {
+            type: number,
+            description: passed / judged; absent while nothing is judged.,
+          }
         pass_rate_95:
           type: object
           description: Wilson score interval at 95% around pass_rate.
@@ -8160,8 +8400,13 @@ components:
           properties:
             low: { type: number }
             high: { type: number }
-        test_cases_all_passed: { type: integer, description: Test cases that passed every trial. }
-        test_cases_decided: { type: integer, description: Test cases whose every-trial result is known. }
+        test_cases_all_passed:
+          { type: integer, description: Test cases that passed every trial. }
+        test_cases_decided:
+          {
+            type: integer,
+            description: Test cases whose every-trial result is known.,
+          }
     PlatformAgentBrake:
       type: object
       required: [reason, engaged_at]
@@ -8171,7 +8416,8 @@ components:
         engaged_by_user_id: { type: string, format: uuid }
     PlatformAgentRun:
       type: object
-      required: [id, agent, status, started_at, steps, usd_micros, unpriced_steps]
+      required:
+        [id, agent, status, started_at, steps, usd_micros, unpriced_steps]
       properties:
         id: { type: string, format: uuid }
         agent: { type: string }
@@ -8201,7 +8447,18 @@ components:
           description: Steps whose cost the gateway did not report; `usd_micros` leaves them out.
     PlatformAgentFinding:
       type: object
-      required: [id, agent, status, title, cites, first_seen_at, last_seen_at, seen_count, status_changed_at]
+      required:
+        [
+          id,
+          agent,
+          status,
+          title,
+          cites,
+          first_seen_at,
+          last_seen_at,
+          seen_count,
+          status_changed_at,
+        ]
       properties:
         id: { type: string, format: uuid }
         agent: { type: string }
@@ -8230,7 +8487,16 @@ components:
         seq: { type: integer }
         kind:
           type: string
-          enum: [opened, seen, reopened, recovered, acknowledged, resolved, dismissed]
+          enum:
+            [
+              opened,
+              seen,
+              reopened,
+              recovered,
+              acknowledged,
+              resolved,
+              dismissed,
+            ]
         run_id:
           type: string
           format: uuid
@@ -8248,7 +8514,8 @@ components:
         occurred_at: { type: string, format: date-time }
     PlatformAgentProposal:
       type: object
-      required: [id, agent, action, tier, reason, status, proposed_at, expires_at]
+      required:
+        [id, agent, action, tier, reason, status, proposed_at, expires_at]
       properties:
         id: { type: string, format: uuid }
         agent: { type: string }
@@ -8261,7 +8528,8 @@ components:
         reason: { type: string }
         status:
           type: string
-          enum: [proposed, approved, rejected, expired, running, succeeded, failed]
+          enum:
+            [proposed, approved, rejected, expired, running, succeeded, failed]
         proposed_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
@@ -8276,7 +8544,8 @@ components:
               type: array
               items: { type: string }
               description: JSON Pointers into the facts the proposing run read.
-            preview: { $ref: "#/components/schemas/PlatformAgentProposalPreview" }
+            preview:
+              { $ref: "#/components/schemas/PlatformAgentProposalPreview" }
             decided_by_user_id: { type: string, format: uuid }
             decided_at: { type: string, format: date-time }
             decision_note: { type: string }
@@ -8299,13 +8568,43 @@ components:
               at_most:
                 type: boolean
                 description: True when the job re-checks each row before acting, so fewer may be affected.
+              unit:
+                type: string
+                minLength: 1
+                description: |-
+                  Processing unit counted by this entry (account, session,
+                  run_output, upload_intent, dataset, skill, object, source,
+                  event, feedback_report or partition). Absent in legacy
+                  snapshots, whose processing unit and batch scope are unknown.
+                  Account and Skill processing includes their related data;
+                  the count is not a database-row deletion limit.
+              batch_limit:
+                type: integer
+                format: int32
+                minimum: 1
+                description: |-
+                  Maximum processing units selected from this entry per run.
+                  Each entry has its own limit, independently of other entries.
+                  When unit is present and batch_limit is absent, this entry
+                  has no batch limit. Never a limit on related database rows.
         batch_limit:
           type: integer
           format: int32
-          description: The most rows one run of the job handles; absent when it handles every match.
+          deprecated: true
+          description: Legacy snapshot's batch setting, with no recorded processing unit or scope. Not a job-wide row limit. New previews record limits per count instead.
     PlatformAgentStep:
       type: object
-      required: [seq, tool, arguments, result, model, prompt_tokens, completion_tokens, created_at]
+      required:
+        [
+          seq,
+          tool,
+          arguments,
+          result,
+          model,
+          prompt_tokens,
+          completion_tokens,
+          created_at,
+        ]
       properties:
         seq: { type: integer }
         tool: { type: string }
@@ -8341,7 +8640,19 @@ components:
         contracts/events/trace-event.schema.json - including the per-type payload
         schemas, which are not repeated here. This entry exists so the HTTP
         contract is self-describing; when the two disagree, the JSON Schema wins.
-      required: [schema_version, event_id, run_id, attempt, seq, occurred_at, emitted_by, type, masked, payload]
+      required:
+        [
+          schema_version,
+          event_id,
+          run_id,
+          attempt,
+          seq,
+          occurred_at,
+          emitted_by,
+          type,
+          masked,
+          payload,
+        ]
       properties:
         schema_version: { type: string, example: "1.0" }
         event_id:
@@ -8361,7 +8672,20 @@ components:
         emitted_by: { type: string, enum: [sandbox, orchestrator, llm_service] }
         type:
           type: string
-          enum: [skill_activation, resource_read, tool_call, mcp_call, script_log, agent_output, error, usage, run_lifecycle, evaluation_started, evaluation_completed]
+          enum:
+            [
+              skill_activation,
+              resource_read,
+              tool_call,
+              mcp_call,
+              script_log,
+              agent_output,
+              error,
+              usage,
+              run_lifecycle,
+              evaluation_started,
+              evaluation_completed,
+            ]
         status:
           type: [string, "null"]
           enum: [ok, error, skipped, cancelled, timed_out, null]
@@ -8400,7 +8724,17 @@ components:
     TraceEventView:
       type: object
       description: A stored, server-masked Trace event returned by the advanced reader.
-      required: [event_id, attempt, seq, occurred_at, emitted_by, type, masked_fields, payload]
+      required:
+        [
+          event_id,
+          attempt,
+          seq,
+          occurred_at,
+          emitted_by,
+          type,
+          masked_fields,
+          payload,
+        ]
       properties:
         event_id: { type: string, format: uuid }
         attempt: { type: integer, minimum: 1, maximum: 100000 }
@@ -8409,7 +8743,20 @@ components:
         emitted_by: { type: string, enum: [sandbox, orchestrator, llm_service] }
         type:
           type: string
-          enum: [skill_activation, resource_read, tool_call, mcp_call, script_log, agent_output, error, usage, run_lifecycle, evaluation_started, evaluation_completed]
+          enum:
+            [
+              skill_activation,
+              resource_read,
+              tool_call,
+              mcp_call,
+              script_log,
+              agent_output,
+              error,
+              usage,
+              run_lifecycle,
+              evaluation_started,
+              evaluation_completed,
+            ]
         status:
           type: string
           enum: [ok, error, skipped, cancelled, timed_out]
@@ -8421,7 +8768,8 @@ components:
     TraceStream:
       type: object
       description: One (attempt, emitted_by) stream's completeness.
-      required: [attempt, emitted_by, received, highest_seq, missing_count, late_events]
+      required:
+        [attempt, emitted_by, received, highest_seq, missing_count, late_events]
       properties:
         attempt: { type: integer }
         emitted_by: { type: string }
@@ -8477,13 +8825,36 @@ components:
       description: |
         TRACE-006's general mode: what happened, in language a non-technical user
         reads, without opening a single raw event.
-      required: [run_id, status, complete, skills, skills_total, resources_read, tool_calls, errors, errors_total, summary_truncated, steps]
+      required:
+        [
+          run_id,
+          status,
+          complete,
+          skills,
+          skills_total,
+          resources_read,
+          tool_calls,
+          errors,
+          errors_total,
+          summary_truncated,
+          steps,
+        ]
       properties:
         run_id: { type: string, format: uuid }
         status:
           type: string
           enum:
-            [queued, provisioning, preparing, running, evaluating, succeeded, failed, cancelled, timed_out]
+            [
+              queued,
+              provisioning,
+              preparing,
+              running,
+              evaluating,
+              succeeded,
+              failed,
+              cancelled,
+              timed_out,
+            ]
           description: |
             Read from the runs table, which is the only authority on run state
             (iron rule 5). Never reconstructed by replaying run_lifecycle trace
@@ -8696,7 +9067,16 @@ components:
             until then. Null exactly when `deletion_requested_at` is null.
     AccountLookup:
       type: object
-      required: [user_id, email, display_name, workspace_id, created_at, deletion_requested_at, in_beta_allowlist]
+      required:
+        [
+          user_id,
+          email,
+          display_name,
+          workspace_id,
+          created_at,
+          deletion_requested_at,
+          in_beta_allowlist,
+        ]
       properties:
         user_id: { type: string, format: uuid }
         email: { type: string }
@@ -8733,7 +9113,17 @@ components:
         created_at: { type: string, format: date-time }
     SkillGovernance:
       type: object
-      required: [skill_id, workspace_id, name, access_restriction, redistribution, takedown_at, takedown_reason, deleted_at]
+      required:
+        [
+          skill_id,
+          workspace_id,
+          name,
+          access_restriction,
+          redistribution,
+          takedown_at,
+          takedown_reason,
+          deleted_at,
+        ]
       properties:
         skill_id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -8752,7 +9142,16 @@ components:
           description: When the owner deleted the skill, or null. A deleted skill is listed until it is purged so an operator can still take it down or restrict it.
     ModelCallBudget:
       type: object
-      required: [kind, seconds, default_seconds, min_seconds, max_seconds, reason, set_at]
+      required:
+        [
+          kind,
+          seconds,
+          default_seconds,
+          min_seconds,
+          max_seconds,
+          reason,
+          set_at,
+        ]
       properties:
         kind: { type: string }
         seconds:
@@ -8768,7 +9167,18 @@ components:
           format: date-time
     OperatorAuditEvent:
       type: object
-      required: [actor_kind, actor_user_id, actor_agent_id, action, resource_type, resource_id, workspace_id, occurred_at, metadata]
+      required:
+        [
+          actor_kind,
+          actor_user_id,
+          actor_agent_id,
+          action,
+          resource_type,
+          resource_id,
+          workspace_id,
+          occurred_at,
+          metadata,
+        ]
       properties:
         actor_kind:
           type: string
@@ -8796,7 +9206,17 @@ components:
           additionalProperties: true
     CostStatisticsWindow:
       type: object
-      required: [kind, window_start, window_end, sample_count, p50_usd_micros, p90_usd_micros, p95_usd_micros, max_usd_micros]
+      required:
+        [
+          kind,
+          window_start,
+          window_end,
+          sample_count,
+          p50_usd_micros,
+          p90_usd_micros,
+          p95_usd_micros,
+          max_usd_micros,
+        ]
       properties:
         kind: { type: string }
         window_start: { type: string, format: date-time }
@@ -8834,9 +9254,23 @@ components:
       type: object
       required: [key, label, grain]
       properties:
-        key: { type: string, enum: [search_performed, skill_detail_viewed, run_started, download_started] }
+        key:
+          {
+            type: string,
+            enum:
+              [
+                search_performed,
+                skill_detail_viewed,
+                run_started,
+                download_started,
+              ],
+          }
         label: { type: string }
-        grain: { type: string, description: "What one count in this stage means, and why it must not be divided by another stage." }
+        grain:
+          {
+            type: string,
+            description: "What one count in this stage means, and why it must not be divided by another stage.",
+          }
     FunnelTrend:
       type: object
       required: [from, to, buckets, stages]
@@ -8851,7 +9285,8 @@ components:
           items: { $ref: "#/components/schemas/FunnelStage" }
     JourneyTrend:
       type: object
-      required: [from, to, promise_minutes, journey_window_hours, buckets, period]
+      required:
+        [from, to, promise_minutes, journey_window_hours, buckets, period]
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
@@ -9142,39 +9577,39 @@ components:
         string. Model-extracted values quote the original query verbatim.
       properties:
         input:
-          type: [string, 'null']
+          type: [string, "null"]
           minLength: 1
-          maxLength: 2000  # one-number: searchMaxQueryRunes
+          maxLength: 2000 # one-number: searchMaxQueryRunes
         output:
-          type: [string, 'null']
+          type: [string, "null"]
           minLength: 1
-          maxLength: 2000  # one-number: searchMaxQueryRunes
+          maxLength: 2000 # one-number: searchMaxQueryRunes
         tools:
-          type: [string, 'null']
+          type: [string, "null"]
           minLength: 1
-          maxLength: 2000  # one-number: searchMaxQueryRunes
+          maxLength: 2000 # one-number: searchMaxQueryRunes
         data:
-          type: [string, 'null']
+          type: [string, "null"]
           minLength: 1
-          maxLength: 2000  # one-number: searchMaxQueryRunes
+          maxLength: 2000 # one-number: searchMaxQueryRunes
         environment:
-          type: [string, 'null']
+          type: [string, "null"]
           minLength: 1
-          maxLength: 2000  # one-number: searchMaxQueryRunes
+          maxLength: 2000 # one-number: searchMaxQueryRunes
     SearchKeywords:
       type: array
-      maxItems: 8  # one-number: intentMaxKeywords
+      maxItems: 8 # one-number: intentMaxKeywords
       items:
         type: string
         minLength: 1
-        maxLength: 128  # one-number: intentMaxKeywordRunes
+        maxLength: 128 # one-number: intentMaxKeywordRunes
     SearchFilters:
       type: object
       additionalProperties: false
       properties:
         script:
           type: string
-          enum: ['yes', 'no']
+          enum: ["yes", "no"]
         validation:
           type: string
           enum: [passed, unverified]
@@ -9195,13 +9630,13 @@ components:
         query:
           type: string
           minLength: 1
-          maxLength: 2000  # one-number: searchMaxQueryRunes
+          maxLength: 2000 # one-number: searchMaxQueryRunes
         intent:
-          $ref: '#/components/schemas/SearchIntent'
+          $ref: "#/components/schemas/SearchIntent"
         keywords:
-          $ref: '#/components/schemas/SearchKeywords'
+          $ref: "#/components/schemas/SearchKeywords"
         filters:
-          $ref: '#/components/schemas/SearchFilters'
+          $ref: "#/components/schemas/SearchFilters"
         limit:
           type: integer
           minimum: 1
@@ -9221,11 +9656,11 @@ components:
             or an empty/unsearchable query). Neither means vector failure;
             PublicSearchResponse.degraded describes that independently.
         intent:
-          $ref: '#/components/schemas/SearchIntent'
+          $ref: "#/components/schemas/SearchIntent"
         keywords:
-          $ref: '#/components/schemas/SearchKeywords'
+          $ref: "#/components/schemas/SearchKeywords"
         filters:
-          $ref: '#/components/schemas/SearchFilters'
+          $ref: "#/components/schemas/SearchFilters"
           description: Effective filters; explicit user selections override analysis.
         model:
           type: string
@@ -9237,14 +9672,23 @@ components:
     PublicSearchResponse:
       type: object
       required:
-        [query, results, degraded, no_results, partial_index, filtered_out,
-         limit, truncated, total]
+        [
+          query,
+          results,
+          degraded,
+          no_results,
+          partial_index,
+          filtered_out,
+          limit,
+          truncated,
+          total,
+        ]
       properties:
         query:
           type: string
           description: The original query, echoed back (DISC-001).
         interpretation:
-          $ref: '#/components/schemas/SearchInterpretation'
+          $ref: "#/components/schemas/SearchInterpretation"
         results:
           type: array
           items:
@@ -9449,8 +9893,18 @@ components:
     PublicSearchResult:
       type: object
       required:
-        [skill_id, name, summary, summary_source, rank, tier, category, risk,
-         dependencies, compatibility]
+        [
+          skill_id,
+          name,
+          summary,
+          summary_source,
+          rank,
+          tier,
+          category,
+          risk,
+          dependencies,
+          compatibility,
+        ]
       properties:
         skill_id:
           type: string
@@ -9620,11 +10074,27 @@ components:
         findings: { $ref: "#/components/schemas/CategorizedFindings" }
     DeclarableLicense:
       type: string
-      enum: [Apache-2.0, MIT, ISC, BSD-2-Clause, BSD-3-Clause, GPL-2.0, GPL-3.0, LGPL-3.0, AGPL-3.0, MPL-2.0,
-             Unlicense, CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0]
+      enum:
+        [
+          Apache-2.0,
+          MIT,
+          ISC,
+          BSD-2-Clause,
+          BSD-3-Clause,
+          GPL-2.0,
+          GPL-3.0,
+          LGPL-3.0,
+          AGPL-3.0,
+          MPL-2.0,
+          Unlicense,
+          CC0-1.0,
+          CC-BY-4.0,
+          CC-BY-SA-4.0,
+        ]
     Publication:
       type: object
-      required: [kind, publisher, name, address, status, status_changed_at, releases]
+      required:
+        [kind, publisher, name, address, status, status_changed_at, releases]
       properties:
         kind: { $ref: "#/components/schemas/PublicationKind" }
         publisher: { type: string }
@@ -9657,7 +10127,15 @@ components:
       type: object
       description: A Workspace-scoped management projection for one Skill publication.
       required:
-        [skill_id, publisher, name, address, status, status_changed_at, catalog_exposure]
+        [
+          skill_id,
+          publisher,
+          name,
+          address,
+          status,
+          status_changed_at,
+          catalog_exposure,
+        ]
       properties:
         skill_id: { type: string, format: uuid }
         publisher: { type: string }
@@ -9713,7 +10191,8 @@ components:
             - snapshot_pending
     ExposureRelease:
       type: object
-      required: [release_id, version_id, version_number, content_hash, released_at]
+      required:
+        [release_id, version_id, version_number, content_hash, released_at]
       properties:
         release_id: { type: string, format: uuid }
         version_id: { type: string, format: uuid }
@@ -9736,7 +10215,18 @@ components:
           description: True when this release was approved before and search no longer holds that text.
     ExposureCase:
       type: object
-      required: [publisher, name, address, status, release, sequence, exposed, approval, history]
+      required:
+        [
+          publisher,
+          name,
+          address,
+          status,
+          release,
+          sequence,
+          exposed,
+          approval,
+          history,
+        ]
       properties:
         publisher: { type: string }
         name: { type: string }
@@ -9755,7 +10245,19 @@ components:
         snapshot:
           type: object
           description: What search holds for this Skill right now; absent before it is indexed.
-          required: [version_id, current, name, summary, enriched_summary, task_examples, limitations, enriched, digest, enrichment_findings]
+          required:
+            [
+              version_id,
+              current,
+              name,
+              summary,
+              enriched_summary,
+              task_examples,
+              limitations,
+              enriched,
+              digest,
+              enrichment_findings,
+            ]
           properties:
             version_id: { type: string, format: uuid }
             current:
@@ -9780,7 +10282,17 @@ components:
           type: array
           items:
             type: object
-            required: [sequence, release_id, content_hash, snapshot_digest, decision, reason, reviewer_user_id, reviewed_at]
+            required:
+              [
+                sequence,
+                release_id,
+                content_hash,
+                snapshot_digest,
+                decision,
+                reason,
+                reviewer_user_id,
+                reviewed_at,
+              ]
             properties:
               sequence: { type: integer }
               release_id: { type: string, format: uuid }
@@ -9796,7 +10308,12 @@ components:
       properties:
         rule:
           type: string
-          enum: [runtime_not_in_limitations, unsupported_appraisal, non_english_in_en_example]
+          enum:
+            [
+              runtime_not_in_limitations,
+              unsupported_appraisal,
+              non_english_in_en_example,
+            ]
         field:
           type: string
           description: The enrichment field the finding is about, such as `limitations` or `task_examples[0].en`.
@@ -9844,7 +10361,8 @@ components:
         content_hash: { type: string }
     BundleVersion:
       type: object
-      required: [bundle, version, description, content_hash, created_at, members]
+      required:
+        [bundle, version, description, content_hash, created_at, members]
       properties:
         bundle: { type: string }
         version: { type: string }
@@ -9892,10 +10410,20 @@ components:
       properties:
         bundle: { type: string }
         latest_version: { $ref: "#/components/schemas/BundleVersion" }
-        publication: { $ref: "#/components/schemas/OwnerBundlePublicationSummary" }
+        publication:
+          { $ref: "#/components/schemas/OwnerBundlePublicationSummary" }
     Acquisition:
       type: object
-      required: [artifact_id, file_name, size_bytes, content_hash, expires_at, duplicate, content_url]
+      required:
+        [
+          artifact_id,
+          file_name,
+          size_bytes,
+          content_hash,
+          expires_at,
+          duplicate,
+          content_url,
+        ]
       properties:
         artifact_id: { type: string, format: uuid }
         file_name: { type: string }
@@ -9914,7 +10442,17 @@ components:
         note: { type: string }
     PublicPublication:
       type: object
-      required: [kind, publisher, name, address, availability, releases, exposure, acquisition]
+      required:
+        [
+          kind,
+          publisher,
+          name,
+          address,
+          availability,
+          releases,
+          exposure,
+          acquisition,
+        ]
       properties:
         kind: { $ref: "#/components/schemas/PublicationKind" }
         publisher: { type: string }
@@ -10226,7 +10764,13 @@ components:
           description: SPDX id. Absent means unknown, which must never be shown as permissive.
         source:
           type: string
-          enum: [manifest, manifest-referenced-file, package-license-file, repo-license-file]
+          enum:
+            [
+              manifest,
+              manifest-referenced-file,
+              package-license-file,
+              repo-license-file,
+            ]
           description: |
             Provenance tier, strongest first. `manifest-referenced-file` means the
             frontmatter named a file instead of declaring a license (npm's
@@ -10249,7 +10793,8 @@ components:
         package is executed (iron rule 1) and there is deliberately no single
         "safe" verdict (NFR-001).
       type: object
-      required: [scan_status, counts, highlights, info_counts, disclosures, note]
+      required:
+        [scan_status, counts, highlights, info_counts, disclosures, note]
       properties:
         scan_status:
           type: string
@@ -10458,8 +11003,21 @@ components:
     SkillDetail:
       type: object
       required:
-        [skill_id, name, summary, scope, tier, category, enrichment, limitations, license,
-         redistribution, derivation, risk, compatibility]
+        [
+          skill_id,
+          name,
+          summary,
+          scope,
+          tier,
+          category,
+          enrichment,
+          limitations,
+          license,
+          redistribution,
+          derivation,
+          risk,
+          compatibility,
+        ]
       properties:
         skill_id: { type: string, format: uuid }
         name: { type: string }
@@ -10590,7 +11148,16 @@ components:
             advanced view rather than letting the user walk into the refusal.
     SkillFiles:
       type: object
-      required: [skill_id, version_id, version_number, skill_md, skill_md_truncated, tree, note]
+      required:
+        [
+          skill_id,
+          version_id,
+          version_number,
+          skill_md,
+          skill_md_truncated,
+          tree,
+          note,
+        ]
       properties:
         skill_id: { type: string, format: uuid }
         version_id: { type: string, format: uuid }
@@ -10658,7 +11225,15 @@ components:
           description: Unified diff; absent for binary or oversized files.
     UploadResult:
       type: object
-      required: [skill_id, version_id, version_number, content_hash, duplicate, findings]
+      required:
+        [
+          skill_id,
+          version_id,
+          version_number,
+          content_hash,
+          duplicate,
+          findings,
+        ]
       properties:
         skill_id:
           type: string
@@ -10847,7 +11422,17 @@ components:
           format: date-time
         failure:
           type: string
-          enum: [quota, unavailable, gateway, unpackageable, rejected, blocked, credit, ""]
+          enum:
+            [
+              quota,
+              unavailable,
+              gateway,
+              unpackageable,
+              rejected,
+              blocked,
+              credit,
+              "",
+            ]
           description: |
             What went wrong. `quota` never reached the gateway; `unavailable`
             never reached it either, but for the opposite reason — the allowance
@@ -11014,15 +11599,44 @@ components:
       additionalProperties: false
       required: [server, tool, purpose, parameters, server_url, note]
       properties:
-        server: { type: string, minLength: 1, maxLength: 64, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$" }
-        tool: { type: string, minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$" }
+        server:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 64,
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$",
+          }
+        tool:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 64,
+            pattern: "^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$",
+          }
         purpose: { type: string, minLength: 1, maxLength: 500 }
         parameters: { type: string, maxLength: 1000 }
-        server_url: { type: string, minLength: 9, maxLength: 500, pattern: '^https://[^\s/?#]+' }
+        server_url:
+          {
+            type: string,
+            minLength: 9,
+            maxLength: 500,
+            pattern: '^https://[^\s/?#]+',
+          }
         note: { type: string, minLength: 1, maxLength: 500 }
     MCPTool:
       type: object
-      required: [id, reference, server, tool, purpose, parameters, server_url, reason, created_at]
+      required:
+        [
+          id,
+          reference,
+          server,
+          tool,
+          purpose,
+          parameters,
+          server_url,
+          reason,
+          created_at,
+        ]
       properties:
         id: { type: string, format: uuid }
         reference:
@@ -11071,12 +11685,17 @@ components:
           properties:
             min: { type: integer }
             max: { type: integer }
-        at_least: { type: boolean, description: Whether the kind takes `at_least`. }
+        at_least:
+          { type: boolean, description: Whether the kind takes `at_least`. }
     CheckStep:
       type: object
       required: [path, kind, result, reason]
       properties:
-        path: { type: string, description: "The node's place in the tree: 0 is the root, 0.1 its second child." }
+        path:
+          {
+            type: string,
+            description: "The node's place in the tree: 0 is the root, 0.1 its second child.",
+          }
         kind: { type: string }
         result: { type: string, enum: [passed, failed, undetermined] }
         reason: { type: string }
@@ -11091,7 +11710,7 @@ components:
       properties:
         suggestions:
           type: array
-          maxItems: 20  # one-number: maxCriteria
+          maxItems: 20 # one-number: maxCriteria
           items:
             type: object
             required: [text]
@@ -11153,7 +11772,16 @@ components:
     TestCase:
       type: object
       required:
-        [test_case_id, skill_id, name, user_prompt, acceptance_criteria, simulated_user_facts, created_at, updated_at]
+        [
+          test_case_id,
+          skill_id,
+          name,
+          user_prompt,
+          acceptance_criteria,
+          simulated_user_facts,
+          created_at,
+          updated_at,
+        ]
       properties:
         test_case_id: { type: string, format: uuid }
         skill_id: { type: string, format: uuid }
@@ -11169,7 +11797,8 @@ components:
             Absent means this test case has no rubric — never that it uses a
             default one. The copy a run was judged against is the one frozen in
             its snapshot, which is what `Evaluation.rubric_version` names.
-        simulated_user_facts: { $ref: "#/components/schemas/SimulatedUserFacts" }
+        simulated_user_facts:
+          { $ref: "#/components/schemas/SimulatedUserFacts" }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     SimulatedUserFacts:
@@ -11217,7 +11846,15 @@ components:
                 itself makes by being absent.
     Dataset:
       type: object
-      required: [dataset_id, file_name, content_type, size_bytes, content_hash, expires_at]
+      required:
+        [
+          dataset_id,
+          file_name,
+          content_type,
+          size_bytes,
+          content_hash,
+          expires_at,
+        ]
       properties:
         dataset_id: { type: string, format: uuid }
         file_name:
@@ -11242,7 +11879,16 @@ components:
       description: The ceilings and allowed sources an import is held to, read from what enforces them.
       type: object
       required:
-        [max_zip_bytes, max_unpacked_bytes, max_files, max_file_bytes, max_path_depth, max_skills_per_import, allowed_hosts, note]
+        [
+          max_zip_bytes,
+          max_unpacked_bytes,
+          max_files,
+          max_file_bytes,
+          max_path_depth,
+          max_skills_per_import,
+          allowed_hosts,
+          note,
+        ]
       properties:
         max_zip_bytes:
           type: integer
@@ -11277,7 +11923,14 @@ components:
       description: PDM-005 §5.1, served from the constants the upload path enforces.
       type: object
       required:
-        [max_file_bytes, max_test_case_bytes, max_files_per_test_case, retention_days, allowed_kinds, note]
+        [
+          max_file_bytes,
+          max_test_case_bytes,
+          max_files_per_test_case,
+          retention_days,
+          allowed_kinds,
+          note,
+        ]
       properties:
         max_file_bytes: { type: integer, format: int64 }
         max_test_case_bytes: { type: integer, format: int64 }
@@ -11317,7 +11970,13 @@ components:
             properties:
               name:
                 type: string
-                enum: [search_performed, skill_detail_viewed, session_started, download_started]
+                enum:
+                  [
+                    search_performed,
+                    skill_detail_viewed,
+                    session_started,
+                    download_started,
+                  ]
               when: { type: string }
               attributes:
                 type: array
@@ -11339,7 +11998,17 @@ components:
             checked only for shape and length, so the disclosure names them
             separately from the four events above. Served since the endpoint
             existed, and declared here so a page can render it.
-          required: [what, collected, free_text, kind, page_path, run_id, on_account_deletion, retention_days]
+          required:
+            [
+              what,
+              collected,
+              free_text,
+              kind,
+              page_path,
+              run_id,
+              on_account_deletion,
+              retention_days,
+            ]
           properties:
             what: { type: string }
             collected:
@@ -11418,7 +12087,20 @@ components:
             at all.
         blocked:
           type: string
-          enum: [access_restricted, capability_mismatch, scan_blocked, scan_unavailable, content_not_curated, credit_balance, platform_model_budget, workspace_concurrency, quota_daily, quota_window, quota_unavailable]
+          enum:
+            [
+              access_restricted,
+              capability_mismatch,
+              scan_blocked,
+              scan_unavailable,
+              content_not_curated,
+              credit_balance,
+              platform_model_budget,
+              workspace_concurrency,
+              quota_daily,
+              quota_window,
+              quota_unavailable,
+            ]
           description: |
             Why this pair cannot start a run at all, absent when it can. A code
             rather than a sentence: the wording belongs to the interface, and an
@@ -11510,9 +12192,20 @@ components:
         train users to click through the one screen that must not be reflexive.
       type: object
       required:
-        [skill_version_id, skill_content_hash, test_case_id, datasets,
-         dataset_total_bytes, scripts, tools, mcp_servers, network,
-         injected_secrets, provider, resource_limits]
+        [
+          skill_version_id,
+          skill_content_hash,
+          test_case_id,
+          datasets,
+          dataset_total_bytes,
+          scripts,
+          tools,
+          mcp_servers,
+          network,
+          injected_secrets,
+          provider,
+          resource_limits,
+        ]
       properties:
         skill_version_id: { type: string, format: uuid }
         skill_content_hash:
@@ -11526,7 +12219,8 @@ components:
           description: Every file the run will be able to read, oldest upload first.
           items:
             type: object
-            required: [dataset_id, file_name, content_type, size_bytes, content_hash]
+            required:
+              [dataset_id, file_name, content_type, size_bytes, content_hash]
             properties:
               dataset_id: { type: string, format: uuid }
               file_name: { type: string }
@@ -11558,7 +12252,7 @@ components:
             findings:
               type: array
               items: { type: string }
-              description: '`<code>: <path>` per finding, sorted. Empty unless `present`.'
+              description: "`<code>: <path>` per finding, sorted. Empty unless `present`."
         tools:
           type: array
           items: { type: string }
@@ -11603,7 +12297,7 @@ components:
           properties:
             name:
               type: string
-              description: '`unassigned` when no provider could be resolved right now.'
+              description: "`unassigned` when no provider could be resolved right now."
             isolation_strength:
               type: string
               enum: [strong, weak, none]
@@ -11629,9 +12323,18 @@ components:
         separate modules. Changing a value means changing both.
       type: object
       required:
-        [vcpu, memory_bytes, disk_bytes, max_pids, max_open_files,
-         wall_clock_soft_seconds, wall_clock_hard_seconds, artifact_total_bytes,
-         artifact_file_bytes, token_budget]
+        [
+          vcpu,
+          memory_bytes,
+          disk_bytes,
+          max_pids,
+          max_open_files,
+          wall_clock_soft_seconds,
+          wall_clock_hard_seconds,
+          artifact_total_bytes,
+          artifact_file_bytes,
+          token_budget,
+        ]
       properties:
         vcpu: { type: number }
         memory_bytes: { type: integer, format: int64 }
@@ -11673,8 +12376,17 @@ components:
         pass.
       type: object
       required:
-        [run_id, status, evaluation, skill_id, skill_name, skill_version_id,
-         provider, cleanup_status, created_at]
+        [
+          run_id,
+          status,
+          evaluation,
+          skill_id,
+          skill_name,
+          skill_version_id,
+          provider,
+          cleanup_status,
+          created_at,
+        ]
       properties:
         run_id: { type: string, format: uuid }
         evaluation:
@@ -11697,7 +12409,17 @@ components:
         status:
           type: string
           enum:
-            [queued, provisioning, preparing, running, evaluating, succeeded, failed, cancelled, timed_out]
+            [
+              queued,
+              provisioning,
+              preparing,
+              running,
+              evaluating,
+              succeeded,
+              failed,
+              cancelled,
+              timed_out,
+            ]
         status_reason:
           type: string
           description: |
@@ -11779,7 +12501,16 @@ components:
         here: the archive is a sandbox's output and the control plane does not
         open it (iron rule 1).
       type: object
-      required: [artifact_id, file_name, content_type, size_bytes, content_hash, created_at, purged]
+      required:
+        [
+          artifact_id,
+          file_name,
+          content_type,
+          size_bytes,
+          content_hash,
+          created_at,
+          purged,
+        ]
       properties:
         artifact_id: { type: string, format: uuid }
         file_name: { type: string }
@@ -11802,8 +12533,16 @@ components:
         provider-specific leaks into this one (RUN-001).
       type: object
       required:
-        [run_id, status, skill_id, skill_version_id, test_case_snapshot_id, provider,
-         cleanup_status, created_at]
+        [
+          run_id,
+          status,
+          skill_id,
+          skill_version_id,
+          test_case_snapshot_id,
+          provider,
+          cleanup_status,
+          created_at,
+        ]
       properties:
         run_id:
           type: string
@@ -11812,7 +12551,17 @@ components:
         status:
           type: string
           enum:
-            [queued, provisioning, preparing, running, evaluating, succeeded, failed, cancelled, timed_out]
+            [
+              queued,
+              provisioning,
+              preparing,
+              running,
+              evaluating,
+              succeeded,
+              failed,
+              cancelled,
+              timed_out,
+            ]
           description: |
             The standard lifecycle of RUN-002. `cleaning_up` is not in
             here: cleanup happens after a terminal state and is reported
@@ -11902,7 +12651,7 @@ components:
             through preflight and `confirmed_summary_hash` either way (TEST-009).
         provider:
           type: string
-          description: '`unassigned` until provider selection lands (RUN-005).'
+          description: "`unassigned` until provider selection lands (RUN-005)."
         failure_class:
           $ref: "#/components/schemas/Labelled"
           description: |
@@ -11980,9 +12729,19 @@ components:
         "the evidence does not settle it" would be indistinguishable.
       type: object
       required:
-        [evaluation_id, run_id, status, overall, criterion_results,
-         deterministic_findings, judge_model, judge_prompt_version,
-         evidence_complete, cost, evaluated_at]
+        [
+          evaluation_id,
+          run_id,
+          status,
+          overall,
+          criterion_results,
+          deterministic_findings,
+          judge_model,
+          judge_prompt_version,
+          evidence_complete,
+          cost,
+          evaluated_at,
+        ]
       properties:
         evaluation_id: { type: string, format: uuid }
         run_id: { type: string, format: uuid }
@@ -12312,7 +13071,14 @@ components:
         which rubric and judge prompt a verdict was reached under, because a
         verdict only means something together with what it was measured against.
       type: object
-      required: [evaluation_id, judge_prompt_version, overall, evaluated_at, superseded_at]
+      required:
+        [
+          evaluation_id,
+          judge_prompt_version,
+          overall,
+          evaluated_at,
+          superseded_at,
+        ]
       properties:
         evaluation_id:
           type: string
@@ -12346,8 +13112,15 @@ components:
         is a fact about what was proposed. Only the decision fields move.
       type: object
       required:
-        [suggestion_id, category, problem, evidence, target_path,
-         expected_impact, decision]
+        [
+          suggestion_id,
+          category,
+          problem,
+          evidence,
+          target_path,
+          expected_impact,
+          decision,
+        ]
       properties:
         suggestion_id: { type: string, format: uuid }
         category:
@@ -12414,8 +13187,13 @@ components:
         does not allow applying a change the user could not see.
       type: string
       enum:
-        [path_out_of_bounds, target_changed, validation_blocked,
-         access_restricted, diff_unavailable]
+        [
+          path_out_of_bounds,
+          target_changed,
+          validation_blocked,
+          access_restricted,
+          diff_unavailable,
+        ]
     SuggestionDiff:
       type: object
       required: [target_path, applicable]
@@ -12465,7 +13243,15 @@ components:
           description: The run named in the path first, the `against` run second.
           items:
             type: object
-            required: [run_id, skill_id, skill_version_id, status, cost, inputs_available]
+            required:
+              [
+                run_id,
+                skill_id,
+                skill_version_id,
+                status,
+                cost,
+                inputs_available,
+              ]
             properties:
               run_id: { type: string, format: uuid }
               skill_id:
@@ -12490,7 +13276,17 @@ components:
               status:
                 type: string
                 enum:
-                  [queued, provisioning, preparing, running, evaluating, succeeded, failed, cancelled, timed_out]
+                  [
+                    queued,
+                    provisioning,
+                    preparing,
+                    running,
+                    evaluating,
+                    succeeded,
+                    failed,
+                    cancelled,
+                    timed_out,
+                  ]
                 description: |
                   How the execution ended, and only that. `succeeded` means the
                   workload finished; whether it did what was asked is
@@ -12639,7 +13435,8 @@ components:
         One packaging target and what installing it involves (PACK-002,
         PACK-006/007/008).
       type: object
-      required: [id, kind, version, display_name, support_status, env_vars, notes]
+      required:
+        [id, kind, version, display_name, support_status, env_vars, notes]
       properties:
         id: { $ref: "#/components/schemas/PackagingTargetId" }
         kind:
@@ -12784,8 +13581,14 @@ components:
         stop vendoring `node_modules/`, replace the symlink.
       type: string
       enum:
-        [taken_down, license_hold, not_redistributable, license_unknown, validation_blocked,
-         file_removed_by_packager]
+        [
+          taken_down,
+          license_hold,
+          not_redistributable,
+          license_unknown,
+          validation_blocked,
+          file_removed_by_packager,
+        ]
     PackageValidation:
       description: |
         The re-validation of the bytes packaging would produce (PACK-002), in
@@ -12816,8 +13619,16 @@ components:
         decides.
       type: object
       required:
-        [target, allowed, validation, dependencies, included_test_cases,
-         excluded_test_cases, excluded_files, retention_days]
+        [
+          target,
+          allowed,
+          validation,
+          dependencies,
+          included_test_cases,
+          excluded_test_cases,
+          excluded_files,
+          retention_days,
+        ]
       properties:
         target: { $ref: "#/components/schemas/PackagingTargetId" }
         allowed:
@@ -12890,7 +13701,13 @@ components:
                   The machine code. On its own a page prints it raw
                   (「not_curated」); `label` and `note` are the served words, the
                   same three-part shape as `excluded_files` one field down.
-                enum: [user_uploaded_dataset, not_curated, user_opted_out, unsafe_dataset_file_name]
+                enum:
+                  [
+                    user_uploaded_dataset,
+                    not_curated,
+                    user_opted_out,
+                    unsafe_dataset_file_name,
+                  ]
               label: { type: string }
               note: { type: string }
         excluded_files:
@@ -12919,7 +13736,13 @@ components:
                 description: Package-relative path of the file that was removed.
               reason:
                 type: string
-                enum: [excluded_dir, credential_file, not_a_regular_file, unsafe_path]
+                enum:
+                  [
+                    excluded_dir,
+                    credential_file,
+                    not_a_regular_file,
+                    unsafe_path,
+                  ]
               label: { type: string }
               note: { type: string }
               referenced_by_skill_md:
@@ -12993,9 +13816,22 @@ components:
         absent, and `version_state` is `plugin`.
       type: object
       required:
-        [artifact_id, version_state, target, file_name, size_bytes,
-         content_hash, manifest_hash, status, servable, serve_state, expires_at,
-         created_at, download_count, includes_test_cases]
+        [
+          artifact_id,
+          version_state,
+          target,
+          file_name,
+          size_bytes,
+          content_hash,
+          manifest_hash,
+          status,
+          servable,
+          serve_state,
+          expires_at,
+          created_at,
+          download_count,
+          includes_test_cases,
+        ]
       properties:
         artifact_id: { type: string, format: uuid }
         plugin: { $ref: "#/components/schemas/PluginContents" }
@@ -13200,7 +14036,15 @@ components:
     WorkspaceActivityItem:
       type: object
       required:
-        [kind, source_id, summary, classification, status, activity_at, continuation]
+        [
+          kind,
+          source_id,
+          summary,
+          classification,
+          status,
+          activity_at,
+          continuation,
+        ]
       properties:
         kind:
           type: string
@@ -13279,7 +14123,8 @@ components:
         dollars are what the platform itself pays, and the two ledgers behind
         this response are deliberately separate tables.
       type: object
-      required: [balance_credits, debt_floor_credits, estimated_session, can_start]
+      required:
+        [balance_credits, debt_floor_credits, estimated_session, can_start]
       properties:
         balance_credits:
           type: integer
@@ -13623,7 +14468,7 @@ components:
         challenge_cases:
           type: "array"
           maxItems: 3
-          description: "Inputs the sample does not exercise, written by a second call that sees only the brief, the criteria and the sample; confirmed by the same confirm_brief, each becomes its own Test Case at materialize."
+          description: "Evaluation inputs written from the brief, criteria and sample, covering necessary clarification and direct answering. The same confirm_brief confirms their inputs and criteria; each becomes its own Test Case at materialize. New proposals need at least two valid, different inputs. Legacy sessions with missing cases return to case generation before confirmation or a new candidate; selecting an existing immutable candidate does not regenerate it. Model classification is not proof that the case criteria are semantically correct."
           items:
             $ref: "#/components/schemas/CreationChallengeCase"
         brief_confirmed:
@@ -13727,6 +14572,137 @@ components:
         previous_draft:
           $ref: "#/components/schemas/CreationDraft"
 
+    CreationTraceModel:
+      type: object
+      description: Observations of one Go-approved creation step; its provider may make several internal model calls. The service reply is not authoritative session state, and this is not a per-call model audit log.
+      additionalProperties: false
+      required: [outcome, requested_tool, duration_ms, cost_credits]
+      properties:
+        outcome:
+          type: string
+          enum:
+            [
+              clarification,
+              confirm_brief,
+              confirm_diagram,
+              confirm_diagram_description,
+              confirm_diagram_interpretation,
+              draft,
+              tool_intent,
+              failed,
+              unusable,
+            ]
+        requested_tool:
+          type: string
+          enum:
+            [
+              "",
+              search_catalog,
+              search_knowledge,
+              fetch_url,
+              validate_draft,
+              unsupported,
+            ]
+          description: A requested tool is not proof it was executed.
+        duration_ms:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+          description: Observed creation-step invocation time, including gateway setup and the provider workflow; null when not observed.
+        cost_credits:
+          type: [integer, "null"]
+          minimum: 0
+          description: Known aggregate model cost for this step converted at the current Credit rate, distinct from catalogue search or total session cost; null is unknown, not a debit ledger.
+    CreationTraceDetails:
+      type: object
+      additionalProperties: false
+      required:
+        [schema_version, steps, tool_calls, known_cost_credits, usage_unknown]
+      properties:
+        schema_version: { type: integer, enum: [1] }
+        steps: { type: integer, minimum: 0 }
+        tool_calls: { type: integer, minimum: 0 }
+        known_cost_credits:
+          type: [integer, "null"]
+          minimum: 0
+          description: Known cumulative session spend converted at the current Credit rate; not a complete total while usage_unknown is true, and not a debit ledger.
+        usage_unknown: { type: boolean }
+        model:
+          $ref: "#/components/schemas/CreationTraceModel"
+    CreationTraceEvent:
+      type: object
+      additionalProperties: false
+      required: [revision, event_type, state, occurred_at]
+      properties:
+        revision: { type: integer, format: int64, minimum: 1 }
+        event_type: { type: string }
+        state:
+          type: [string, "null"]
+          enum:
+            [
+              queued,
+              working,
+              waiting_input,
+              waiting_confirmation,
+              draft_ready,
+              candidate_ready,
+              saved,
+              cancelled,
+              failed,
+              needs_reupload,
+              null,
+            ]
+        occurred_at: { type: string, format: date-time }
+        details:
+          $ref: "#/components/schemas/CreationTraceDetails"
+    CreationTracePage:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          session_id,
+          revision,
+          state,
+          events,
+          total_events,
+          details_missing,
+          history_complete,
+          next_after,
+          has_more,
+        ]
+      properties:
+        session_id: { type: string, format: uuid }
+        revision: { type: integer, format: int64, minimum: 1 }
+        state:
+          type: string
+          enum:
+            [
+              queued,
+              working,
+              waiting_input,
+              waiting_confirmation,
+              draft_ready,
+              candidate_ready,
+              saved,
+              cancelled,
+              failed,
+              needs_reupload,
+            ]
+        events:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/CreationTraceEvent" }
+        total_events: { type: integer, format: int64, minimum: 0 }
+        details_missing:
+          type: integer
+          format: int64
+          minimum: 0
+          description: All events through this revision whose optional details were not retained.
+        history_complete:
+          type: boolean
+          description: Whether the immutable revision journal has one event for every revision; not a claim of full model-call evidence or correct output.
+        next_after: { type: integer, format: int64, minimum: 0 }
+        has_more: { type: boolean }
     CreationSession:
       type: "object"
       additionalProperties: false
@@ -13912,15 +14888,15 @@ components:
           type: "array"
           minItems: 1
           maxItems: 64
-          items: {type: "string", maxLength: 2000}
+          items: { type: "string", maxLength: 2000 }
         conditions:
           type: "array"
           maxItems: 64
-          items: {type: "string", maxLength: 2000}
+          items: { type: "string", maxLength: 2000 }
         branches:
           type: "array"
           maxItems: 128
-          items: {type: "string", maxLength: 2000}
+          items: { type: "string", maxLength: 2000 }
         uncertainties:
           type: "array"
           maxItems: 64

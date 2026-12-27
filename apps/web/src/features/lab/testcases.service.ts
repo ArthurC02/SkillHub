@@ -3,6 +3,7 @@ import { apiFetch, isWriteResultUnknown } from "../../core/api/client";
 import type { Dataset } from "./lab.service";
 import { queryKeys } from "../../core/api/queryKeys";
 import type { CheckNode } from "../evaluation";
+import { readTestCase } from "./test-case-response.model";
 
 export type AcceptanceCriterion = {
   id: string;
@@ -91,17 +92,30 @@ export function useTestCases(skillId?: string) {
 export function useTestCase(testCaseId: string) {
   return useQuery({
     queryKey: queryKeys.testCases.detail(testCaseId),
-    queryFn: () => apiFetch<TestCase>(`/test-cases/${testCaseId}`),
+    queryFn: async () =>
+      readTestCase(await apiFetch<unknown>(`/test-cases/${testCaseId}`), testCaseId),
     enabled: testCaseId.length > 0,
   });
 }
 
-export function createTestCase(skillId: string, name: string, userPrompt: string) {
-  return apiFetch<TestCase>("/test-cases", {
+export async function createTestCase(skillId: string, name: string, userPrompt: string) {
+  const result = await apiFetch<TestCase>("/test-cases", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ skill_id: skillId, name, user_prompt: userPrompt }),
   });
+  if (
+    typeof result?.test_case_id !== "string" ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.test_case_id) ||
+    typeof result.skill_id !== "string" ||
+    result.skill_id.toLowerCase() !== skillId.toLowerCase()
+  )
+    throw new Error("Invalid test case creation response");
+  return {
+    ...result,
+    test_case_id: result.test_case_id.toLowerCase(),
+    skill_id: result.skill_id.toLowerCase(),
+  };
 }
 
 export function useCreateTestCase() {
@@ -216,18 +230,39 @@ export function useSuggestCriteria(testCaseId: string) {
   return useMutation({ mutationFn: () => suggestCriteria(testCaseId) });
 }
 
-export function deleteTestCase(testCaseId: string) {
-  return apiFetch<{ deleted: boolean; datasets_deleted: number; note: string }>(
-    `/test-cases/${testCaseId}`,
-    { method: "DELETE" },
-  );
+export async function deleteTestCase(testCaseId: string) {
+  const result = await apiFetch<unknown>(`/test-cases/${testCaseId}`, { method: "DELETE" });
+  if (!result || typeof result !== "object" || Array.isArray(result))
+    throw new Error("Invalid test case deletion response");
+  const response = result as { deleted?: unknown; datasets_deleted?: unknown; note?: unknown };
+  if (
+    response.deleted !== true ||
+    typeof response.datasets_deleted !== "number" ||
+    !Number.isSafeInteger(response.datasets_deleted) ||
+    response.datasets_deleted < 0 ||
+    typeof response.note !== "string"
+  )
+    throw new Error("Invalid test case deletion response");
+  return response as { deleted: true; datasets_deleted: number; note: string };
 }
 
 export function useDeleteTestCase(testCaseId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => deleteTestCase(testCaseId),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.testCases.lists }),
+    onSettled: (_, error) => {
+      if (!error || isWriteResultUnknown(error)) {
+        const reads = [client.invalidateQueries({ queryKey: queryKeys.testCases.lists })];
+        if (error)
+          reads.push(
+            client.invalidateQueries({
+              queryKey: queryKeys.testCases.detail(testCaseId),
+              exact: true,
+            }),
+          );
+        return Promise.all(reads);
+      }
+    },
   });
 }
 
@@ -272,18 +307,31 @@ export function useTestCaseDatasets(testCaseId: string) {
   });
 }
 
-export function deleteDataset(testCaseId: string, datasetId: string) {
-  return apiFetch<{ deleted: boolean; dataset_id: string; note: string }>(
-    `/test-cases/${testCaseId}/datasets/${datasetId}`,
-    { method: "DELETE" },
-  );
+export async function deleteDataset(testCaseId: string, datasetId: string) {
+  const result = await apiFetch<unknown>(`/test-cases/${testCaseId}/datasets/${datasetId}`, {
+    method: "DELETE",
+  });
+  if (!result || typeof result !== "object" || Array.isArray(result))
+    throw new Error("Invalid dataset deletion response");
+  const response = result as { deleted?: unknown; dataset_id?: unknown; note?: unknown };
+  if (
+    response.deleted !== true ||
+    typeof response.dataset_id !== "string" ||
+    response.dataset_id.toLowerCase() !== datasetId.toLowerCase() ||
+    typeof response.note !== "string"
+  )
+    throw new Error("Invalid dataset deletion response");
+  return response as { deleted: true; dataset_id: string; note: string };
 }
 
 export function useDeleteDataset(testCaseId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (datasetId: string) => deleteDataset(testCaseId, datasetId),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: queryKeys.testCases.datasets(testCaseId) }),
+    onSettled: (_, error) => {
+      if (!error || isWriteResultUnknown(error)) {
+        return client.invalidateQueries({ queryKey: queryKeys.testCases.datasets(testCaseId) });
+      }
+    },
   });
 }

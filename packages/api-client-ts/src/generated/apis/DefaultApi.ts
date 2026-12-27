@@ -179,6 +179,11 @@ import {
     CreationSessionToJSON,
 } from '../models/CreationSession';
 import {
+    type CreationTracePage,
+    CreationTracePageFromJSON,
+    CreationTracePageToJSON,
+} from '../models/CreationTracePage';
+import {
     type CreditBalance,
     CreditBalanceFromJSON,
     CreditBalanceToJSON,
@@ -1282,11 +1287,15 @@ export interface FinishGithubLoginRequest {
     /**
      * 
      */
-    code: string;
-    /**
-     * 
-     */
     state: string;
+    /**
+     * Authorization code returned by the provider on successful login.
+     */
+    code?: string;
+    /**
+     * Provider refusal instead of an authorization code.
+     */
+    error?: string;
 }
 
 export interface ForkSkillRequest {
@@ -1315,6 +1324,17 @@ export interface GetCreationSessionRequest {
      * 
      */
     sessionId: string;
+}
+
+export interface GetCreationTraceRequest {
+    /**
+     * 
+     */
+    sessionId: string;
+    /**
+     * 
+     */
+    after?: number;
 }
 
 export interface GetCreditLedgerRequest {
@@ -2138,6 +2158,14 @@ export interface SetSkillRestrictionOperationRequest {
      * 
      */
     setSkillRestrictionRequest: SetSkillRestrictionRequest;
+}
+
+export interface StartGithubLoginRequest {
+    /**
+     * App-relative path, query and fragment to resume after login, at most
+     * 2048 UTF-8 bytes. Invalid or external targets fall back to the app URL.
+     */
+    returnTo?: string;
 }
 
 export interface StartRunOperationRequest {
@@ -2978,7 +3006,7 @@ export interface DefaultApiInterface {
     deleteDownloadArtifactRequestOpts(requestParameters: DeleteDownloadArtifactRequest): Promise<runtime.RequestOpts>;
 
     /**
-     * Removes the stored object, and the row stops being visible: it leaves this list, `GET /downloads/{artifactId}` answers 404, and so does the content route. That is what 02:SEC-006 asks for — deleted content no longer appearing in ordinary access surfaces.  The row itself is kept rather than dropped, for two reasons that both outrank tidiness: the download *records* have a foreign key onto it and outlive it by design (`WS-004` — they say the user once downloaded this, which stays true after the file is gone), and the packaging row is immutable (iron rule 4). The bytes are what actually go, and they can: every packaging run writes its own object, unlike a skill version\'s package object, which forks share by content address and the governance purge deliberately spares.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure. 
+     * Logically deletes the caller\'s artifact. It leaves the download list; `GET /downloads/{artifactId}` and the content route then answer 404. The immutable packaging row and its download records are retained.  Stored objects may be shared by multiple artifacts. After committing the logical deletion, cleanup removes the object only when no other live artifact references it. Cleanup failures are retried; a 204 response confirms logical deletion, not that the stored bytes have been erased.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure.
      * @summary Delete a download artifact of one\'s own (WS-002, SEC-006)
      * @param {string} artifactId 
      * @param {*} [options] Override http request option.
@@ -2988,7 +3016,7 @@ export interface DefaultApiInterface {
     deleteDownloadArtifactRaw(requestParameters: DeleteDownloadArtifactRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
 
     /**
-     * Removes the stored object, and the row stops being visible: it leaves this list, `GET /downloads/{artifactId}` answers 404, and so does the content route. That is what 02:SEC-006 asks for — deleted content no longer appearing in ordinary access surfaces.  The row itself is kept rather than dropped, for two reasons that both outrank tidiness: the download *records* have a foreign key onto it and outlive it by design (`WS-004` — they say the user once downloaded this, which stays true after the file is gone), and the packaging row is immutable (iron rule 4). The bytes are what actually go, and they can: every packaging run writes its own object, unlike a skill version\'s package object, which forks share by content address and the governance purge deliberately spares.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure. 
+     * Logically deletes the caller\'s artifact. It leaves the download list; `GET /downloads/{artifactId}` and the content route then answer 404. The immutable packaging row and its download records are retained.  Stored objects may be shared by multiple artifacts. After committing the logical deletion, cleanup removes the object only when no other live artifact references it. Cleanup failures are retried; a 204 response confirms logical deletion, not that the stored bytes have been erased.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure.
      * Delete a download artifact of one\'s own (WS-002, SEC-006)
      */
     deleteDownloadArtifact(requestParameters: DeleteDownloadArtifactRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
@@ -3290,8 +3318,9 @@ export interface DefaultApiInterface {
 
     /**
      * Creates request options for finishGithubLogin without sending the request
-     * @param {string} code 
      * @param {string} state 
+     * @param {string} [code] Authorization code returned by the provider on successful login.
+     * @param {string} [error] Provider refusal instead of an authorization code.
      * @throws {RequiredError}
      * @memberof DefaultApiInterface
      */
@@ -3300,8 +3329,9 @@ export interface DefaultApiInterface {
     /**
      * 
      * @summary GitHub OAuth callback; creates user and workspace on first login
-     * @param {string} code 
      * @param {string} state 
+     * @param {string} [code] Authorization code returned by the provider on successful login.
+     * @param {string} [error] Provider refusal instead of an authorization code.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof DefaultApiInterface
@@ -3451,6 +3481,32 @@ export interface DefaultApiInterface {
      * getCreationSession
      */
     getCreationSession(requestParameters: GetCreationSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CreationSession>;
+
+    /**
+     * Creates request options for getCreationTrace without sending the request
+     * @param {string} sessionId 
+     * @param {number} [after] 
+     * @throws {RequiredError}
+     * @memberof DefaultApiInterface
+     */
+    getCreationTraceRequestOpts(requestParameters: GetCreationTraceRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * Creation-owned events, scoped to the caller\'s live session and the same exposure and invitation guards as its snapshot. No Run is invented. Details contain only numeric observations and fixed outcome/tool names; prompts, messages, fetched text and credentials are never copied here. Absent details mean the historical event has no retained step evidence. A null historical event state was not retained as a recognized state; it is never replaced with the session\'s current state. history_complete describes revision continuity, not model accuracy or the availability of every observation. Unknown cost is never zero. 
+     * @summary Private creation revision evidence
+     * @param {string} sessionId 
+     * @param {number} [after] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DefaultApiInterface
+     */
+    getCreationTraceRaw(requestParameters: GetCreationTraceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreationTracePage>>;
+
+    /**
+     * Creation-owned events, scoped to the caller\'s live session and the same exposure and invitation guards as its snapshot. No Run is invented. Details contain only numeric observations and fixed outcome/tool names; prompts, messages, fetched text and credentials are never copied here. Absent details mean the historical event has no retained step evidence. A null historical event state was not retained as a recognized state; it is never replaced with the session\'s current state. history_complete describes revision continuity, not model accuracy or the availability of every observation. Unknown cost is never zero. 
+     * Private creation revision evidence
+     */
+    getCreationTrace(requestParameters: GetCreationTraceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CreationTracePage>;
 
     /**
      * Creates request options for getCreditBalance without sending the request
@@ -6004,24 +6060,26 @@ export interface DefaultApiInterface {
 
     /**
      * Creates request options for startGithubLogin without sending the request
+     * @param {string} [returnTo] App-relative path, query and fragment to resume after login, at most 2048 UTF-8 bytes. Invalid or external targets fall back to the app URL.
      * @throws {RequiredError}
      * @memberof DefaultApiInterface
      */
-    startGithubLoginRequestOpts(): Promise<runtime.RequestOpts>;
+    startGithubLoginRequestOpts(requestParameters: StartGithubLoginRequest): Promise<runtime.RequestOpts>;
 
     /**
      * 
      * @summary Begin GitHub OAuth login
+     * @param {string} [returnTo] App-relative path, query and fragment to resume after login, at most 2048 UTF-8 bytes. Invalid or external targets fall back to the app URL.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof DefaultApiInterface
      */
-    startGithubLoginRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+    startGithubLoginRaw(requestParameters: StartGithubLoginRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
 
     /**
      * Begin GitHub OAuth login
      */
-    startGithubLogin(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+    startGithubLogin(requestParameters: StartGithubLoginRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
      * Creates request options for startRun without sending the request
@@ -7843,7 +7901,7 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
     }
 
     /**
-     * Removes the stored object, and the row stops being visible: it leaves this list, `GET /downloads/{artifactId}` answers 404, and so does the content route. That is what 02:SEC-006 asks for — deleted content no longer appearing in ordinary access surfaces.  The row itself is kept rather than dropped, for two reasons that both outrank tidiness: the download *records* have a foreign key onto it and outlive it by design (`WS-004` — they say the user once downloaded this, which stays true after the file is gone), and the packaging row is immutable (iron rule 4). The bytes are what actually go, and they can: every packaging run writes its own object, unlike a skill version\'s package object, which forks share by content address and the governance purge deliberately spares.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure. 
+     * Logically deletes the caller\'s artifact. It leaves the download list; `GET /downloads/{artifactId}` and the content route then answer 404. The immutable packaging row and its download records are retained.  Stored objects may be shared by multiple artifacts. After committing the logical deletion, cleanup removes the object only when no other live artifact references it. Cleanup failures are retried; a 204 response confirms logical deletion, not that the stored bytes have been erased.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure.
      * Delete a download artifact of one\'s own (WS-002, SEC-006)
      */
     async deleteDownloadArtifactRaw(requestParameters: DeleteDownloadArtifactRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
@@ -7854,7 +7912,7 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
     }
 
     /**
-     * Removes the stored object, and the row stops being visible: it leaves this list, `GET /downloads/{artifactId}` answers 404, and so does the content route. That is what 02:SEC-006 asks for — deleted content no longer appearing in ordinary access surfaces.  The row itself is kept rather than dropped, for two reasons that both outrank tidiness: the download *records* have a foreign key onto it and outlive it by design (`WS-004` — they say the user once downloaded this, which stays true after the file is gone), and the packaging row is immutable (iron rule 4). The bytes are what actually go, and they can: every packaging run writes its own object, unlike a skill version\'s package object, which forks share by content address and the governance purge deliberately spares.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure. 
+     * Logically deletes the caller\'s artifact. It leaves the download list; `GET /downloads/{artifactId}` and the content route then answer 404. The immutable packaging row and its download records are retained.  Stored objects may be shared by multiple artifacts. After committing the logical deletion, cleanup removes the object only when no other live artifact references it. Cleanup failures are retried; a 204 response confirms logical deletion, not that the stored bytes have been erased.  Idempotent, and 204 for an id that is not there — the caller\'s intent (this artifact must not exist) is satisfied either way, and answering 404 for a repeat of a delete that worked would report success as failure.
      * Delete a download artifact of one\'s own (WS-002, SEC-006)
      */
     async deleteDownloadArtifact(requestParameters: DeleteDownloadArtifactRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
@@ -8464,13 +8522,6 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
      * Creates request options for finishGithubLogin without sending the request
      */
     async finishGithubLoginRequestOpts(requestParameters: FinishGithubLoginRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['code'] == null) {
-            throw new runtime.RequiredError(
-                'code',
-                'Required parameter "code" was null or undefined when calling finishGithubLogin().'
-            );
-        }
-
         if (requestParameters['state'] == null) {
             throw new runtime.RequiredError(
                 'state',
@@ -8482,6 +8533,10 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
 
         if (requestParameters['code'] != null) {
             queryParameters['code'] = requestParameters['code'];
+        }
+
+        if (requestParameters['error'] != null) {
+            queryParameters['error'] = requestParameters['error'];
         }
 
         if (requestParameters['state'] != null) {
@@ -8777,6 +8832,57 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
      */
     async getCreationSession(requestParameters: GetCreationSessionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CreationSession> {
         const response = await this.getCreationSessionRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for getCreationTrace without sending the request
+     */
+    async getCreationTraceRequestOpts(requestParameters: GetCreationTraceRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['sessionId'] == null) {
+            throw new runtime.RequiredError(
+                'sessionId',
+                'Required parameter "sessionId" was null or undefined when calling getCreationTrace().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['after'] != null) {
+            queryParameters['after'] = requestParameters['after'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/creation-sessions/{session_id}/trace`;
+        urlPath = urlPath.replace('{session_id}', encodeURIComponent(String(requestParameters['sessionId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Creation-owned events, scoped to the caller\'s live session and the same exposure and invitation guards as its snapshot. No Run is invented. Details contain only numeric observations and fixed outcome/tool names; prompts, messages, fetched text and credentials are never copied here. Absent details mean the historical event has no retained step evidence. A null historical event state was not retained as a recognized state; it is never replaced with the session\'s current state. history_complete describes revision continuity, not model accuracy or the availability of every observation. Unknown cost is never zero. 
+     * Private creation revision evidence
+     */
+    async getCreationTraceRaw(requestParameters: GetCreationTraceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreationTracePage>> {
+        const requestOptions = await this.getCreationTraceRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => CreationTracePageFromJSON(jsonValue));
+    }
+
+    /**
+     * Creation-owned events, scoped to the caller\'s live session and the same exposure and invitation guards as its snapshot. No Run is invented. Details contain only numeric observations and fixed outcome/tool names; prompts, messages, fetched text and credentials are never copied here. Absent details mean the historical event has no retained step evidence. A null historical event state was not retained as a recognized state; it is never replaced with the session\'s current state. history_complete describes revision continuity, not model accuracy or the availability of every observation. Unknown cost is never zero. 
+     * Private creation revision evidence
+     */
+    async getCreationTrace(requestParameters: GetCreationTraceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CreationTracePage> {
+        const response = await this.getCreationTraceRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -13783,8 +13889,12 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
     /**
      * Creates request options for startGithubLogin without sending the request
      */
-    async startGithubLoginRequestOpts(): Promise<runtime.RequestOpts> {
+    async startGithubLoginRequestOpts(requestParameters: StartGithubLoginRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
+
+        if (requestParameters['returnTo'] != null) {
+            queryParameters['return_to'] = requestParameters['returnTo'];
+        }
 
         const headerParameters: runtime.HTTPHeaders = {};
 
@@ -13802,8 +13912,8 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
     /**
      * Begin GitHub OAuth login
      */
-    async startGithubLoginRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
-        const requestOptions = await this.startGithubLoginRequestOpts();
+    async startGithubLoginRaw(requestParameters: StartGithubLoginRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.startGithubLoginRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.VoidApiResponse(response);
@@ -13812,8 +13922,8 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
     /**
      * Begin GitHub OAuth login
      */
-    async startGithubLogin(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.startGithubLoginRaw(initOverrides);
+    async startGithubLogin(requestParameters: StartGithubLoginRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.startGithubLoginRaw(requestParameters, initOverrides);
     }
 
     /**

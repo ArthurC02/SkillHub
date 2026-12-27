@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { notifyManager } from "@tanstack/react-query";
 import { queryClient } from "../../core/api/queryClient";
 import { queryKeys } from "../../core/api/queryKeys";
-import { type PlatformAgent } from "./admin.service";
+import { getModelBudgets, type PlatformAgent } from "./admin.service";
 import {
   ADMIN_AGENTS,
   ADMIN_MODEL_BUDGETS,
@@ -22,6 +22,237 @@ import {
   click,
   submit,
 } from "./testing/harness";
+
+test.each([
+  ["floor", 1, "目前：1 秒（已調整）", false],
+  ["ceiling", 130, "目前：130 秒（已調整）", false],
+  ["past ceiling", 131, "已儲存：131 秒（超出目前可設定範圍）", true],
+] as const)(
+  "a stored timeout at the %s keeps its value and the correct repair choices",
+  async (_name, seconds, expected, outdated) => {
+    stub(true, (path) =>
+      path === "/admin/model-budgets"
+        ? { body: { budgets: [{ ...ADMIN_MODEL_BUDGETS.budgets[0], seconds }] }, status: 200 }
+        : undefined,
+    );
+    await mountAt("/admin/model-budgets");
+    await waitFor(() => container.querySelector(".download-item") !== null);
+    expect(field(".badge-row").textContent).toBe(expected);
+    expect(has("原設定已超出目前可設定範圍。請調整秒數或恢復程式預設。")()).toBe(outdated);
+    await click(field("#admin-budget-judge-run-set summary"));
+    expect(field<HTMLInputElement>("#admin-budget-judge-run-seconds").value).toBe(String(seconds));
+    await type("#admin-budget-judge-run-note", "review current bounds");
+    expect(button("改 評估判定 的秒數").disabled).toBe(outdated);
+    expect(container.querySelector("#admin-budget-judge-run-clear")).not.toBeNull();
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
+
+test("a timeout change outside the refreshed ceiling is not confirmed as the next call value", async () => {
+  let changed = false;
+  stub(true, (path, method) => {
+    if (path === "/admin/model-budgets/judge-run" && method === "PUT") {
+      changed = true;
+      return { body: {}, status: 200 };
+    }
+    if (path === "/admin/model-budgets")
+      return {
+        body: {
+          budgets: [
+            {
+              ...ADMIN_MODEL_BUDGETS.budgets[0],
+              seconds: changed ? 100 : 90,
+              default_seconds: changed ? 99 : 130,
+              max_seconds: changed ? 99 : 130,
+            },
+          ],
+        },
+        status: 200,
+      };
+    return undefined;
+  });
+  await mountAt("/admin/model-budgets");
+  await waitFor(has("目前：90 秒（已調整）"));
+  await click(field("#admin-budget-judge-run-set summary"));
+  await type("#admin-budget-judge-run-seconds", "100");
+  await type("#admin-budget-judge-run-note", "review the new ceiling");
+  await click(button("改 評估判定 的秒數"));
+  await waitFor(has("可設定範圍：1～99 秒。"));
+  const result = field("#admin-budget-result");
+  expect(result.textContent).toContain("重新讀取的設定 100 秒超出目前可設定範圍 1～99 秒");
+  expect(result.textContent).not.toContain("下次呼叫平台會送出此值");
+  expect(result.classList.contains("notice-success")).toBe(false);
+  expect(has("已儲存：100 秒（超出目前可設定範圍）")()).toBe(true);
+  expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+});
+
+test.each([
+  ["empty list", { budgets: [] }],
+  ["override", { budgets: [ADMIN_MODEL_BUDGETS.budgets[0]] }],
+  ["nullable defaults", { budgets: [ADMIN_MODEL_BUDGETS.budgets[1]] }],
+  ["future name", { budgets: [{ ...ADMIN_MODEL_BUDGETS.budgets[0], kind: "future-call" }] }],
+  ["inherited name", { budgets: [{ ...ADMIN_MODEL_BUDGETS.budgets[0], kind: "__proto__" }] }],
+  [
+    "extra fields",
+    {
+      budgets: [{ ...ADMIN_MODEL_BUDGETS.budgets[0], details: { source: "platform" } }],
+      revision: "next",
+    },
+  ],
+  [
+    "safe integer boundary",
+    {
+      budgets: [
+        {
+          ...ADMIN_MODEL_BUDGETS.budgets[0],
+          seconds: Number.MAX_SAFE_INTEGER,
+          default_seconds: Number.MAX_SAFE_INTEGER,
+          min_seconds: Number.MAX_SAFE_INTEGER,
+          max_seconds: Number.MAX_SAFE_INTEGER,
+        },
+      ],
+    },
+  ],
+])("timeout reader preserves a valid %s", async (_name, body) => {
+  stub(true, (path) => (path === "/admin/model-budgets" ? { body, status: 200 } : undefined));
+  await expect(getModelBudgets()).resolves.toEqual(body);
+  expect(calls).toEqual([{ method: "GET", url: "/admin/model-budgets", body: undefined }]);
+});
+
+const malformedTimeoutRows: [string, unknown][] = [
+  ["null row", null],
+  ["array row", []],
+  ["missing kind", { ...ADMIN_MODEL_BUDGETS.budgets[0], kind: undefined }],
+  ["numeric kind", { ...ADMIN_MODEL_BUDGETS.budgets[0], kind: 1 }],
+  ...["seconds", "default_seconds", "min_seconds", "max_seconds"].flatMap(
+    (key): [string, unknown][] =>
+      [undefined, "90", 1.5, Number.MAX_SAFE_INTEGER + 1].map((value) => [
+        `${key} is ${String(value)}`,
+        { ...ADMIN_MODEL_BUDGETS.budgets[0], [key]: value },
+      ]),
+  ),
+  ["missing reason", { ...ADMIN_MODEL_BUDGETS.budgets[0], reason: undefined }],
+  ["numeric reason", { ...ADMIN_MODEL_BUDGETS.budgets[0], reason: 1 }],
+  ["missing time", { ...ADMIN_MODEL_BUDGETS.budgets[0], set_at: undefined }],
+  ["numeric time", { ...ADMIN_MODEL_BUDGETS.budgets[0], set_at: 1 }],
+  ["invalid time", { ...ADMIN_MODEL_BUDGETS.budgets[0], set_at: "not-a-date" }],
+];
+
+test.each(malformedTimeoutRows)(
+  "timeout reader refuses %s without keeping a partial list",
+  async (_name, row) => {
+    stub(true, (path) =>
+      path === "/admin/model-budgets"
+        ? { body: { budgets: [ADMIN_MODEL_BUDGETS.budgets[0], row] }, status: 200 }
+        : undefined,
+    );
+    await expect(getModelBudgets()).rejects.toThrow("Invalid model budgets response");
+  },
+);
+
+test.each([
+  ["null response", null],
+  ["array response", []],
+  ["missing list", {}],
+  ["non-array list", { budgets: {} }],
+])("timeout reader refuses %s", async (_name, body) => {
+  stub(true, (path) => (path === "/admin/model-budgets" ? { body, status: 200 } : undefined));
+  await expect(getModelBudgets()).rejects.toThrow("Invalid model budgets response");
+});
+
+test("an unreadable timeout refresh withdraws the settings and recovers without a write", async () => {
+  let malformed = false;
+  stub(true, (path) =>
+    path === "/admin/model-budgets"
+      ? {
+          body: malformed
+            ? {
+                budgets: [
+                  ADMIN_MODEL_BUDGETS.budgets[0],
+                  { ...ADMIN_MODEL_BUDGETS.budgets[1], seconds: "8" },
+                ],
+              }
+            : ADMIN_MODEL_BUDGETS,
+          status: 200,
+        }
+      : undefined,
+  );
+  await mountAt("/admin/model-budgets");
+  await waitFor(has("目前：90 秒（已調整）"));
+  malformed = true;
+  await click(button("重新整理"));
+  await waitFor(has("暫時無法讀取模型呼叫逾時"));
+  expect(container.querySelector(".download-list")).toBeNull();
+  expect(has("目前沒有可設定的模型呼叫。")()).toBe(false);
+  expect(has("逾時設定清單上次取得於")()).toBe(false);
+  malformed = false;
+  await click(button("再試一次"));
+  await waitFor(has("目前：90 秒（已調整）"));
+  expect(container.querySelectorAll(".download-item")).toHaveLength(2);
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
+test("a restored timeout reports the freshly read default instead of the previous one", async () => {
+  let restored = false;
+  stub(true, (path, method) => {
+    if (path === "/admin/model-budgets/judge-run" && method === "DELETE") {
+      restored = true;
+      return { body: undefined, status: 204 };
+    }
+    if (path === "/admin/model-budgets") {
+      return {
+        body: restored
+          ? {
+              budgets: [
+                {
+                  ...ADMIN_MODEL_BUDGETS.budgets[1],
+                  kind: "judge-run",
+                  default_seconds: 120,
+                  max_seconds: 120,
+                },
+              ],
+            }
+          : ADMIN_MODEL_BUDGETS,
+        status: 200,
+      };
+    }
+    return undefined;
+  });
+  await mountAt("/admin/model-budgets");
+  await waitFor(has("目前：90 秒（已調整）"));
+  await click(field("#admin-budget-judge-run-clear summary"));
+  await type("#admin-budget-judge-run-clear-note", "restore the compiled default");
+  await click(button("把 評估判定 改回預設"));
+  await waitFor(has("目前：預設 120 秒"));
+  expect(field("#admin-budget-result").textContent).toContain("目前顯示程式預設 120 秒");
+  expect(field("#admin-budget-result").textContent).not.toContain("130 秒");
+  expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
+});
+
+test.each([
+  ["judge-run", "評估判定"],
+  ["analyze-intent", "搜尋意圖分析"],
+  ["future-call", "future-call"],
+  ["constructor", "constructor"],
+  ["__proto__", "__proto__"],
+])("model timeout label preserves %s and its editor", async (kind, expected) => {
+  stub(true, (path) =>
+    path === "/admin/model-budgets"
+      ? {
+          body: { budgets: [{ ...ADMIN_MODEL_BUDGETS.budgets[0], kind }] },
+          status: 200,
+        }
+      : undefined,
+  );
+  await mountAt("/admin/model-budgets");
+  await waitFor(has("目前：90 秒（已調整）"));
+  expect(field(".download-item strong").textContent).toBe(expected);
+  await click(field(`#admin-budget-${kind}-set summary`));
+  expect(field<HTMLInputElement>(`#admin-budget-${kind}-seconds`).value).toBe("90");
+  expect(button(`改 ${expected} 的秒數`)).toBeDefined();
+  expect(has("可設定範圍：1～130 秒。")()).toBe(true);
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
 
 test.each(["judge", "rounds", "budget", "tokens"] as const)(
   "an incomplete successful settings response for %s requires a fresh read without replaying the write",
@@ -190,7 +421,7 @@ test("OPS-009: a completed timeout change stays visible when rereading fails", a
   expect(document.activeElement).toBe(field<HTMLElement>("#admin-budget-result"));
 });
 
-test("OPS-009: an override shows its effective value, default, range, and closed choices", async () => {
+test("a current timeout override shows its stored value, default, range, and closed choices", async () => {
   stub(true);
   await mountAt("/admin/model-budgets");
   await waitFor(() => !!container.querySelector("li.download-item"));

@@ -1,6 +1,6 @@
 import { AcceptanceCriterionTextMaxLength } from "@skillhub/api-client-ts/limits";
 import { ReadFailure } from "../../../../shared/ui/LoginRequired";
-import { useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "@tanstack/react-router";
 import { CheckEditor, forRequest, useCheckReady, type CheckNode } from "../../../evaluation";
 import { ApiError, userFacingReason } from "../../../../core/api/client";
@@ -10,8 +10,107 @@ import { MutationError } from "./MutationError";
 import { CriterionRow } from "./CriterionRow";
 import { textLengthReason } from "../test-cases.model";
 import { useRevealOnChange } from "../../../../shared/ui/useRevealOnChange";
+import { useTestCaseDraft } from "./TestCaseDraftGuard";
 
 const MAX_CRITERIA = 20; // one-number: maxCriteria
+type CriterionDraft = { text: string; check: CheckNode | null };
+
+function addCriterionDraft(
+  add: ReturnType<typeof useAddCriterion>,
+  submitted: CriterionDraft,
+  setDraft: Dispatch<SetStateAction<CriterionDraft>>,
+) {
+  add.mutate(
+    { text: submitted.text, check: submitted.check ? forRequest(submitted.check) : undefined },
+    {
+      onSuccess: () =>
+        setDraft((current) => (current === submitted ? { text: "", check: null } : current)),
+    },
+  );
+}
+
+function OptionalCheckDesign({
+  check,
+  checkReady,
+  onChange,
+}: {
+  check: CheckNode | null;
+  checkReady: boolean;
+  onChange: (check: CheckNode | null) => void;
+}) {
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (check !== null || !checkReady) details.current?.setAttribute("open", "");
+  }, [check, checkReady]);
+
+  return (
+    <>
+      <p className="note">未自訂時交給評審模型依文字判定。</p>
+      <details ref={details}>
+        <summary>自訂判定方式（選用）</summary>
+        <p className="note">
+          設計時可以把規則、評審判定與評分器用串聯、並聯、條件與 Fan-Out
+          組合起來；規則能決定的不會再問評審模型。
+          <Link to="/lab/graders" target="_blank" rel="noopener noreferrer" tabIndex={0}>
+            管理評分器（另開分頁）
+          </Link>
+        </p>
+        <CheckEditor value={check} onChange={onChange} />
+        {check !== null && (
+          <p className="note">
+            檢查會隨驗收條件一起新增。
+            <a
+              href="#new-criterion"
+              tabIndex={0}
+              onClick={() => {
+                requestAnimationFrame(() => {
+                  document
+                    .querySelector('label[for="new-criterion"]')
+                    ?.scrollIntoView({ block: "start" });
+                });
+              }}
+            >
+              回到新增驗收條件
+            </a>
+          </p>
+        )}
+      </details>
+    </>
+  );
+}
+
+function useNewCriterionDraft({
+  text,
+  check,
+  addPending,
+  suggestPending,
+  suggestions,
+}: {
+  text: string;
+  check: CheckNode | null;
+  addPending: boolean;
+  suggestPending: boolean;
+  suggestions: string[];
+}) {
+  useTestCaseDraft(
+    "new-criterion",
+    text !== "" || check !== null || addPending || suggestPending || suggestions.length > 0,
+  );
+}
+
+function suggestionRequest(
+  suggest: ReturnType<typeof useSuggestCriteria>,
+  update: (suggestions: string[], message: string) => void,
+) {
+  return () =>
+    suggest.mutate(undefined, {
+      onSuccess: (res) =>
+        update(
+          res.suggestions.map((s) => s.text),
+          res.suggestions.length === 0 ? "這次沒有可用的建議，請自己手動輸入。" : "",
+        ),
+    });
+}
 
 function Suggestions({
   testCaseId,
@@ -98,7 +197,7 @@ function AddCriterionFailure({ error }: { error: unknown }) {
 }
 
 export function CriteriaSection({ testCase }: { testCase: TestCase }) {
-  const [draft, setDraft] = useState<{ text: string; check: CheckNode | null }>({
+  const [draft, setDraft] = useState<CriterionDraft>({
     text: "",
     check: null,
   });
@@ -113,25 +212,20 @@ export function CriteriaSection({ testCase }: { testCase: TestCase }) {
   const full = testCase.acceptance_criteria.length >= MAX_CRITERIA;
   const blocker = addBlocker(text, checkReady, sizeProblem, full);
   const blockerNote = useRevealOnChange<HTMLParagraphElement>(blocker?.say);
+  useNewCriterionDraft({
+    text,
+    check,
+    addPending: add.isPending,
+    suggestPending: suggest.isPending,
+    suggestions,
+  });
 
-  const addCriterion = () => {
-    const submitted = draft;
-    add.mutate(
-      { text: submitted.text, check: submitted.check ? forRequest(submitted.check) : undefined },
-      {
-        onSuccess: () =>
-          setDraft((current) => (current === submitted ? { text: "", check: null } : current)),
-      },
-    );
-  };
+  const addCriterion = () => addCriterionDraft(add, draft, setDraft);
 
-  const requestSuggestions = () =>
-    suggest.mutate(undefined, {
-      onSuccess: (res) => {
-        setSuggestions(res.suggestions.map((s) => s.text));
-        setMessage(res.suggestions.length === 0 ? "這次沒有可用的建議，請自己手動輸入。" : "");
-      },
-    });
+  const requestSuggestions = suggestionRequest(suggest, (next, nextMessage) => {
+    setSuggestions(next);
+    setMessage(nextMessage);
+  });
 
   return (
     <>
@@ -157,8 +251,10 @@ export function CriteriaSection({ testCase }: { testCase: TestCase }) {
           條；超過的部分會讓整次判定標為無法判定。刪到 {MAX_CRITERIA} 條以內才可能通過。
         </p>
       )}
+      <h3>
+        <label htmlFor="new-criterion">新增驗收條件</label>
+      </h3>
       <p>
-        <label htmlFor="new-criterion">新增驗收條件</label>{" "}
         <input
           id="new-criterion"
           value={text}
@@ -181,11 +277,18 @@ export function CriteriaSection({ testCase }: { testCase: TestCase }) {
         <button
           type="button"
           disabled={suggest.isPending || full}
-          aria-describedby={full ? blocker?.id : undefined}
+          aria-describedby={
+            full && blocker
+              ? `${blocker.id} criterion-suggest-cost-note`
+              : "criterion-suggest-cost-note"
+          }
           onClick={requestSuggestions}
         >
           {suggest.isPending ? "建議中…" : "請系統建議（選用）"}
         </button>
+        <span id="criterion-suggest-cost-note" className="note">
+          可直接手動新增；請系統建議會按實際模型用量扣點。
+        </span>
       </p>
       {blocker && (
         <p className="note" role="status" id={blocker.id} ref={blockerNote}>
@@ -199,13 +302,9 @@ export function CriteriaSection({ testCase }: { testCase: TestCase }) {
         </p>
       )}
       <AddCriterionFailure error={add.error} />
-      <h3>這一條怎麼判定（選用）</h3>
-      <p className="note">
-        不設計就交給評審模型依文字判定。設計時可以把規則、評審判定與評分器用串聯、並聯、條件與
-        Fan-Out 組合起來；規則能決定的不會再問評審模型。<Link to="/lab/graders">管理評分器</Link>
-      </p>
-      <CheckEditor
-        value={check}
+      <OptionalCheckDesign
+        check={check}
+        checkReady={checkReady}
         onChange={(check) => setDraft((current) => ({ ...current, check }))}
       />
       <ReadFailure error={suggestError} what="建議">

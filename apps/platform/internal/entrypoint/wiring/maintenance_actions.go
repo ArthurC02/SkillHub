@@ -106,12 +106,12 @@ func MaintenanceActions(pool *pgxpool.Pool) []operations.Action {
 	return actions
 }
 
-func count(key string, n int64, atMost bool) operations.PreviewCount {
-	return operations.PreviewCount{Key: key, Count: n, AtMost: atMost}
+func count(key, unit string, n int64, atMost bool, limit int32) operations.PreviewCount {
+	return operations.PreviewCount{Key: key, Count: n, AtMost: atMost, Unit: unit, BatchLimit: limit}
 }
 
-func batched(counts ...operations.PreviewCount) operations.Preview {
-	return operations.Preview{Counts: counts, BatchLimit: MaintenanceBatch()}
+func previewCounts(counts ...operations.PreviewCount) operations.Preview {
+	return operations.Preview{Counts: counts}
 }
 
 func previewAccountPurge(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -123,7 +123,7 @@ func previewAccountPurge(ctx context.Context, o maintenanceOwners) (operations.P
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return batched(count("accounts_past_grace", accounts, true), count("expired_sessions", sessions, false)), nil
+	return previewCounts(count("accounts_past_grace", "account", accounts, true, MaintenanceBatch()), count("expired_sessions", "session", sessions, false, 0)), nil
 }
 
 func previewRunArtifactPurge(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -131,7 +131,7 @@ func previewRunArtifactPurge(ctx context.Context, o maintenanceOwners) (operatio
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return batched(count("run_outputs_past_retention", outputs, true), count("run_upload_intents_due", intents, true)), nil
+	return previewCounts(count("run_outputs_past_retention", "run_output", outputs, true, MaintenanceBatch()), count("run_upload_intents_due", "upload_intent", intents, true, MaintenanceBatch())), nil
 }
 
 func previewDatasetPurge(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -139,7 +139,7 @@ func previewDatasetPurge(ctx context.Context, o maintenanceOwners) (operations.P
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return batched(count("datasets_past_retention", datasets, true), count("dataset_cleanups_due", intents, true)), nil
+	return previewCounts(count("datasets_past_retention", "dataset", datasets, true, MaintenanceBatch()), count("dataset_cleanups_due", "upload_intent", intents, true, MaintenanceBatch())), nil
 }
 
 func previewDeletedSkillPurge(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -151,7 +151,7 @@ func previewDeletedSkillPurge(ctx context.Context, o maintenanceOwners) (operati
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return batched(count("deleted_skills_past_grace", skills, true)), nil
+	return previewCounts(count("deleted_skills_past_grace", "skill", skills, true, MaintenanceBatch())), nil
 }
 
 func previewObjectCollection(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -159,7 +159,7 @@ func previewObjectCollection(ctx context.Context, o maintenanceOwners) (operatio
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return batched(count("orphan_objects", objects, true)), nil
+	return previewCounts(count("orphan_objects", "object", objects, true, MaintenanceBatch())), nil
 }
 
 func previewSourceCheck(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -167,7 +167,7 @@ func previewSourceCheck(ctx context.Context, o maintenanceOwners) (operations.Pr
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return batched(count("sources_to_check", sources, false)), nil
+	return previewCounts(count("sources_to_check", "source", sources, false, MaintenanceBatch())), nil
 }
 
 func previewAuditPurge(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -179,7 +179,7 @@ func previewAuditPurge(ctx context.Context, o maintenanceOwners) (operations.Pre
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return operations.Preview{Counts: []operations.PreviewCount{count("audit_events_past_retention", events, false)}}, nil
+	return previewCounts(count("audit_events_past_retention", "event", events, false, 0)), nil
 }
 
 func previewFeedbackPurge(ctx context.Context, o maintenanceOwners) (operations.Preview, error) {
@@ -191,7 +191,7 @@ func previewFeedbackPurge(ctx context.Context, o maintenanceOwners) (operations.
 	if err != nil {
 		return operations.Preview{}, err
 	}
-	return operations.Preview{Counts: []operations.PreviewCount{count("feedback_reports_past_retention", reports, false)}}, nil
+	return previewCounts(count("feedback_reports_past_retention", "feedback_report", reports, false, 0)), nil
 }
 
 type partitionFamily struct {
@@ -219,8 +219,8 @@ func planRotation(ctx context.Context, pool *pgxpool.Pool, now time.Time, family
 		return nil, err
 	}
 	return []operations.PreviewCount{
-		count(family.name+"_partitions_created", int64(len(report.Created)), false),
-		count(family.name+"_partitions_dropped", int64(len(report.Dropped)), false),
-		count(family.name+"_events_removed", rows, false),
+		count(family.name+"_partitions_created", "partition", int64(len(report.Created)), false, 0),
+		count(family.name+"_partitions_dropped", "partition", int64(len(report.Dropped)), false, 0),
+		count(family.name+"_events_removed", "event", rows, false, 0),
 	}, nil
 }

@@ -56,7 +56,9 @@ function pageBody(surface: Surface, next: boolean) {
     return {
       entries: [
         {
-          id: next ? "credit-2" : "credit-1",
+          id: next
+            ? "c2222222-2222-4222-8222-222222222222"
+            : "c1111111-1111-4111-8111-111111111111",
           kind: "grant",
           label: next ? "較早的點數紀錄" : "先前取得的點數紀錄",
           delta_credits: 40,

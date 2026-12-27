@@ -26,6 +26,7 @@ export function LazyCheckEditor({
         what="檢查方式"
         retry={() => void kinds.refetch()}
         retrying={kinds.isFetching}
+        paused={kinds.fetchStatus === "paused"}
         focusTarget={id}
       />
       {!kinds.error &&

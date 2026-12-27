@@ -105,7 +105,7 @@ export function ConversationLog({
             <span className="creation-text">{stepDescription(p)}</span>
             <p className="note">
               這一步會自己結束。可以關掉這一頁，回來時從「對話紀錄」繼續；上次更新{" "}
-              <Timestamp at={session.updated_at} relative />
+              <Timestamp at={session.updated_at} />
             </p>
             <div className="turn-actions">
               <button type="button" disabled={busy} onClick={() => void perform("stop_step")}>

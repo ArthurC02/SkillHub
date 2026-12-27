@@ -235,13 +235,13 @@ MVP 先提供：
 
 **分子 ＝ 同一週內，某個 Skill Version 既有一次 `overall = 'met'` 的評估，又有一筆下載紀錄**（`05` R-20）。兩半各自映到既有欄位，不新增欄位、不新增事件：
 
-- **「通過使用者驗收」→ `evaluations.overall = 'met'`**（機器判定符合，逐 Skill Version）。
-- **「完成打包」→ `download_records.downloaded_at` join `download_artifacts.skill_version_id`**（真的被下載走）。
+- **「通過使用者驗收」→ 已完成且 `evaluations.overall = 'met'` 的評估**（機器判定符合，逐 Skill Version）；按 `evaluated_at` 記週，歷史缺值回退 `created_at`。包含已被取代的符合評估，表示曾符合而非目前判定。
+- **「完成打包」→ `download_records.downloaded_at` join `download_artifacts.skill_version_id`**（平台已有下載紀錄，不證明傳輸完成或成功安裝；沒有單一版本的 Bundle 不列入）。
 - **兩者以 Skill Version 為鍵、以 UTC 週界（同 `funnel.sql` 的半開區間）為窗口取交集**；分母週次同樣以 UTC 週界切。
 
 **為什麼不新增欄位或新事件**：`evaluations.feedback_helpful` 問的是「這次判定有沒有幫助」，不是「這個 Skill 通過了我的驗收」，兩者不可互代；一個為北極星量身打造的新按鈕或新表，會是**第三個記錄「使用者怎麼看這個 Skill」的地方**，而封測期 12 人的量級養不起一個沒人維護的新真相來源。用既有兩張表的交集，代價是**它是下界而不是字面**——`overall = 'met'` 是平台的判定不是使用者親口說的驗收，這個落差要在報表列上明寫。
 
-**查詢尚未落地**：形狀照 `funnel.sql`（`\set` 區間、每列自帶精確度限制的 note），需對真 schema 跑的整合測試，承接工作項待開。
+查詢為 [`weekly-outcomes.sql`](../../tools/analytics/weekly-outcomes.sql)，操作與精度限制見[報表說明](../../tools/analytics/README.md)。區間必填，按精確版本與 UTC 週次去重，輸出空週與不完整週標示，每列保留限制說明；完整 schema 的 PostgreSQL 整合測試由 `O11Y-005` 承接。報表存在與本機驗證不代替真人任務、目標 Agent 安裝或部署後讀數。
 
 ### 11.2 核心漏斗
 

@@ -63,7 +63,7 @@ for (const offline of [false, true]) {
             .filter({ hasText: offline ? "等待連線以讀取你的小工具清單" : "載入你的小工具清單中" }),
         ).toBeVisible();
         await editor.getByLabel("名稱", { exact: true }).fill("ownership draft");
-        await editor.getByLabel("User Prompt", { exact: true }).fill("keep this task");
+        await editor.getByLabel("任務提示（User Prompt）", { exact: true }).fill("keep this task");
         await expect(editor.getByRole("button", { name: "建立", exact: true })).toBeDisabled();
         await verifyLayout(page, "unconfirmed");
         await setOffline(page, false);
@@ -80,7 +80,7 @@ for (const offline of [false, true]) {
           await expect(editor.getByRole("button", { name: "建立", exact: true })).toBeEnabled();
         }
         await expect(editor.getByLabel("名稱", { exact: true })).toHaveValue("ownership draft");
-        await expect(editor.getByLabel("User Prompt", { exact: true })).toHaveValue(
+        await expect(editor.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue(
           "keep this task",
         );
         expect(new URL(page.url()).searchParams.get("skill")).toBe(SKILL);
@@ -118,7 +118,7 @@ test("a paused test-case cached owner retry keeps its draft and waits before con
     await page.goBack();
     await expect(editor.getByRole("alert")).toBeVisible();
     await editor.getByLabel("名稱", { exact: true }).fill("retry draft");
-    await editor.getByLabel("User Prompt", { exact: true }).fill("keep retry task");
+    await editor.getByLabel("任務提示（User Prompt）", { exact: true }).fill("keep retry task");
     await setOffline(page, true);
     await editor.getByRole("button", { name: "再試一次", exact: true }).focus();
     await page.keyboard.press("Enter");
@@ -134,7 +134,9 @@ test("a paused test-case cached owner retry keeps its draft and waits before con
     await expect(editor.getByLabel("小工具", { exact: true })).toHaveValue(SKILL);
     await expect(editor.getByRole("alert")).toHaveCount(0);
     await expect(editor.getByLabel("名稱", { exact: true })).toHaveValue("retry draft");
-    await expect(editor.getByLabel("User Prompt", { exact: true })).toHaveValue("keep retry task");
+    await expect(editor.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue(
+      "keep retry task",
+    );
     expect(reads).toBe(3);
     await verifyLayout(page, "retry-confirmed");
   } finally {

@@ -87,11 +87,13 @@ for (const scenario of CASES) {
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       try {
-        await page.goto("/");
+        await page.goto("/?category=writing");
         const main = page.getByRole("main");
         const nav = main.getByRole("navigation", { name: "分類", exact: true });
         await expect.poll(() => reads.initial.length).toBe(4);
-        await expect(main.locator(".search-results > li")).toHaveCount(scenario.initialTotal);
+        await expect(main.locator(".search-results > li")).toHaveCount(
+          scenario.initialTotal === 0 ? 0 : 1,
+        );
         if (scenario.initialTotal === 0) await expect(nav).toHaveCount(0);
         else await expect(nav.getByRole("link")).toHaveText(CATEGORY_COUNTS);
         await page.locator('a[href="/policy"]').first().click();
@@ -102,7 +104,7 @@ for (const scenario of CASES) {
         await page.goBack();
         await expect.poll(() => reads.failed.length).toBe(4);
         const rows = main.locator(".search-results > li");
-        await expect(rows).toHaveCount(3);
+        await expect(rows).toHaveCount(1);
         const input = main.getByLabel("任務描述", { exact: true });
         await input.fill("保留我的任務草稿");
         const checkbox = rows.last().getByRole("checkbox");
@@ -188,4 +190,39 @@ for (const scenario of CASES) {
       }
     });
   }
+}
+
+for (const width of [375, 1280]) {
+  test(`complete catalog reuses its category counts at ${width}px`, async ({ page }, info) => {
+    await stubPlatform(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: width === 375 ? "light" : "dark" });
+    const { reads, primary } = await stubCounts(page, CASES[1]);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/");
+    const main = page.getByRole("main");
+    const nav = main.getByRole("navigation", { name: "分類", exact: true });
+    const rows = main.locator(".catalog-gallery > li");
+    await expect(rows).toHaveCount(3);
+    await expect(nav.getByRole("link")).toHaveText(CATEGORY_COUNTS);
+    expect(primary).toHaveLength(1);
+    expect(reads.initial).toEqual([]);
+    await assertAccessible(page, info, "complete");
+    await page.screenshot({ path: info.outputPath("catalog-complete.png"), fullPage: false });
+
+    const writing = nav.getByRole("link", { name: "寫作（1）", exact: true });
+    await writing.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => reads.initial.length).toBe(4);
+    await expect(rows).toHaveCount(1);
+    await expect(nav.getByRole("link")).toHaveText(CATEGORY_COUNTS);
+    await expect(writing).toBeFocused();
+    expect(new URL(page.url()).searchParams.get("category")).toBe("writing");
+    expect(primary).toHaveLength(2);
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  });
 }

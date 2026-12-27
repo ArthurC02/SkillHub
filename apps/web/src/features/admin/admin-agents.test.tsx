@@ -26,6 +26,344 @@ import {
   submit,
 } from "./testing/harness";
 
+test.each([
+  ["absent", undefined, null],
+  ["zero", 0, "預覽批次上限：0 筆。"],
+  ["bounded", 25, "預覽批次上限：25 筆。"],
+] as const)(
+  "proposal confirmation names the work and its %s batch limit",
+  async (_name, batch_limit, expected) => {
+    stub(true, (path) =>
+      path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+        ? {
+            body: {
+              ...ADMIN_AGENT_PROPOSAL,
+              preview: { ...ADMIN_AGENT_PROPOSAL.preview, batch_limit },
+            },
+            status: 200,
+          }
+        : undefined,
+    );
+    await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+    await waitFor(() => container.querySelector("#admin-proposal-approve-note") !== null);
+    expect(has("提出時的預覽")()).toBe(true);
+    expect(has("這是提出時的預覽；執行時會重新檢查，實際筆數可能不同。")()).toBe(true);
+    await type("#admin-proposal-approve-note", "review the batch");
+    await click(button("核准並執行"));
+    const scope = field("#admin-proposal-approve-scope");
+    expect(scope.textContent).toContain("立刻補跑「輪替分割表」");
+    expect(scope.textContent).toContain("會刪除的 Trace 事件：1834 筆");
+    expect(scope.textContent).toContain("這是提出時的預覽；執行時會重新檢查，實際筆數可能不同。");
+    expect(scope.textContent?.includes("預覽批次上限：")).toBe(expected !== null);
+    if (expected !== null) expect(scope.textContent).toContain(expected);
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
+
+test.each([
+  [
+    "count",
+    {
+      ...ADMIN_AGENT_PROPOSAL,
+      preview: { counts: [{ key: "trace_events_removed", count: 1835, at_most: false }] },
+    },
+    "會刪除的 Trace 事件：1835 筆",
+  ],
+  [
+    "count key",
+    {
+      ...ADMIN_AGENT_PROPOSAL,
+      preview: { counts: [{ key: "future-rows", count: 1834, at_most: false }] },
+    },
+    "future-rows：1834 筆",
+  ],
+  [
+    "count bound",
+    {
+      ...ADMIN_AGENT_PROPOSAL,
+      preview: { counts: [{ key: "trace_events_removed", count: 1834, at_most: true }] },
+    },
+    "會刪除的 Trace 事件：最多 1834 筆",
+  ],
+  [
+    "batch limit",
+    { ...ADMIN_AGENT_PROPOSAL, preview: { ...ADMIN_AGENT_PROPOSAL.preview, batch_limit: 26 } },
+    "預覽批次上限：26 筆。",
+  ],
+  [
+    "processing unit",
+    {
+      ...ADMIN_AGENT_PROPOSAL,
+      preview: {
+        counts: [{ key: "trace_events_removed", count: 1834, at_most: false, unit: "event" }],
+      },
+    },
+    "1834 筆事件（沒有批次上限）",
+  ],
+  [
+    "per-count batch limit",
+    {
+      ...ADMIN_AGENT_PROPOSAL,
+      preview: {
+        counts: [
+          {
+            key: "trace_events_removed",
+            count: 1834,
+            at_most: false,
+            unit: "event",
+            batch_limit: 2,
+          },
+        ],
+      },
+    },
+    "每次最多處理 2 筆事件",
+  ],
+  [
+    "action",
+    { ...ADMIN_AGENT_PROPOSAL, action: "run-purge-audit" },
+    "立刻補跑「清除過了保存期的稽核紀錄」",
+  ],
+] as const)(
+  "a displayed proposal %s change requires a new confirmation",
+  async (_name, updated, marker) => {
+    let refresh = false;
+    stub(true, (path) =>
+      path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+        ? { body: refresh ? updated : ADMIN_AGENT_PROPOSAL, status: 200 }
+        : undefined,
+    );
+    await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+    await waitFor(() => container.querySelector("#admin-proposal-approve-note") !== null);
+    await type("#admin-proposal-approve-note", "reviewed scope");
+    await click(button("核准並執行"));
+    expect(button("確認核准這個提案")).toBeDefined();
+    refresh = true;
+    await act(async () =>
+      queryClient.refetchQueries({ queryKey: queryKeys.admin.agentProposal(AGENT_PROPOSAL) }),
+    );
+    await waitFor(has(marker));
+    expect(container.querySelector("#admin-proposal-approve-scope")).toBeNull();
+    expect(field<HTMLTextAreaElement>("#admin-proposal-approve-note").value).toBe("reviewed scope");
+    await click(button("核准並執行"));
+    expect(field("#admin-proposal-approve-scope").textContent).toContain(marker);
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
+
+test.each([
+  {
+    job: "purge-accounts",
+    counts: [
+      { key: "accounts_past_grace", count: 3, at_most: true, unit: "account", batch_limit: 2 },
+      { key: "expired_sessions", count: 5, at_most: false, unit: "session" },
+    ],
+    expected: [
+      "過了寬限期的帳號：最多 3 個帳號（每次最多處理 2 個帳號；包含其關聯資料）",
+      "過期的登入：5 筆登入（沒有批次上限）",
+    ],
+  },
+  {
+    job: "purge-deleted-skills",
+    counts: [
+      { key: "deleted_skills_past_grace", count: 3, at_most: true, unit: "skill", batch_limit: 2 },
+    ],
+    expected: [
+      "過了寬限期的已刪除 Skill：最多 3 個 Skill（每次最多處理 2 個 Skill；包含其版本與關聯資料）",
+    ],
+  },
+])(
+  "proposal detail and approval show independent limits for $job",
+  async ({ job, counts, expected }) => {
+    stub(true, (path) =>
+      path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+        ? {
+            body: {
+              ...ADMIN_AGENT_PROPOSAL,
+              action: `run-${job}`,
+              reason: "維運工作已逾期，建議補跑一次。",
+              cites: [`/maintenance_jobs/${job}/overdue_ratio`],
+              preview: { counts },
+            },
+            status: 200,
+          }
+        : undefined,
+    );
+    await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+    await waitFor(() => container.querySelector("#admin-proposal-approve-note") !== null);
+    for (const line of expected) expect(container.textContent).toContain(line);
+    expect(container.textContent).not.toContain("預覽批次上限：");
+    await type("#admin-proposal-approve-note", "reviewed each processing unit");
+    await click(button("核准並執行"));
+    for (const line of expected) {
+      expect(field("#admin-proposal-approve-scope").textContent).toContain(line);
+    }
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
+
+test.each(["same operation facts", "extra metadata"])(
+  "a proposal refresh with %s keeps the current confirmation",
+  async (variant) => {
+    let refresh = false;
+    stub(true, (path) =>
+      path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+        ? {
+            body: refresh
+              ? {
+                  ...ADMIN_AGENT_PROPOSAL,
+                  proposed_at: "2026-10-08T02:01:00Z",
+                  ...(variant === "extra metadata"
+                    ? {
+                        revision: "next",
+                        preview: { ...ADMIN_AGENT_PROPOSAL.preview, diagnostics: "new" },
+                      }
+                    : {}),
+                }
+              : ADMIN_AGENT_PROPOSAL,
+            status: 200,
+          }
+        : undefined,
+    );
+    await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+    await waitFor(() => container.querySelector("#admin-proposal-approve-note") !== null);
+    await type("#admin-proposal-approve-note", "reviewed scope");
+    await click(button("核准並執行"));
+    const confirm = button("確認核准這個提案");
+    refresh = true;
+    await act(async () =>
+      queryClient.refetchQueries({ queryKey: queryKeys.admin.agentProposal(AGENT_PROPOSAL) }),
+    );
+    await waitFor(() => container.querySelector('time[datetime="2026-10-08T02:01:00Z"]') !== null);
+    expect(button("確認核准這個提案")).toBe(confirm);
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
+
+test.each([
+  ["unknown risk tier", { ...ADMIN_AGENT_PROPOSAL, tier: "future-risk" }],
+  ["different identity", { ...ADMIN_AGENT_PROPOSAL, id: "8e2f3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b" }],
+])("a proposal with %s stays unreadable until a matching complete retry", async (_name, body) => {
+  let recover = false;
+  stub(true, (path) =>
+    path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+      ? { body: recover ? ADMIN_AGENT_PROPOSAL : body, status: 200 }
+      : undefined,
+  );
+  await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+  await waitFor(
+    () =>
+      has("暫時無法讀取這個提案")() ||
+      container.querySelector("#admin-proposal-approve-note") !== null,
+  );
+  expect(has("暫時無法讀取這個提案")()).toBe(true);
+  expect(container.querySelector("#admin-proposal-approve-note")).toBeNull();
+  expect(has("要刪除的 Trace 分割表：1 筆")()).toBe(false);
+  recover = true;
+  await click(button("再試一次"));
+  await waitFor(has("要刪除的 Trace 分割表：1 筆"));
+  await type("#admin-proposal-approve-note", "reviewed the complete proposal");
+  await click(button("核准並執行"));
+  expect(button("確認核准這個提案")).toBeDefined();
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
+test("an unreadable proposal row withdraws the queue count and recovers without a decision", async () => {
+  let malformed = false;
+  stub(true, (path) =>
+    path === "/admin/agents/proposals"
+      ? {
+          body: malformed
+            ? {
+                proposals: [{ ...ADMIN_AGENT_PROPOSALS.proposals[0], status: "future-status" }],
+                total: 1,
+              }
+            : ADMIN_AGENT_PROPOSALS,
+          status: 200,
+        }
+      : undefined,
+  );
+  await mountAt("/admin/agents");
+  await waitFor(has("待核准 1 件"));
+  malformed = true;
+  await act(async () => queryClient.refetchQueries({ queryKey: queryKeys.admin.agentProposals }));
+  await waitFor(has("暫時無法讀取提案"));
+  expect(has("待核准 無法取得")()).toBe(true);
+  expect(container.querySelector("#admin-agent-proposals .download-list")).toBeNull();
+  expect(has("待核准：0 件。")()).toBe(false);
+  malformed = false;
+  await click(button("再試一次"));
+  await waitFor(has("待核准 1 件"));
+  expect(has("打開這個提案")()).toBe(true);
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
+test("a provided zero proposal batch limit has a named limit sentence", async () => {
+  stub(true, (path) =>
+    path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+      ? {
+          body: {
+            ...ADMIN_AGENT_PROPOSAL,
+            preview: { ...ADMIN_AGENT_PROPOSAL.preview, batch_limit: 0 },
+          },
+          status: 200,
+        }
+      : undefined,
+  );
+  await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+  await waitFor(() => container.querySelector("#admin-proposal-approve-note") !== null);
+  expect(has("預覽批次上限：0 筆。")()).toBe(true);
+});
+
+test.each([
+  [
+    "rotate-partitions",
+    "輪替分割表",
+    { key: "trace_events_removed", count: 7, at_most: false },
+    "會刪除的 Trace 事件：7 筆",
+  ],
+  [
+    "future-job",
+    "future-job",
+    { key: "future-count", count: 7, at_most: true },
+    "future-count：最多 7 筆",
+  ],
+  [
+    "constructor",
+    "constructor",
+    { key: "constructor", count: 7, at_most: false },
+    "constructor：7 筆",
+  ],
+  ["__proto__", "__proto__", { key: "__proto__", count: 7, at_most: true }, "__proto__：最多 7 筆"],
+] as const)(
+  "proposal labels preserve %s and its impact in the confirmation",
+  async (job, jobName, item, impact) => {
+    stub(true, (path) =>
+      path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+        ? {
+            body: {
+              ...ADMIN_AGENT_PROPOSAL,
+              action: `run-${job}`,
+              preview: { counts: [item] },
+            },
+            status: 200,
+          }
+        : undefined,
+    );
+    await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+    await waitFor(() => container.querySelector("#admin-proposal-approve-note") !== null);
+    const detail = field("section[aria-labelledby='admin-proposal-heading']");
+    expect(detail.querySelector("strong")?.textContent).toBe(`立刻補跑「${jobName}」`);
+    expect(detail.querySelector("ul li")?.textContent).toBe(
+      `${impact}（處理單位與批次範圍未記錄）`,
+    );
+    await type("#admin-proposal-approve-note", "reviewed impact");
+    await click(button("核准並執行"));
+    expect(field("#admin-proposal-approve-scope").textContent).toContain(impact);
+    expect(button("確認核准這個提案")).toBeDefined();
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  },
+);
+
 test("OPS-012: the inbox lists live findings with how often they were reported, and counts every status", async () => {
   stub(true);
   await mountAt("/admin/agents");
@@ -618,24 +956,30 @@ test("a proposal opens the run that supplied its evidence before a decision", as
   expect(router.state.location.search.proposal).toBeUndefined();
 });
 
-test("a proposal whose refreshed preview cannot be read cannot be decided from cached facts", async () => {
-  let unreadable = false;
-  stub(true, (path) =>
-    unreadable && path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
-      ? { body: { error: "proposal unavailable" }, status: 503 }
-      : undefined,
-  );
-  await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
-  await waitFor(has("要刪除的 Trace 分割表：1 筆"));
-  unreadable = true;
-  await act(async () => {
-    await queryClient.refetchQueries({ queryKey: queryKeys.admin.agentProposal(AGENT_PROPOSAL) });
-  });
-  await waitFor(() => Boolean(container.querySelector('[role="alert"]')));
-  expect(has("要刪除的 Trace 分割表：1 筆")()).toBe(false);
-  expect(has("核准並執行")()).toBe(false);
-  expect(has("駁回")()).toBe(false);
-});
+test.each([
+  ["HTTP failure", { error: "proposal unavailable" }, 503],
+  ["unreadable risk", { ...ADMIN_AGENT_PROPOSAL, tier: "future-risk" }, 200],
+])(
+  "a proposal with a refreshed %s cannot be decided from cached facts",
+  async (_name, body, status) => {
+    let unreadable = false;
+    stub(true, (path) =>
+      unreadable && path === `/admin/agents/proposals/${AGENT_PROPOSAL}`
+        ? { body, status }
+        : undefined,
+    );
+    await mountAt("/admin/agents", { proposal: AGENT_PROPOSAL });
+    await waitFor(has("要刪除的 Trace 分割表：1 筆"));
+    unreadable = true;
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: queryKeys.admin.agentProposal(AGENT_PROPOSAL) });
+    });
+    await waitFor(() => Boolean(container.querySelector('[role="alert"]')));
+    expect(has("要刪除的 Trace 分割表：1 筆")()).toBe(false);
+    expect(has("核准並執行")()).toBe(false);
+    expect(has("駁回")()).toBe(false);
+  },
+);
 
 test.each(["approve", "reject"])(
   "OPS-013: deciding %s sends that decision with the operator's note",

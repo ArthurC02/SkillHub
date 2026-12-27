@@ -1,27 +1,51 @@
-import type { GenerateRejected } from "../../../../core/api/types";
+import { GenerateSkillRejectedAttemptsMaximum } from "@skillhub/api-client-ts/limits";
+import type { CategorizedFindings } from "../../../../core/api/types";
 import { Findings } from "../../../../shared/ui/Findings";
 
 export function GenerateFailed({
   rejected,
   onRetry,
+  retryProblem,
 }: {
-  rejected: GenerateRejected;
+  rejected: CategorizedFindings;
   onRetry: () => void;
+  retryProblem?: string;
 }) {
+  const reportedAttempts = "attempts" in rejected ? rejected.attempts : undefined;
+  const attempts =
+    typeof reportedAttempts === "number" &&
+    Number.isSafeInteger(reportedAttempts) &&
+    reportedAttempts >= 1 &&
+    reportedAttempts <= GenerateSkillRejectedAttemptsMaximum
+      ? reportedAttempts
+      : undefined;
   return (
     <section role="alert">
       <h3>生成失敗：套件被擋下，沒有建立任何版本</h3>
       <p className="note">
-        {rejected.attempts > 1
-          ? "平台已經自動用同一段描述再試過一次，第二次仍然沒有通過。下面是檢查逐字回報的內容，沒有經過改寫。"
-          : "這一次沒有自動重試——被擋下的原因不是排版手滑，同一段描述再送一次會得到同樣的結果。下面是檢查逐字回報的內容，沒有經過改寫。"}
+        {attempts === undefined
+          ? "生成嘗試次數尚未確認，無法判定是否曾自動重試。"
+          : attempts === 1
+            ? "這次生成嘗試了 1 次，沒有自動重試。"
+            : `這次生成嘗試了 ${attempts} 次，仍未通過檢查。`}
+        下面是上一次提交的檢查逐字回報的內容，沒有經過改寫。
       </p>
       <Findings findings={rejected} level={4} />
+      {retryProblem && (
+        <p id="generate-retry-blocked" role="status">
+          {retryProblem}
+        </p>
+      )}
       <p>
-        <button type="button" onClick={onRetry}>
-          再試一次
+        <button
+          type="button"
+          onClick={onRetry}
+          disabled={Boolean(retryProblem)}
+          aria-describedby={retryProblem ? "generate-retry-blocked" : undefined}
+        >
+          使用目前輸入重新生成
         </button>{" "}
-        或者改寫上面的任務描述再送出——把要做什麼、輸入是什麼、預期產出是什麼寫得更具體，通常比重試有用。
+        會使用目前的任務描述、流程圖與參考小工具；修改輸入後，需要重新生成才會有新的檢查結果。
       </p>
     </section>
   );

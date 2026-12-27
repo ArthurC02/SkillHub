@@ -41,7 +41,9 @@ for (const { phase, empty } of scenarios) {
       try {
         await page.goto(`/lab/test-cases/${TEST_CASE}?version=${VERSION}`);
         if (empty)
-          await expect(section.getByText("還沒有上傳任何檔案。", { exact: true })).toBeVisible();
+          await expect(
+            section.getByText("目前沒有可用的檔案。可以上傳檔案，再繼續試跑。", { exact: true }),
+          ).toBeVisible();
         else await expect(section.locator(".file-tree > li")).toHaveCount(1);
         await page.locator('a[href="/policy"]').first().click();
         await expect(
@@ -57,7 +59,9 @@ for (const { phase, empty } of scenarios) {
         });
         await section.scrollIntoViewIfNeeded();
         await expect(waiting).toBeVisible();
-        await expect(section.getByText("還沒有上傳任何檔案。", { exact: true })).toHaveCount(0);
+        await expect(
+          section.getByText("目前沒有可用的檔案。可以上傳檔案，再繼續試跑。", { exact: true }),
+        ).toHaveCount(0);
         await expect(section.getByText(/目前 \d+ 個檔案/)).toHaveCount(0);
         await expect(section.locator(".file-tree > li")).toHaveCount(0);
         await expect(
@@ -75,7 +79,9 @@ for (const { phase, empty } of scenarios) {
         await expect(waiting).toHaveCount(0);
         await expect(section.locator(".file-tree > li")).toHaveCount(empty ? 1 : 0);
         if (!empty)
-          await expect(section.getByText("還沒有上傳任何檔案。", { exact: true })).toBeVisible();
+          await expect(
+            section.getByText("目前沒有可用的檔案。可以上傳檔案，再繼續試跑。", { exact: true }),
+          ).toBeVisible();
         await expect(name).toHaveValue("kept while checking stored files");
         const refresh = section.getByRole("button", { name: "重新整理", exact: true });
         await refresh.focus();

@@ -12,6 +12,7 @@ type ComposerProps = {
   unseen: number;
   onShowLatest: () => void;
   failureBox: ReactNode;
+  creditsNotice: ReactNode;
   creditsBlocked: boolean;
   limitsFailed: boolean;
   credits: CreditBalance | undefined;
@@ -46,6 +47,7 @@ export function Composer({
   unseen,
   onShowLatest,
   failureBox,
+  creditsNotice,
   creditsBlocked,
   limitsFailed,
   credits,
@@ -73,18 +75,19 @@ export function Composer({
   textarea,
   onSubmit,
 }: ComposerProps) {
-  const startBlocked = !hasSession && (creditsBlocked || limitsFailed);
+  const sendWhy = startDescription(hasSession, creditsBlocked || limitsFailed, credits);
   return (
     <div className="composer-dock">
       {failureBox}
+      {creditsNotice}
       {latestHidden && !failureBox && (
         <button type="button" className="to-latest" onClick={onShowLatest}>
           ↓ {unseen > 0 ? `${unseen} 則新訊息` : "回到最新"}
         </button>
       )}
-      {startBlocked && (
+      {sendWhy === "composer-why" && (
         <p className="notice notice-danger" id="composer-why">
-          {creditsBlocked ? credits?.block_reason : "讀不到這次可用的預算範圍，暫時不能開始。"}
+          {startExplanation(creditsBlocked, credits)}
         </p>
       )}
       {!hasSession && choices.length > 0 && (
@@ -130,7 +133,7 @@ export function Composer({
           locked={locked}
           frozen={frozen}
           creditsBlocked={creditsBlocked}
-          hasChoices={choices.length > 0}
+          hasChoices={choices.length > 0 && !!credits}
           onChooseFile={onChooseFile}
           onSubmit={onSubmit}
         />
@@ -144,7 +147,7 @@ export function Composer({
           message={message}
           busy={busy}
           hasSession={hasSession}
-          sendWhy={startBlocked ? "composer-why" : undefined}
+          sendWhy={sendWhy}
           onSubmit={onSubmit}
         />
         {picking && (
@@ -157,6 +160,21 @@ export function Composer({
       </span>
     </div>
   );
+}
+
+function startDescription(
+  hasSession: boolean,
+  blocked: boolean,
+  credits: CreditBalance | undefined,
+) {
+  if (hasSession) return undefined;
+  if (blocked) return "composer-why";
+  return credits ? undefined : "creation-credit-read-state";
+}
+
+function startExplanation(creditsBlocked: boolean, credits: CreditBalance | undefined) {
+  if (!creditsBlocked) return "讀不到這次可用的預算範圍，暫時不能開始。";
+  return credits?.block_reason?.trim() || "目前無法開始新的創作會話。請聯絡管理者確認可用點數。";
 }
 
 function BudgetPicker({

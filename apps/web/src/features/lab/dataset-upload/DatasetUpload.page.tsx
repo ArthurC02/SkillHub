@@ -37,12 +37,13 @@ export function DatasetUpload() {
       <h1 id="dataset-heading" tabIndex={-1}>
         {data ? `${data.name} 的 Dataset` : "測試資料"}
       </h1>
-      {testCase.isPending && <Loading what="測試題" />}
+      {testCase.isPending && <Loading what="測試題" paused={testCase.fetchStatus === "paused"} />}
       <ReadFailure
         error={testCase.error}
         what="測試題"
         retry={testCaseGone ? undefined : () => void testCase.refetch()}
         retrying={testCase.isFetching}
+        paused={testCase.fetchStatus === "paused"}
         focusTarget="dataset-heading"
       >
         {testCaseGone && <p role="alert">找不到這個測試題，可能已被刪除。</p>}
@@ -90,7 +91,7 @@ function DatasetUploadForm({ testCase, version }: { testCase: TestCase; version?
           回到這個測試題
         </Link>
       </p>
-      {limits.isPending && <Loading what="上傳規則" />}
+      {limits.isPending && <Loading what="上傳規則" paused={limits.fetchStatus === "paused"} />}
       <ReadFailure
         error={limits.error}
         what="上傳規則"
@@ -125,6 +126,7 @@ function DatasetUploadForm({ testCase, version }: { testCase: TestCase; version?
               used={used}
               usageFailed={Boolean(stored.error)}
               testCase={testCase.test_case_id}
+              version={version}
             />
           </section>
         )}
@@ -236,6 +238,7 @@ function DatasetIntake({
       </section>
       {message && <p role="alert">{message}</p>}
       <UploadFailure
+        submittedAt={upload.submittedAt}
         error={failedUpload.error}
         fileName={failedUpload.fileName}
         blockedError={failedUpload.blockedError}

@@ -1,5 +1,5 @@
 import { useRun } from "../../runs.service";
-import { CLEANUP_BADGE } from "../../runs.model";
+import { runCleanupBadge } from "../../runs.model";
 
 export function RunCleanupStatus({ runId }: { runId: string }) {
   const run = useRun(runId);
@@ -7,7 +7,7 @@ export function RunCleanupStatus({ runId }: { runId: string }) {
   const { cleanup_status } = run.data;
   return (
     <p className="badge-row">
-      <span className={CLEANUP_BADGE[cleanup_status.value] ?? "badge badge-unverified"}>
+      <span className={runCleanupBadge(cleanup_status.value)}>
         清理狀態：{cleanup_status.label}
       </span>{" "}
       <span className="note">{cleanup_status.note}</span>

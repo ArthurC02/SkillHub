@@ -49,6 +49,7 @@ type Version struct {
 	CreatedAt         pgtype.Timestamptz
 	LicenseSource     *string
 	AllowedTools      []string
+	Compatibility     string
 }
 
 type RuntimeCompatibility struct {
@@ -488,22 +489,23 @@ func skillDTO(row gen.Skill) Skill {
 }
 
 func versionDTO(row gen.SkillVersion) Version {
+	manifest := declaredManifest(row.Manifest)
 	return Version{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, SkillID: row.SkillID, SourceID: row.SourceID,
 		VersionNumber: row.VersionNumber, ContentHash: row.ContentHash,
 		PackageObjectKey: row.PackageObjectKey, SourcePath: row.SourcePath,
 		LicenseExpression: pgconv.Clone(row.LicenseExpression),
 		CreatedAt:         row.CreatedAt, LicenseSource: pgconv.Clone(row.LicenseSource),
-		AllowedTools: declaredTools(row.Manifest),
+		AllowedTools: manifest.AllowedTools, Compatibility: manifest.Compatibility,
 	}
 }
 
-func declaredTools(manifest []byte) []string {
+func declaredManifest(manifest []byte) skillpkg.Manifest {
 	var m skillpkg.Manifest
 	if json.Unmarshal(manifest, &m) != nil {
-		return nil
+		return skillpkg.Manifest{}
 	}
-	return m.AllowedTools
+	return m
 }
 
 type Governance struct {

@@ -91,7 +91,7 @@ export function writeFailureSentence(error: unknown, action: string): string {
   const sentence = refusalSentence(error);
   if (sentence) return sentence;
   if (isWriteResultUnknown(error))
-    return `尚未確認${action}是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。`;
+    return `尚未確認${action}是否已完成；請先確認最新狀態，再決定是否重送。`;
   if (error instanceof ApiError && error.status === 404)
     return `${action}沒有成功：要用到的小工具、版本或發佈物已經不在了，重送也不會成功；重新整理頁面看看最新狀態。`;
   return `${action}沒有成功，可以再試一次。`;
@@ -99,9 +99,6 @@ export function writeFailureSentence(error: unknown, action: string): string {
 
 const SERVER_WORDED_STATUSES = new Set([403, 409, 422]);
 
-// Bundle and acquisition refusals carry reasons this table does not list
-// (they are already Chinese from the server); a 500 here is not, so only the
-// statuses that are always a deliberate refusal fall back to error.message.
 export function acquisitionFailureSentence(error: unknown, fallback: string): string {
   const serverWords =
     error instanceof ApiError && error.status === 422 ? userFacingReason(error) : undefined;
@@ -112,7 +109,7 @@ export function actionFailureSentence(error: unknown, fallback: string): string 
   const sentence = refusalSentence(error);
   if (sentence) return sentence;
   if (error instanceof ApiError && SERVER_WORDED_STATUSES.has(error.status) && error.message) {
-    return error.message;
+    return userFacingReason(error) ?? fallback;
   }
   return fallback;
 }

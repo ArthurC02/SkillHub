@@ -235,12 +235,18 @@ export function AdminSettings() {
       </button>
       <div className="admin-settings-grid">
         <div>
-          {settings.isPending && <Loading what="平台設定" />}
-          <ReadFailure error={settings.error} what="平台設定">
+          {settings.isPending && (
+            <Loading what="平台設定" paused={settings.fetchStatus === "paused"} />
+          )}
+          <ReadFailure
+            error={settings.error}
+            what="平台設定"
+            paused={settings.fetchStatus === "paused"}
+          >
             <p role="alert">暫時無法讀取平台設定，請再試一次。</p>
             <button
               type="button"
-              disabled={settings.isFetching}
+              disabled={settings.isFetching || settings.fetchStatus === "paused"}
               onClick={() => {
                 void settings.refetch();
                 (
@@ -249,7 +255,7 @@ export function AdminSettings() {
                 )?.focus();
               }}
             >
-              再讀取平台設定
+              {settings.fetchStatus === "paused" ? "等待連線…" : "再讀取平台設定"}
             </button>
           </ReadFailure>
           {settings.data && (
@@ -261,12 +267,18 @@ export function AdminSettings() {
           )}
         </div>
         <div>
-          {runSettings.isPending && <Loading what="試跑設定" />}
-          <ReadFailure error={runSettings.error} what="試跑設定">
+          {runSettings.isPending && (
+            <Loading what="試跑設定" paused={runSettings.fetchStatus === "paused"} />
+          )}
+          <ReadFailure
+            error={runSettings.error}
+            what="試跑設定"
+            paused={runSettings.fetchStatus === "paused"}
+          >
             <p role="alert">暫時無法讀取試跑設定，請再試一次。</p>
             <button
               type="button"
-              disabled={runSettings.isFetching}
+              disabled={runSettings.isFetching || runSettings.fetchStatus === "paused"}
               onClick={() => {
                 void runSettings.refetch();
                 (
@@ -275,7 +287,7 @@ export function AdminSettings() {
                 )?.focus();
               }}
             >
-              再讀取試跑設定
+              {runSettings.fetchStatus === "paused" ? "等待連線…" : "再讀取試跑設定"}
             </button>
           </ReadFailure>
           {runSettings.data && (

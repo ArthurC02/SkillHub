@@ -31,6 +31,22 @@ export interface PlatformAgentProposalPreviewCountsInner {
      * True when the job re-checks each row before acting, so fewer may be affected.
      */
     atMost: boolean;
+    /**
+     * Processing unit counted by this entry (account, session,
+     * run_output, upload_intent, dataset, skill, object, source,
+     * event, feedback_report or partition). Absent in legacy
+     * snapshots, whose processing unit and batch scope are unknown.
+     * Account and Skill processing includes their related data;
+     * the count is not a database-row deletion limit.
+     */
+    unit?: string;
+    /**
+     * Maximum processing units selected from this entry per run.
+     * Each entry has its own limit, independently of other entries.
+     * When unit is present and batch_limit is absent, this entry
+     * has no batch limit. Never a limit on related database rows.
+     */
+    batchLimit?: number;
 }
 
 /**
@@ -56,6 +72,8 @@ export function PlatformAgentProposalPreviewCountsInnerFromJSONTyped(json: any, 
         'key': json['key'],
         'count': json['count'],
         'atMost': json['at_most'],
+        'unit': json['unit'] == null ? undefined : json['unit'],
+        'batchLimit': json['batch_limit'] == null ? undefined : json['batch_limit'],
     };
 }
 
@@ -73,6 +91,8 @@ export function PlatformAgentProposalPreviewCountsInnerToJSONTyped(value?: Platf
         'key': value['key'],
         'count': value['count'],
         'at_most': value['atMost'],
+        'unit': value['unit'],
+        'batch_limit': value['batchLimit'],
     };
 }
 

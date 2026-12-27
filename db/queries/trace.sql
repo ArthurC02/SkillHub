@@ -172,6 +172,14 @@ SELECT count(*) FILTER (WHERE occurred_at >= @recent)::bigint AS recent_events,
 FROM trace_events
 WHERE occurred_at >= @since AND source = @source;
 
+-- name: SummarizeRuntimeSearchEvents :one
+SELECT count(*)::bigint AS events
+FROM trace_events
+WHERE event_type = 'tool_call'
+  AND source = 'sandbox'
+  AND payload->>'tool_name' = 'mcp__skillhub__web_search'
+  AND occurred_at >= @since::timestamptz AND occurred_at < @until::timestamptz;
+
 -- name: DeleteTraceEventsBefore :execrows
 DELETE FROM trace_events WHERE occurred_at < $1;
 

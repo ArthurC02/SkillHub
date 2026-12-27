@@ -2,7 +2,7 @@ name: skillhub
 
 services:
   litellm:
-    image: ghcr.io/berriai/litellm:main-stable@sha256:c169fb3adc514fcf210377c203f3de406d54f10bfdacf13948a4a839db9af7de
+    image: ghcr.io/berriai/litellm:main-stable@sha256:c560d317136880ea92d62334d4367ab10955b1af189dd3ea24f6551290b1d6c1
     restart: unless-stopped
     cpus: ${SKILLHUB_GATEWAY_CPUS:-2}
     mem_limit: ${SKILLHUB_GATEWAY_MEMORY:-2g}

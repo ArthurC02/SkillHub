@@ -78,14 +78,14 @@ type labelled struct {
 
 var cleanupWords = map[string][2]string{
 	"pending": {"待清理",
-		"沙箱還沒有被拆除。與這次 Run 的成敗無關——那是上面那一列。"},
+		"沙箱尚未回收。這次試跑的執行結果請看「執行狀態」。"},
 	"cleaning_up": {"清理中",
 		"沙箱正在拆除。這是暫時狀態,會自己結束。"},
 	"cleaned": {"已清理",
 		"沙箱與其資源已回收。"},
 	"failed": {"清理失敗",
-		"沙箱沒有被成功拆除,平台會重試;殘留由對帳器接手(RUN-007 冪等清理)。" +
-			"這不代表這次 Run 失敗。"},
+		"沙箱尚未成功回收，平台會重試。" +
+			"這次試跑的執行結果請看「執行狀態」。"},
 }
 
 func cleanupWord(v string) labelled {
@@ -110,7 +110,7 @@ var failureClassWords = map[FailureClass][2]string{
 	failureNoProvider: {"沒有能跑這個請求的環境",
 		"在任何東西被執行之前就被拒絕了——沒有一個已設定的 Provider 能承接這個請求。這不是崩潰,沙箱從來沒有被建立。"},
 	failurePolicy: {"平台的規則擋下了它",
-		"這個部署自己的規則不讓這次試跑開始——不是能力對不上,也不是任何系統故障。擋下的理由見上面那一列。"},
+		"這個部署自己的規則不讓這次試跑開始——不是能力對不上,也不是任何系統故障。擋下的理由見「執行狀態」的說明。"},
 	failurePlatform: {"平台自己的錯誤",
 		"控制平面這一側的問題,不是 Skill 也不是 Provider 的問題。"},
 	failureResourceLimit: {"撞到資源上限",

@@ -30,7 +30,7 @@ export function AcquisitionFailure({
       </p>
       {error instanceof AcquisitionResultUnknown && (
         <p>
-          <Link to="/workspace/downloads" target="_blank" rel="noopener noreferrer">
+          <Link tabIndex={0} to="/workspace/downloads" target="_blank" rel="noopener noreferrer">
             另開交付紀錄核對
           </Link>
         </p>

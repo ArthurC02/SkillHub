@@ -48,6 +48,7 @@ for (const [name, invalid] of [
       });
       try {
         await page.goto(`/lab/test-cases/${TEST_CASE}?version=${VERSION}`);
+        await page.getByText("自訂判定方式（選用）", { exact: true }).click();
         const draft = page.getByLabel("新增驗收條件", { exact: true });
         const add = page.getByRole("button", { name: "新增", exact: true });
         await draft.fill("仍可保留的文字驗收條件");

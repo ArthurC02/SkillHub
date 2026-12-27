@@ -79,7 +79,12 @@ export function CatalogSkillCard({
         </label>
       </div>
 
-      <Link className="catalog-card-title" to="/skills/$skillId" params={{ skillId: hit.skill_id }}>
+      <Link
+        tabIndex={0}
+        className="catalog-card-title"
+        to="/skills/$skillId"
+        params={{ skillId: hit.skill_id }}
+      >
         <h3>{hit.name}</h3>
       </Link>
 

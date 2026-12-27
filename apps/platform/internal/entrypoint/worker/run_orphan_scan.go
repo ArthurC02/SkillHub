@@ -5,6 +5,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/metrics"
 	run "github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
 )
 
@@ -18,5 +19,7 @@ type RunOrphanScanWorker struct {
 }
 
 func (w *RunOrphanScanWorker) Work(ctx context.Context, _ *river.Job[RunOrphanScanArgs]) error {
-	return w.Runs.ScanOrphans(ctx)
+	err := w.Runs.ScanOrphans(ctx)
+	metrics.OrphanScanFinished.Inc()
+	return err
 }

@@ -4,7 +4,7 @@ import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { ListFreshness } from "../../../shared/ui/ListFreshness";
 import { Timestamp } from "../../../shared/ui/Timestamp";
 import { AdminPage } from "../components/AdminPage";
-import { COST_KIND } from "../admin.model";
+import { COST_KIND, labelFor } from "../admin.model";
 
 export function AdminCostStatistics() {
   const stats = useCostStatistics();
@@ -12,7 +12,7 @@ export function AdminCostStatistics() {
 
   return (
     <AdminPage heading="成本統計" lede="與開始前檢查、會話估價讀的是同一組數字；不含使用者維度。">
-      {stats.isPending && <Loading what="成本統計" />}
+      {stats.isPending && <Loading what="成本統計" paused={stats.fetchStatus === "paused"} />}
       <ReadFailure
         error={stats.error}
         what="成本統計"
@@ -21,6 +21,7 @@ export function AdminCostStatistics() {
           document.querySelector<HTMLElement>(".admin-page-heading")?.focus();
         }}
         retrying={stats.isFetching}
+        paused={stats.fetchStatus === "paused"}
       >
         <p role="alert">
           暫時無法讀取成本統計。{stats.data ? "先前載入的數字已隱藏。" : "請稍後再試。"}
@@ -32,6 +33,7 @@ export function AdminCostStatistics() {
           showWhenIdle
           updatedAt={stats.dataUpdatedAt}
           fetching={stats.isFetching}
+          paused={stats.fetchStatus === "paused"}
           refetch={stats.refetch}
           subject="成本統計"
         />
@@ -59,7 +61,7 @@ export function AdminCostStatistics() {
                 {rows.map((row) => (
                   <tr key={row.kind}>
                     <th scope="row" data-label="種類">
-                      {COST_KIND[row.kind] ?? row.kind}
+                      {labelFor(row.kind, COST_KIND)}
                     </th>
                     <td data-label="統計期間">
                       <span>

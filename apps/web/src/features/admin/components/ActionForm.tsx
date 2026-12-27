@@ -111,6 +111,7 @@ export function ActionForm({
       </div>
       {confirmationScope ? (
         <ConfirmDelete
+          key={JSON.stringify([contextKey, note.trim()])}
           scopeId={`${id}-scope`}
           scope={confirmationScope}
           pending={pending}

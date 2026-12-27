@@ -69,7 +69,7 @@ export function VersionCatalogExposure({
   version: SkillVersionSummary;
 }) {
   const selectedRelease = publication.releases.find(
-    (release) => release.version_id === version.version_id,
+    (release) => release.version_id?.toLowerCase() === version.version_id.toLowerCase(),
   );
   const overview = useOwnPublications(Boolean(selectedRelease));
 
@@ -90,7 +90,7 @@ export function VersionCatalogExposure({
   if (overview.isPending) {
     return (
       <ExposureSection>
-        <Loading what="Catalog 曝光狀態" />
+        <Loading what="Catalog 曝光狀態" paused={overview.fetchStatus === "paused"} />
       </ExposureSection>
     );
   }
@@ -98,21 +98,31 @@ export function VersionCatalogExposure({
   if (overview.error) {
     return (
       <ExposureSection>
-        <ReadFailure error={overview.error} what="Catalog 曝光狀態" />
-        <ExposureRefresh fetching={overview.isFetching} refetch={overview.refetch} />
+        <ReadFailure
+          error={overview.error}
+          what="Catalog 曝光狀態"
+          paused={overview.fetchStatus === "paused"}
+        />
+        <ExposureRefresh
+          fetching={overview.isFetching}
+          paused={overview.fetchStatus === "paused"}
+          refetch={overview.refetch}
+        />
       </ExposureSection>
     );
   }
 
   const ownerPublication = overview.data?.publications.find(
     (candidate) =>
-      candidate.skill_id === skillId &&
+      candidate.skill_id.toLowerCase() === skillId.toLowerCase() &&
       candidate.publisher === publication.publisher &&
       candidate.name === publication.name,
   );
   const latest = ownerPublication?.latest_release;
   const latestRelease = latest
-    ? publication.releases.find((release) => release.version_id === latest.version_id)
+    ? publication.releases.find(
+        (release) => release.version_id?.toLowerCase() === latest.version_id.toLowerCase(),
+      )
     : undefined;
 
   if (
@@ -125,12 +135,16 @@ export function VersionCatalogExposure({
     return (
       <ExposureSection>
         <p role="alert">Catalog 曝光狀態暫時無法確認：發佈資料與工作區清單目前對不上。</p>
-        <ExposureRefresh fetching={overview.isFetching} refetch={overview.refetch} />
+        <ExposureRefresh
+          fetching={overview.isFetching}
+          paused={overview.fetchStatus === "paused"}
+          refetch={overview.refetch}
+        />
       </ExposureSection>
     );
   }
 
-  if (selectedRelease.version_id !== latest.version_id) {
+  if (selectedRelease.version_id?.toLowerCase() !== latest.version_id.toLowerCase()) {
     return (
       <ExposureSection>
         <p>
@@ -149,6 +163,7 @@ export function VersionCatalogExposure({
         <ExposureRefresh
           updatedAt={overview.dataUpdatedAt}
           fetching={overview.isFetching}
+          paused={overview.fetchStatus === "paused"}
           refetch={overview.refetch}
         />
       </ExposureSection>
@@ -161,6 +176,7 @@ export function VersionCatalogExposure({
       <ExposureRefresh
         updatedAt={overview.dataUpdatedAt}
         fetching={overview.isFetching}
+        paused={overview.fetchStatus === "paused"}
         refetch={overview.refetch}
       />
     </ExposureSection>
@@ -179,10 +195,12 @@ function ExposureSection({ children }: { children: ReactNode }) {
 function ExposureRefresh({
   updatedAt,
   fetching,
+  paused,
   refetch,
 }: {
   updatedAt?: number;
   fetching: boolean;
+  paused: boolean;
   refetch: () => unknown;
 }) {
   return (
@@ -192,8 +210,8 @@ function ExposureRefresh({
           狀態上次取得於 <Timestamp at={new Date(updatedAt).toISOString()} relative />。{" "}
         </>
       ) : null}
-      <button type="button" disabled={fetching} onClick={() => void refetch()}>
-        {fetching ? "重新整理中…" : "重新整理 Catalog 曝光狀態"}
+      <button type="button" disabled={fetching || paused} onClick={() => void refetch()}>
+        {paused ? "等待連線…" : fetching ? "重新整理中…" : "重新整理 Catalog 曝光狀態"}
       </button>
     </p>
   );

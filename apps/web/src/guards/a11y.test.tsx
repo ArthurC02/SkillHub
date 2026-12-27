@@ -459,10 +459,8 @@ test("NFR-007: 搜尋結果的即時區是筆數，不是整份清單", async ()
   const list = container.querySelector(".search-results")!;
   expect(list.getAttribute("aria-live")).toBe(null);
 
-  const count = Array.from(container.querySelectorAll('[role="status"]')).find((el) =>
-    (el.textContent ?? "").includes("找到"),
-  );
-  expect(count?.textContent).toContain(`找到 ${SEARCH.results.length} 個小工具`);
+  const count = container.querySelector('#results-heading + [role="status"]');
+  expect(count?.textContent).toContain(`顯示 ${SEARCH.results.length} 個小工具`);
 }, 30000);
 
 test("QA-009: 小工具詳情", async () => {
@@ -842,7 +840,7 @@ test("QA-009: 活動（空的）", async () => {
   await act(async () => {
     await router.navigate({ to: "/workspace/runs" });
   });
-  await waitFor(has("代表沒有發生過"));
+  await waitFor(has("目前沒有可顯示的試跑紀錄"));
 
   await scan("/workspace/runs empty");
 }, 30000);

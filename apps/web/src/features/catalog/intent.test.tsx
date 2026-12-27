@@ -49,6 +49,246 @@ async function click(text: string) {
   await act(async () => button!.click());
 }
 
+const FORM_FIELDS = [
+  ["input", "輸入", 0],
+  ["output", "輸出", 1],
+  ["tools", "工具", 2],
+  ["data", "資料", 3],
+  ["environment", "環境", 4],
+] as const;
+
+async function renderEditor(empty = false) {
+  const onCorrect = vi.fn();
+  const view = interpretation();
+  if (empty) {
+    view.intent = { input: null, output: null, tools: null, data: null, environment: null };
+    view.keywords = [];
+  }
+  await act(async () =>
+    root.render(<IntentInterpretation interpretation={view} onCorrect={onCorrect} />),
+  );
+  await click("修正搜尋理解");
+  return onCorrect;
+}
+
+async function setEditorValue(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  element.focus();
+  await act(async () => {
+    const prototype =
+      element instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+test.each(
+  FORM_FIELDS.flatMap(([field, label, index]) =>
+    ["", "   ", "\u00a0\u3000"].map((value) => ({ field, label, index, value })),
+  ),
+)(
+  "form blank $field value $value submits an unmentioned field",
+  async ({ field, index, value }) => {
+    const onCorrect = await renderEditor();
+    await setEditorValue(container.querySelectorAll("input")[index], value);
+    await click("套用修正並搜尋");
+    expect(onCorrect).toHaveBeenCalledExactlyOnceWith({
+      intent: {
+        input: "invoice",
+        output: null,
+        tools: null,
+        data: null,
+        environment: null,
+        [field]: null,
+      },
+      keywords: ["invoice"],
+    });
+  },
+);
+
+test.each(FORM_FIELDS)(
+  "form preserves meaningful whitespace in %s",
+  async (field, _label, index) => {
+    const onCorrect = await renderEditor();
+    await setEditorValue(container.querySelectorAll("input")[index], "  CSV  ");
+    await click("套用修正並搜尋");
+    expect(onCorrect).toHaveBeenCalledExactlyOnceWith({
+      intent: {
+        input: "invoice",
+        output: null,
+        tools: null,
+        data: null,
+        environment: null,
+        [field]: "  CSV  ",
+      },
+      keywords: ["invoice"],
+    });
+  },
+);
+
+test.each(FORM_FIELDS)(
+  "form identifies an oversized %s and accepts its exact limit",
+  async (_field, label, index) => {
+    const onCorrect = await renderEditor(true);
+    const input = container.querySelectorAll("input")[index];
+    await setEditorValue(input, "文".repeat(2001));
+    await click("套用修正並搜尋");
+    expect(onCorrect).not.toHaveBeenCalled();
+    const alert = container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toContain(`「${label}」`);
+    expect(alert.textContent).toContain("目前 2001 字");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(alert.id).not.toBe("");
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("文".repeat(2001));
+    await setEditorValue(input, "文".repeat(2000));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    await click("套用修正並搜尋");
+    expect(onCorrect).toHaveBeenCalledExactlyOnceWith({
+      intent: {
+        input: null,
+        output: null,
+        tools: null,
+        data: null,
+        environment: null,
+        [_field]: "文".repeat(2000),
+      },
+      keywords: [],
+    });
+  },
+);
+
+test.each([8, 9])("form keyword count %i has an actionable limit", async (count) => {
+  const onCorrect = await renderEditor(true);
+  const textarea = container.querySelector("textarea")!;
+  const words = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].slice(0, count);
+  await setEditorValue(textarea, words.join("\n"));
+  await click("套用修正並搜尋");
+  if (count === 8) {
+    expect(onCorrect).toHaveBeenCalledExactlyOnceWith({
+      intent: { input: null, output: null, tools: null, data: null, environment: null },
+      keywords: ["a", "b", "c", "d", "e", "f", "g", "h"],
+    });
+  } else {
+    const alert = container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toContain("目前 9 組");
+    expect(alert.textContent).toContain("刪除");
+    expect(textarea.getAttribute("aria-invalid")).toBe("true");
+    expect(textarea.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(document.activeElement).toBe(textarea);
+    expect(onCorrect).not.toHaveBeenCalled();
+    await setEditorValue(textarea, "a\nb\nc\nd\ne\nf\ng\nh");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(textarea.hasAttribute("aria-invalid")).toBe(false);
+  }
+});
+
+test.each([128, 129])(
+  "form keyword length %i counts Unicode characters and identifies the group",
+  async (length) => {
+    const onCorrect = await renderEditor(true);
+    const textarea = container.querySelector("textarea")!;
+    await setEditorValue(textarea, "🚀".repeat(80) + "\n" + "😀".repeat(length));
+    await click("套用修正並搜尋");
+    if (length === 128) {
+      expect(onCorrect).toHaveBeenCalledExactlyOnceWith({
+        intent: { input: null, output: null, tools: null, data: null, environment: null },
+        keywords: ["🚀".repeat(80), "😀".repeat(128)],
+      });
+    } else {
+      const alert = container.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(alert.textContent).toContain("第 2 組");
+      expect(alert.textContent).toContain("目前 129 字");
+      expect(textarea.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(document.activeElement).toBe(textarea);
+      expect(onCorrect).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test.each([999, 1000])(
+  "form combined length with a second field of %i preserves the editing context",
+  async (length) => {
+    const onCorrect = await renderEditor(true);
+    const inputs = container.querySelectorAll("input");
+    await setEditorValue(inputs[0], "文".repeat(1000));
+    await setEditorValue(inputs[1], "字".repeat(length));
+    await click("套用修正並搜尋");
+    if (length === 999) {
+      expect(onCorrect).toHaveBeenCalledExactlyOnceWith({
+        intent: {
+          input: "文".repeat(1000),
+          output: "字".repeat(999),
+          tools: null,
+          data: null,
+          environment: null,
+        },
+        keywords: [],
+      });
+    } else {
+      const alert = container.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(alert.textContent).toContain("合計");
+      expect(alert.textContent).toContain("目前 2001 字");
+      expect(document.activeElement).toBe(alert);
+      expect(container.querySelector("form")?.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(container.querySelector('[aria-invalid="true"]')).toBeNull();
+      expect(inputs[0].value).toBe("文".repeat(1000));
+      expect(inputs[1].value).toBe("字".repeat(1000));
+      expect(onCorrect).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test("form keyword feedback ignores an oversized blank intent field", async () => {
+  const onCorrect = await renderEditor(true);
+  await setEditorValue(container.querySelectorAll("input")[0], " ".repeat(2001));
+  const textarea = container.querySelector("textarea")!;
+  await setEditorValue(textarea, "a\nb\nc\nd\ne\nf\ng\nh\ni");
+  await click("套用修正並搜尋");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("目前 9 組");
+  expect(document.activeElement).toBe(textarea);
+  expect(onCorrect).not.toHaveBeenCalled();
+});
+
+test("form field feedback ignores another field within its Unicode limit", async () => {
+  const onCorrect = await renderEditor(true);
+  const inputs = container.querySelectorAll("input");
+  await setEditorValue(inputs[0], "😀".repeat(1001));
+  await setEditorValue(inputs[1], "文".repeat(2001));
+  await click("套用修正並搜尋");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("「輸出」");
+  expect(document.activeElement).toBe(inputs[1]);
+  expect(onCorrect).not.toHaveBeenCalled();
+});
+
+test("form keyword label stays stable while its draft changes", async () => {
+  await renderEditor();
+  const textarea = container.querySelector("textarea")!;
+  await setEditorValue(textarea, "one\ntwo");
+  expect(textarea.labels![0].textContent).toBe("檢索關鍵詞（一行一組）");
+});
+
+test.each([new Error("本次修正沒有套用。"), "unavailable"])(
+  "form retains a draft after a callback error %s",
+  async (failure) => {
+    const onCorrect = await renderEditor();
+    onCorrect.mockImplementation(() => {
+      throw failure;
+    });
+    await click("套用修正並搜尋");
+    const alert = container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toBe(
+      failure instanceof Error ? "本次修正沒有套用。" : "搜尋修正內容無效。",
+    );
+    expect(document.activeElement).toBe(alert);
+    expect(container.querySelectorAll("input")[0].value).toBe("invoice");
+    expect(container.querySelector("textarea")!.value).toBe("invoice");
+  },
+);
+
 test("analysis displays all five fields without inferring missing facts", async () => {
   await act(async () =>
     root.render(<IntentInterpretation interpretation={interpretation()} onCorrect={vi.fn()} />),

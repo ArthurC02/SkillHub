@@ -9,7 +9,13 @@ import { Loading } from "../../../../shared/ui/Loading";
 import { RecordReadFailure } from "../../components/RecordReadFailure";
 import { Timestamp } from "../../../../shared/ui/Timestamp";
 import { ActionForm } from "../../components/ActionForm";
-import { PROPOSAL_STATUS, PROPOSAL_TIER, actionLabel, previewLine } from "./proposalLabels";
+import {
+  PROPOSAL_STATUS,
+  PROPOSAL_TIER,
+  actionLabel,
+  previewLine,
+  batchLimitLine,
+} from "./proposalLabels";
 import "./ProposalDetail.css";
 
 const DECISIONS = [
@@ -22,6 +28,8 @@ const DECIDED = {
   reject: "已駁回。",
 };
 
+const PREVIEW_NOTE = "這是提出時的預覽；執行時會重新檢查，實際筆數可能不同。";
+
 function Decide({
   proposal,
   decide,
@@ -29,6 +37,8 @@ function Decide({
   proposal: PlatformAgentProposalDetail;
   decide: ReturnType<typeof useDecideProposal>;
 }) {
+  const impact = proposal.preview.counts.map(previewLine).join("；");
+  const batchLimit = batchLimitLine(proposal.preview.batch_limit);
   return (
     <>
       {DECISIONS.map(({ decision, label }) => (
@@ -41,7 +51,15 @@ function Decide({
             decision === "approve" && proposal.tier === "destructive" ? (
               <>
                 <strong>這次會處理：</strong>
-                {proposal.preview.counts.map(previewLine).join("；")}。
+                {actionLabel(proposal.action)}；{impact}。
+                {batchLimit && (
+                  <>
+                    <br />
+                    {batchLimit}
+                  </>
+                )}
+                <br />
+                {PREVIEW_NOTE}
                 <br />
                 <strong>能救回多久：</strong>此頁沒有復原功能；資料一旦清除，不能從這裡救回。
                 <br />
@@ -54,7 +72,14 @@ function Decide({
           confirmationLabel="確認核准這個提案"
           pending={decide.isPending}
           error={decide.error}
-          contextKey={`${proposal.id}:${decision}`}
+          contextKey={JSON.stringify([
+            proposal.id,
+            decision,
+            proposal.action,
+            proposal.tier,
+            impact,
+            batchLimit,
+          ])}
           onSubmit={(note) => decide.mutate({ id: proposal.id, decision, note })}
         />
       ))}
@@ -97,6 +122,7 @@ export function ProposalDetail({ id }: { id: string }) {
     }
   }, [decide.isSuccess]);
   const proposal = detail.data;
+  const batchLimit = batchLimitLine(proposal?.preview.batch_limit);
   return (
     <section aria-labelledby="admin-proposal-heading">
       <h2 id="admin-proposal-heading" tabIndex={-1}>
@@ -114,7 +140,7 @@ export function ProposalDetail({ id }: { id: string }) {
           回到提案
         </Link>
       </p>
-      {detail.isPending && <Loading what="這個提案" />}
+      {detail.isPending && <Loading what="這個提案" paused={detail.fetchStatus === "paused"} />}
       {decide.isSuccess && (
         <p
           id="admin-proposal-result"
@@ -140,15 +166,14 @@ export function ProposalDetail({ id }: { id: string }) {
             </span>
           </p>
           <p>{proposal.reason}</p>
-          <h3>會發生什麼</h3>
+          <h3>提出時的預覽</h3>
+          <p className="note">{PREVIEW_NOTE}</p>
           <ul>
             {proposal.preview.counts.map((item) => (
               <li key={item.key}>{previewLine(item)}</li>
             ))}
           </ul>
-          {proposal.preview.batch_limit && (
-            <p className="note">這個工作一次最多處理 {proposal.preview.batch_limit} 筆。</p>
-          )}
+          {batchLimit && <p className="note">{batchLimit}</p>}
           <h3>依據</h3>
           <ul>
             {proposal.cites.map((cite) => (

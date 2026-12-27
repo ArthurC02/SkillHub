@@ -1,5 +1,5 @@
 import AxeBuilder from "./axe";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   OWN_BUNDLE,
   OWN_PUBLICATION,
@@ -54,11 +54,27 @@ function overview(value: Publication) {
   };
 }
 
+async function expectBundleWritePending(card: Locator, action: "publish" | "delist") {
+  const checking = card.getByRole("button", { name: /^(?:發佈 v|正在發佈 v)/ });
+  await expect(checking).toHaveCount(2);
+  for (const control of await checking.all()) await expect(control).toBeDisabled();
+  if (action === "publish")
+    await expect(
+      card.getByRole("button", { name: "正在發佈 v1.1.0…", exact: true }),
+    ).toBeDisabled();
+}
+
 async function stubOperation(
   page: Page,
   action: "publish" | "delist",
   status: number,
-  readFailure?: "unavailable" | "invalid",
+  {
+    readFailure,
+    reply,
+  }: {
+    readFailure?: "unavailable" | "invalid";
+    reply?: (publication: Publication) => unknown;
+  } = {},
 ) {
   await stubPlatform(page);
   const own = (platformResponse("/skills").body as { skills: object[] }).skills[0];
@@ -137,7 +153,10 @@ async function stubOperation(
     if (action === "publish") requests.push(route.request().postDataJSON());
     writes++;
     await writeGate;
-    return route.fulfill({ status, json: status === 200 ? updated : { error: "unavailable" } });
+    return route.fulfill({
+      status,
+      json: status === 200 ? (reply ? reply(updated) : updated) : { error: "unavailable" },
+    });
   });
   return {
     releaseWrite,
@@ -147,6 +166,66 @@ async function stubOperation(
     requests,
     unexpectedWrites,
   };
+}
+
+for (const action of ["publish", "delist"] as const) {
+  for (const response of ["null", "wrong status"] as const) {
+    test(`Bundle ${action} keeps an uncertain ${response} receipt through read recovery at 375px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width: 375, height: 900 });
+      const fixture = await stubOperation(page, action, 200, {
+        readFailure: "unavailable",
+        reply: (p) =>
+          response === "null"
+            ? null
+            : { ...p, status: action === "publish" ? "delisted" : "published" },
+      });
+      try {
+        await page.goto("/workspace/downloads");
+        const section = page.locator("#bundle-workspace");
+        const card = section.getByRole("article", { name: OWN_BUNDLE.bundle, exact: true });
+        await expect(card.getByRole("button", { name: "發佈 v1.1.0", exact: true })).toBeEnabled();
+        if (action === "delist")
+          await card.getByRole("button", { name: "撤回", exact: true }).click();
+        await card
+          .getByRole("button", {
+            name: action === "publish" ? "發佈 v1.1.0" : "確認撤回",
+            exact: true,
+          })
+          .click();
+        fixture.releaseWrite();
+        await expect.poll(fixture.reads).toBe(2);
+        fixture.releaseRead();
+        const phrase = `尚未確認${action === "publish" ? "發佈" : "撤回"}是否已完成`;
+        await expect(card.getByRole("alert")).toContainText(phrase);
+        await expect(
+          section.getByRole("alert").filter({ hasText: "暫時無法讀取Bundle 發佈概覽" }),
+        ).toBeVisible();
+        await expect(card).not.toContainText("上面的狀態已重新讀取");
+        expect(fixture.writes()).toBe(1);
+        await page.screenshot({ path: info.outputPath("bundle-receipt-unconfirmed.png") });
+        await section.getByRole("button", { name: "再試一次", exact: true }).click();
+        await expect(card.getByRole("button", { name: "發佈 v1.1.0", exact: true })).toBeEnabled();
+        await expect(card.getByRole("alert")).toContainText(phrase);
+        expect(fixture.writes()).toBe(1);
+        expect(fixture.unexpectedWrites).toEqual([]);
+        expect(fixture.requests).toEqual(
+          action === "publish" ? [{ version: "1.1.0", rights_attested: false }] : [],
+        );
+        const report = await new AxeBuilder({ page }).include("main").analyze();
+        expect(report.violations).toEqual([]);
+        expect(report.incomplete).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.screenshot({ path: info.outputPath("bundle-receipt-recovered.png") });
+      } finally {
+        fixture.releaseWrite();
+        fixture.releaseRead();
+      }
+    });
+  }
 }
 
 for (const width of [375, 1280]) {
@@ -160,7 +239,7 @@ for (const width of [375, 1280]) {
           page,
           action,
           typeof outcome === "number" ? outcome : 503,
-          failure,
+          { readFailure: failure },
         );
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme: width === 375 ? "light" : "dark" });
@@ -204,12 +283,17 @@ for (const width of [375, 1280]) {
         await draft.fill("kept-draft");
         fixture.releaseWrite();
         await expect.poll(fixture.reads).toBe(2);
-        await expect(sibling).toBeDisabled();
+        await expectBundleWritePending(card, action);
         await expect(card).toContainText("核對 Bundle 發佈狀態");
         fixture.releaseRead();
         if (failure) {
           const section = page.locator("#bundle-workspace");
-          await expect(section.getByRole("alert")).toContainText("暫時無法讀取Bundle 發佈概覽");
+          await expect(
+            section.getByRole("alert").filter({ hasText: "暫時無法讀取Bundle 發佈概覽" }),
+          ).toBeVisible();
+          await expect(card.getByRole("alert")).toContainText(
+            `尚未確認${action === "publish" ? "發佈" : "撤回"}是否已完成`,
+          );
           await expect(card.locator(".bundle-publication")).toHaveCount(0);
           await expect(card).not.toContainText("上面的狀態已重新讀取");
           await section.getByRole("button", { name: "再試一次", exact: true }).click();

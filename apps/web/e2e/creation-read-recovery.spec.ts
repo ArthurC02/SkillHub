@@ -220,7 +220,6 @@ for (const [mode, damage] of [
       });
       expect(geometry.noticeBottom).toBeLessThanOrEqual(geometry.budgetTop);
     }
-    await captureReadState(page);
     if (damage === "snapshot") {
       const submit = current.getByRole("button", {
         name: mode === "start" ? "開始創作" : "送出",
@@ -228,6 +227,11 @@ for (const [mode, damage] of [
       });
       await submit.scrollIntoViewIfNeeded();
       await expect(submit).toBeInViewport({ ratio: 1 });
+      const counter = current.locator("#composer-count");
+      await expect(counter).toBeInViewport({ ratio: 1 });
+      const counterBox = (await counter.boundingBox())!;
+      const footerBox = (await page.locator(".app-footer").boundingBox())!;
+      expect(counterBox.y + counterBox.height).toBeLessThanOrEqual(footerBox.y);
       expect(
         await submit.evaluate((button) => {
           const rect = button.getBoundingClientRect();
@@ -241,6 +245,7 @@ for (const [mode, damage] of [
       ).toBe(true);
       await page.screenshot({ path: test.info().outputPath("creation-short-submit.png") });
     }
+    await captureReadState(page);
     expect(state.posts).toHaveLength(1);
     const opened = context.waitForEvent("page");
     await recovery.focus();

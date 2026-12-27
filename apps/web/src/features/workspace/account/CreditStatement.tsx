@@ -19,17 +19,40 @@ function statementLoadMoreLabel(statement: ReturnType<typeof useCreditStatement>
   return statement.isFetchingNextPage ? "載入中…" : "載入更早的紀錄";
 }
 
+function CreditBalanceSection({ credits }: { credits: ReturnType<typeof useCredits> }) {
+  const creditsPaused = credits.fetchStatus === "paused";
+  const creditsBusy = credits.fetchStatus !== "idle";
+
+  return (
+    <section aria-label="點數餘額">
+      {(credits.isPending || creditsPaused) && <Loading what="點數餘額" paused={creditsPaused} />}
+      <ReadFailure
+        error={credits.error}
+        what="點數餘額"
+        retry={() => void credits.refetch()}
+        retrying={creditsBusy}
+        focusTarget="account-credits-heading"
+      />
+      {credits.data && !credits.error && (
+        <p>
+          {creditsBusy ? "上次取得的餘額" : "目前餘額"}{" "}
+          <strong>{credits.data.balance_credits}</strong> 點
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function CreditStatement() {
   const credits = useCredits();
   const statement = useCreditStatement();
-  const creditsPaused = credits.fetchStatus === "paused";
-  const creditsBusy = credits.fetchStatus !== "idle";
   const statementPaused = statement.fetchStatus === "paused";
   const statementBusy = statement.fetchStatus !== "idle";
   const nextPageFailure = canRetainLoadedPage(statement.error, statement.isFetchNextPageError);
   const data = statement.error && !nextPageFailure ? undefined : statement.data;
   const pages = data?.pages ?? [];
   const entries = pages.flatMap((page) => page.entries);
+  const staleEmptyStatement = statementBusy && entries.length === 0;
   const {
     loadMore,
     bindTarget,
@@ -42,22 +65,7 @@ export function CreditStatement() {
       <h2 id="account-credits-heading" tabIndex={-1} ref={headingRef}>
         點數與花費
       </h2>
-      <section aria-label="點數餘額">
-        {(credits.isPending || creditsPaused) && <Loading what="點數餘額" paused={creditsPaused} />}
-        <ReadFailure
-          error={credits.error}
-          what="點數餘額"
-          retry={() => void credits.refetch()}
-          retrying={creditsBusy}
-          focusTarget="account-credits-heading"
-        />
-        {credits.data && !credits.error && (
-          <p>
-            目前餘額 <strong>{credits.data.balance_credits}</strong> 點
-          </p>
-        )}
-      </section>
-
+      <CreditBalanceSection credits={credits} />
       <section aria-label="點數紀錄">
         {(statement.isPending || statementPaused) && (
           <Loading what="點數紀錄" paused={statementPaused} />
@@ -76,11 +84,12 @@ export function CreditStatement() {
           )}
         </ReadFailure>
         {data &&
+          !staleEmptyStatement &&
           (entries.length === 0 ? (
             <p>
               {statement.hasNextPage || nextPageFailure
                 ? "已載入的紀錄中沒有點數進出；尚未讀完，無法確認全部紀錄。"
-                : "還沒有任何點數進出。這裡是空的代表沒有發生過，不是紀錄被清掉了。"}
+                : "目前沒有可顯示的點數紀錄。"}
             </p>
           ) : (
             <ul className="download-list" data-role="evidence">
@@ -93,7 +102,11 @@ export function CreditStatement() {
               ))}
             </ul>
           ))}
-        {pages[0]?.note && <p className="note">{pages[0].note}</p>}
+        {!staleEmptyStatement && pages[0]?.note && (
+          <p className="note" data-role="caveat">
+            {pages[0].note}
+          </p>
+        )}
         {statement.hasNextPage && !statement.error && (
           <button type="button" disabled={statementBusy} ref={bindTarget} onClick={loadMore}>
             {statementLoadMoreLabel(statement)}

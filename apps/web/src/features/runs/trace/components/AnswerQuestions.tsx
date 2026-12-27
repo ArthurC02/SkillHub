@@ -1,6 +1,6 @@
 import { ContinueRunBodyAnswersItemMaxLength } from "@skillhub/api-client-ts/limits";
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   isContinuationResultUnknown,
   useContinueRun,
@@ -14,7 +14,10 @@ const characterCount = (text: string) => [...text].length;
 function ContinuationNote({ room }: { room?: ContinuationRoom }) {
   if (room?.answered)
     return (
-      <p className="note">這些問題已經回答過，接續的試跑已經開始；同一組問題不能再回答一次。</p>
+      <p className="note">
+        這些問題已經回答過，接續的試跑已經開始；同一組問題不能再回答一次。
+        <Link to="/workspace/runs">查看試跑紀錄</Link>
+      </p>
     );
   if (room?.rounds_left === 0)
     return (
@@ -55,6 +58,7 @@ export function AnswerQuestions({
     (answer) => characterCount(answer) > ContinueRunBodyAnswersItemMaxLength,
   );
   const blocked = !readConfirmed || blank || tooLong;
+  const confirmedRoom = readConfirmed ? room : undefined;
 
   const setAnswer = (index: number, value: string) => {
     setAnswers((current) => current.map((answer, i) => (i === index ? value : answer)));
@@ -66,8 +70,8 @@ export function AnswerQuestions({
       <h3 id={`answer-questions-${runId}`} tabIndex={-1}>
         這次試跑需要你回答
       </h3>
-      <ContinuationNote room={room} />
-      {room?.answered || room?.rounds_left === 0 ? null : (
+      <ContinuationNote room={confirmedRoom} />
+      {confirmedRoom?.answered || confirmedRoom?.rounds_left === 0 ? null : (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -125,7 +129,7 @@ export function AnswerQuestions({
               role={!readConfirmed ? "status" : undefined}
             >
               {!readConfirmed
-                ? "原始問題尚未確認；已保留先前的問題與你的回答。請先重新確認問題。"
+                ? "這次試跑的問題或回答狀態尚未確認；已填寫的回答會保留。請先重新確認是否可繼續。"
                 : blank
                   ? "「送出回答並繼續試跑」要等每一題都回答。"
                   : `每個回答最多 ${ContinueRunBodyAnswersItemMaxLength} 個字。`}
@@ -142,7 +146,7 @@ export function AnswerQuestions({
                 heading?.scrollIntoView({ block: "center" });
               }}
             >
-              重新確認問題
+              {checking ? "等待確認完成…" : "重新確認是否可繼續"}
             </button>
           )}
           <ContinuationFailure error={continuation.error} />

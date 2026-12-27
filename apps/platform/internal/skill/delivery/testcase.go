@@ -101,7 +101,7 @@ func (s *Service) selectTestCases(
 
 	sources := []caseSource{{workspaceID: ws.ID, skillID: skill.ID, curated: ws.IsCatalog}}
 	if skill.ForkedFromSkillID.Valid {
-		src, found, err := s.CuratedSource(ctx, skill.ForkedFromSkillID)
+		src, found, err := readCuratedAncestor(ctx, skill.ForkedFromVersionID, s.ReadLineage, s.CuratedSource)
 		if err != nil {
 			return testCaseSelection{}, err
 		}
@@ -160,6 +160,34 @@ func (s *Service) selectTestCases(
 		}
 	}
 	return testCaseSelection{included: included, excluded: excluded, files: files}, nil
+}
+
+func readCuratedAncestor(
+	ctx context.Context, versionID pgtype.UUID,
+	readLineage func(context.Context, pgtype.UUID) (LineageStep, bool, error),
+	curatedSource func(context.Context, pgtype.UUID) (CuratedSource, bool, error),
+) (CuratedSource, bool, error) {
+	if !versionID.Valid {
+		return CuratedSource{}, false, fmt.Errorf("curated test-case lineage is unavailable")
+	}
+	for range maxLineageHops {
+		step, found, err := readLineage(ctx, versionID)
+		if err != nil {
+			return CuratedSource{}, false, err
+		}
+		if !found {
+			return CuratedSource{}, false, fmt.Errorf("curated test-case lineage is unavailable")
+		}
+		source, found, err := curatedSource(ctx, step.SkillID)
+		if err != nil || found {
+			return source, found, err
+		}
+		if !step.ForkedFromVersionID.Valid {
+			return CuratedSource{}, false, nil
+		}
+		versionID = step.ForkedFromVersionID
+	}
+	return CuratedSource{}, false, fmt.Errorf("curated test-case lineage exceeds the traversal limit")
 }
 
 func (s *Service) portableFiles(

@@ -23,7 +23,7 @@ export function AdminPage({
   useEffect(() => {
     if (me.data?.operator && !me.error && !window.location.hash) pageHeading.current?.focus();
   }, [me.data?.operator, me.error]);
-  if (me.isPending) return <Loading what="" />;
+  if (me.isPending) return <Loading what="後台權限" paused={me.fetchStatus === "paused"} />;
   const failure = me.error ? (
     <PageReadFailure
       heading={heading}
@@ -31,6 +31,7 @@ export function AdminPage({
       what="後台"
       retry={() => void me.refetch()}
       retrying={me.isFetching}
+      paused={me.fetchStatus === "paused"}
     />
   ) : null;
   if (failure && (me.data?.operator !== true || !isTransientReadFailure(me.error))) return failure;

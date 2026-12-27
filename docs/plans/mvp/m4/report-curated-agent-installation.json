@@ -1,0 +1,46 @@
+{
+  "scope": "Local authored fixture; current HTTP handlers; disposable PostgreSQL; in-process object store; actual Claude Code CLI discovery",
+  "observedUtcDate": "2026-11-09",
+  "baseCommit": "8906025bd1983923f5e9a1b97e7a8e8de3764471",
+  "includesUncommittedSources": true,
+  "sourceSha256": {
+    "apps/platform/internal/skill/delivery/testcase.go": "7e144304d5023fbf31d7a690c020df30e82c914bd2b01da4dd3871f2253bbaae",
+    "apps/platform/internal/skill/delivery/packaging.go": "04782a7f422d26a91caa2fee15f7316bb2ded6bad044442e6be474aae2251f6a",
+    "apps/platform/internal/skill/delivery/download.go": "d8133873d29c98a48a462be1e62021d3f0156bae702a1cc86079013bf58b7376"
+  },
+  "httpProbe": {
+    "test": "TestCuratedDatasetAgentInstallArtifact",
+    "exit": 0,
+    "passed": 1,
+    "skipped": 0,
+    "forkDepth": 3,
+    "target": "claude-code",
+    "downloadStatus": 200,
+    "downloadRecords": 1,
+    "zipSha256": "98fba0feabcf7bf1ac4b7f3bb10ce5589a79bea41afb2ef1f1beb37426028d69",
+    "datasetSha256": "575e118c2df9b7a9c88b35239c7a2daf334c62828fcb5edab9190836b30294c6",
+    "privateDatasetExcluded": true
+  },
+  "installation": {
+    "fileCount": 6,
+    "byteExact": true,
+    "personalAgentConfigurationChanged": false,
+    "rejectedNegativeControls": ["missing-csv", "altered-csv"]
+  },
+  "actualAgentDiscovery": {
+    "cliVersion": "2.1.316",
+    "observedCommand": "/curated-count-demo-fork-3",
+    "evidence": "system/init skills and slash_commands",
+    "installedProjectContainsCommand": true,
+    "emptyProjectContainsCommand": false,
+    "installedProjectModelTurns": 0,
+    "emptyProjectModelTurns": 0,
+    "installedProjectCostUsd": 0,
+    "emptyProjectCostUsd": 0,
+    "headlessSkillsLocalCommandAvailable": false
+  },
+  "agentFirstTaskExecuted": false,
+  "humanUsabilityValidated": false,
+  "productionDeploymentValidated": false,
+  "limits": "Installation and discovery only; CSV oracle total 2 is not Agent execution. No model inference, dependency installation or script execution."
+}

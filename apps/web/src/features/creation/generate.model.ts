@@ -10,6 +10,7 @@ export const GENERATE_MAX_REFERENCES = 3; // one-number: generateMaxReferences
 export function generateDiagramProblem(file: File): string | undefined {
   if (!GENERATE_DIAGRAM_TYPES.includes(file.type as (typeof GENERATE_DIAGRAM_TYPES)[number]))
     return "圖片格式需為 PNG、JPEG 或 WebP。";
+  if (file.size === 0) return "圖片是空檔案，請重新選擇。";
   if (file.size > GENERATE_MAX_DIAGRAM_BYTES)
     return `圖片超過 ${GENERATE_DIAGRAM_LIMIT}的上限，請換一張較小的圖。`;
   return undefined;
@@ -59,14 +60,12 @@ export function failureSentence(f: GenerationFailure): string {
 const GENERATE_FAILURE_BY_STATUS: Record<number, string> = {
   409: "這個工作區已經有一個生成在進行，等它完成後再試一次。",
   429: "送出太頻繁了，請稍等一下再試。",
-  502: "模型服務這次沒有回應，沒有建立任何東西，請稍後再試一次。",
-  503: "暫時無法確認生成額度，這次沒有扣用任何額度，請稍後再試。",
 };
 
 export function generateFailureMessage(status: number | undefined, message: string): string {
   if (status !== 401 && /[㐀-鿿]/u.test(message)) return message;
   return (
     (status !== undefined && GENERATE_FAILURE_BY_STATUS[status]) ||
-    "生成沒有成功，請檢查連線後再試一次。"
+    "這次生成未被接受，請確認輸入與目前權限後再送出。"
   );
 }

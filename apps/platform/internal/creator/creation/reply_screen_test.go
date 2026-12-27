@@ -140,7 +140,9 @@ func TestADraftOutOfTurnIsPutBackToThePersonWithoutValidating(t *testing.T) {
 
 func TestAChangedBriefWithADraftReopensTheBriefWithEverythingTheModelProposed(t *testing.T) {
 	session := Snapshot{Brief: "task", BriefConfirmed: true, AcceptanceCriteria: []string{"c"}, SampleInput: "s"}
-	_, after := screened(t, session, asDraft(&StepResult{Message: "ok", Brief: "another task", AcceptanceCriteria: []string{"d"}, SampleInput: "t", Draft: &GeneratedSkill{Body: "b"}}))
+	_, after := screened(t, session, asDraft(&StepResult{Message: "ok", Brief: "another task", AcceptanceCriteria: []string{"d"}, SampleInput: "t", Draft: &GeneratedSkill{Body: "b"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}))
 	if after.Brief != "another task" || !reflect.DeepEqual(after.AcceptanceCriteria, []string{"d"}) || after.SampleInput != "t" || after.BriefConfirmed {
 		t.Fatalf("snapshot = %+v, want the proposal put up for confirmation", after)
 	}
@@ -171,7 +173,9 @@ func TestAConfirmedBriefIgnoresChangesTheModelDidNotPutUpForConfirmation(t *test
 }
 
 func TestAnUnconfirmedBriefTakesWhatTheModelProposesWithAnyOutcome(t *testing.T) {
-	_, after := screened(t, Snapshot{Brief: "task"}, &StepResult{Outcome: outcomeClarification, Message: "?", Brief: "another task"})
+	_, after := screened(t, Snapshot{Brief: "task"}, &StepResult{Outcome: outcomeClarification, Message: "?", Brief: "another task", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	})
 	if after.Brief != "another task" || after.PendingAction != PendingBriefConfirmation {
 		t.Fatalf("snapshot = %+v, want the proposal put up for confirmation", after)
 	}
@@ -183,14 +187,26 @@ func TestAskingToConfirmABriefNeedsABriefAndAChange(t *testing.T) {
 		reply   *StepResult
 		want    State
 	}{
-		"nothing proposed and nothing kept":  {Snapshot{}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok"}, StateQueued},
-		"only spaces proposed":               {Snapshot{Brief: "task"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", Brief: "   "}, StateQueued},
-		"the confirmed brief restated":       {Snapshot{Brief: "task", BriefConfirmed: true, SampleInput: "s"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", Brief: "task", SampleInput: "s"}, StateQueued},
-		"a new sample for a confirmed brief": {Snapshot{Brief: "task", BriefConfirmed: true, SampleInput: "s"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", SampleInput: "s, and a missing case"}, StateWaitingConfirmation},
-		"a kept brief not yet confirmed":     {Snapshot{Brief: "task"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok"}, StateWaitingConfirmation},
+		"nothing proposed and nothing kept": {Snapshot{}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+		}, StateQueued},
+		"only spaces proposed": {Snapshot{Brief: "task"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", Brief: "   ", SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+		}, StateQueued},
+		"the confirmed brief restated": {Snapshot{Brief: "task", BriefConfirmed: true, SampleInput: "s"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", Brief: "task", SampleInput: "s", SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+		}, StateQueued},
+		"a new sample for a confirmed brief": {Snapshot{Brief: "task", BriefConfirmed: true, SampleInput: "s"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", SampleInput: "s, and a missing case", SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+		}, StateWaitingConfirmation},
+		"a kept brief not yet confirmed": {Snapshot{Brief: "task"}, &StepResult{Outcome: outcomeConfirmBrief, Message: "ok", SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+		}, StateWaitingConfirmation},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			tc.session.ChallengeCases = pairedEvaluationCases()
+			tc.reply.ChallengeCases = pairedEvaluationCases()
 			got, _ := screened(t, tc.session, tc.reply)
 			if got.state != tc.want {
 				t.Fatalf("state = %q, want %q", got.state, tc.want)
@@ -200,7 +216,9 @@ func TestAskingToConfirmABriefNeedsABriefAndAChange(t *testing.T) {
 }
 
 func TestACleanDraftIsReadyAfterOneValidationAndNoToolCall(t *testing.T) {
-	got, after := screened(t, Snapshot{Brief: "task", BriefConfirmed: true}, asDraft(&StepResult{Message: "ok", Draft: &GeneratedSkill{Body: "b"}}))
+	got, after := screened(t, Snapshot{Brief: "task", BriefConfirmed: true}, asDraft(&StepResult{Message: "ok", Draft: &GeneratedSkill{Body: "b"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}))
 	if got.state != StateDraftReady || got.validated != 1 || after.ToolCalls != 0 || after.Draft == nil || after.Draft.Blocked {
 		t.Fatalf("got %+v toolCalls=%d draft=%+v, want it ready after one validation", got, after.ToolCalls, after.Draft)
 	}
@@ -211,7 +229,9 @@ func TestABlockedDraftGoesBackToTheModelUntilTheToolCallsRunOut(t *testing.T) {
 	for spent, want := range map[int]State{limits.MaxToolCalls - 1: StateQueued, limits.MaxToolCalls: StateDraftReady} {
 		calls := 0
 		e := fundedSession(Snapshot{Brief: "task", BriefConfirmed: true, ToolCalls: spent})
-		state, _, err := countingValidator(&calls, true).proposal(context.Background(), 4, &e, asDraft(&StepResult{Message: "ok", Draft: &GeneratedSkill{Body: "b"}}), nil)
+		state, _, err := countingValidator(&calls, true).proposal(context.Background(), 4, &e, asDraft(&StepResult{Message: "ok", Draft: &GeneratedSkill{Body: "b"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+		}), nil)
 		if err != nil || state != want || e.Snapshot.Draft == nil || !e.Snapshot.Draft.Blocked {
 			t.Fatalf("after %d tool calls: state=%q draft=%+v err=%v, want %q with the blocked draft kept", spent, state, e.Snapshot.Draft, err, want)
 		}
@@ -225,7 +245,9 @@ func TestADraftThatReplacesAnotherKeepsTheReplacedOneAsPrevious(t *testing.T) {
 	calls := 0
 	stored := &Draft{ContentHash: "older", Skill: GeneratedSkill{Body: "older body"}}
 	e := fundedSession(Snapshot{Brief: "task", BriefConfirmed: true, Draft: stored})
-	if _, _, err := countingValidator(&calls, false).proposal(context.Background(), 4, &e, asDraft(&StepResult{Message: "ok", Draft: &GeneratedSkill{Body: "b"}}), nil); err != nil {
+	if _, _, err := countingValidator(&calls, false).proposal(context.Background(), 4, &e, asDraft(&StepResult{Message: "ok", Draft: &GeneratedSkill{Body: "b"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}), nil); err != nil {
 		t.Fatal(err)
 	}
 	if e.Snapshot.PreviousDraft == nil || e.Snapshot.PreviousDraft.ContentHash != "older" {
@@ -240,7 +262,9 @@ func TestAskingToValidateWithoutADraftValidatesTheStoredOne(t *testing.T) {
 		return "h", "report", false, nil
 	}}
 	e := fundedSession(Snapshot{Brief: "task", BriefConfirmed: true, Draft: &Draft{ContentHash: "old", Skill: GeneratedSkill{Body: "stored body"}}})
-	if _, _, err := s.proposal(context.Background(), 4, &e, asValidation(&StepResult{Message: "ok"}), nil); err != nil || seen != "stored body" {
+	if _, _, err := s.proposal(context.Background(), 4, &e, asValidation(&StepResult{Message: "ok", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}), nil); err != nil || seen != "stored body" {
 		t.Fatalf("validated %q, err %v; want the stored draft", seen, err)
 	}
 }

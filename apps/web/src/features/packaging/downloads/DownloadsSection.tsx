@@ -8,12 +8,15 @@ import {
   useDeleteDownload,
   useDownloadRecords,
   useDownloads,
-  useRefreshDownloads,
+  useInvalidateDownloads,
   type DownloadArtifact,
 } from "../packaging.service";
 import { ConfirmDelete } from "../../../shared/ui/ConfirmDelete";
 import { DownloadArtifactFacts } from "../components/DownloadArtifactFacts";
 import { useContinuationFocus } from "../../../shared/ui/useContinuationFocus";
+import { ListFreshness } from "../../../shared/ui/ListFreshness";
+import { PackageGuidance, PackageIntegrityNotice } from "../components/PackageGuidance";
+import { isWriteResultUnknown } from "../../../core/api/client";
 
 export function Downloads({
   embedded = false,
@@ -29,11 +32,12 @@ export function Downloads({
   const remove = useDeleteDownload();
   const Heading = embedded ? "h2" : "h1";
   const headingId = embedded ? "delivery-history-heading" : "download-history-heading";
+  const selectedId = selectedArtifact?.toLowerCase();
   const selected = readableDownloads?.downloads.find(
-    (artifact) => artifact.artifact_id === selectedArtifact,
+    (artifact) => artifact.artifact_id.toLowerCase() === selectedId,
   );
   const selectedElement = useRef<HTMLLIElement>(null);
-  useContinuationFocus(selectedArtifact, Boolean(selected), selectedElement);
+  useContinuationFocus(selectedId, Boolean(selected), selectedElement);
 
   return (
     <section id={embedded ? "delivery-history" : undefined}>
@@ -41,28 +45,33 @@ export function Downloads({
         {embedded ? "交付紀錄" : "下載紀錄"}
       </Heading>
       <p className="note" data-role="teaching">
-        這個工作區打包過的套件，新的在上面。到期的仍然列在這裡並標示已過期——那與「沒有這一筆」是兩個不同的答案。
+        紀錄由新到舊。到期紀錄仍保留。
       </p>
 
       <DownloadReadStatus downloads={downloads} headingId={headingId} />
-      {readableDownloads && selectedArtifact && !selected && !busy && (
-        <p role="status" className="note">
-          這個工作區目前找不到這筆交付紀錄。它可能已刪除，或目前帳號無法檢視。{" "}
-          <Link to="/workspace/downloads" search={{}}>
-            顯示完整清單
-          </Link>
-        </p>
-      )}
-      {message && <p role="status">{message}</p>}
-      <ReadFailure error={remove.error} what="刪除">
-        <p role="alert">沒有刪成，可以再按一次。</p>
-      </ReadFailure>
+      {readableDownloads &&
+        selectedArtifact &&
+        !selected &&
+        !busy &&
+        !(remove.isSuccess && remove.variables?.toLowerCase() === selectedId) && (
+          <p role="status" className="note">
+            這個工作區目前找不到這筆交付紀錄。它可能已刪除，或目前帳號無法檢視。{" "}
+            <Link tabIndex={0} to="/workspace/downloads" search={{}}>
+              顯示完整清單
+            </Link>
+          </p>
+        )}
+      <DownloadDeletionResult id={`${headingId}-delete-result`} remove={remove} message={message} />
 
       {readableDownloads &&
         (readableDownloads.downloads.length === 0 ? (
           !busy && (
             <p role="status">
-              目前沒有可顯示的套件。要打包，先從 <Link to="/library">資產庫</Link> 選擇版本。
+              目前沒有可顯示的套件。要打包，先從{" "}
+              <Link tabIndex={0} to="/library">
+                資產庫
+              </Link>{" "}
+              選擇版本。
             </p>
           )
         ) : (
@@ -72,6 +81,7 @@ export function Downloads({
                 const current = artifact === selected;
                 return (
                   <li
+                    id={`download-${artifact.artifact_id.toLowerCase()}`}
                     key={artifact.artifact_id}
                     className="download-item"
                     ref={current ? selectedElement : undefined}
@@ -88,11 +98,16 @@ export function Downloads({
                     <DownloadActions
                       artifact={artifact}
                       pending={remove.isPending}
-                      onAskDelete={() => setMessage("")}
+                      onAskDelete={() => {
+                        setMessage("");
+                        remove.reset();
+                      }}
                       onConfirmDelete={() =>
                         remove.mutate(artifact.artifact_id, {
                           onSuccess: () =>
-                            setMessage("已刪除。檔案不再提供下載，下載紀錄本身保留。"),
+                            setMessage(
+                              `已刪除「${artifact.file_name}」的下載檔案。這筆交付不再列出，已記錄的下載紀錄保留。`,
+                            ),
                         })
                       }
                     />
@@ -100,22 +115,48 @@ export function Downloads({
                 );
               })}
             </ul>
+            <PackageGuidance
+              kinds={readableDownloads.downloads.map((artifact) =>
+                artifact.plugin ? "plugin" : "skill",
+              )}
+            />
+            <PackageIntegrityNotice />
             <p className="note" data-role="teaching">
-              每一列的徽章是打包目標；安裝說明在套件內的 INSTALL.md。到期後檔案刪除，
-              同一版本隨時可以再打包一次。
+              到期後不再提供下載，紀錄保留。能否重新打包，仍需確認來源版本目前的可用條件。
             </p>
-            <p className="note">
-              每一列折疊起來的那兩串是雜湊，不是簽章。
-              <strong>MVP 的套件不帶數位簽章，平台也不驗簽</strong>
-              （這是明文的「不做」）——它們證明得了「位元組沒有被改過」，
-              證明不了「這份東西是誰做的」。
-            </p>
-            <p className="note">
-              這是給你自己看的下載紀錄，與稽核事件是兩份不同的紀錄——保存期限與可見範圍都不一樣。
-            </p>
+            <p className="note">這是你自己的下載紀錄；與平台稽核事件的保存期限、可見範圍不同。</p>
           </>
         ))}
     </section>
+  );
+}
+
+function DownloadDeletionResult({
+  id,
+  remove,
+  message,
+}: {
+  id: string;
+  remove: ReturnType<typeof useDeleteDownload>;
+  message: string;
+}) {
+  const result = useRef<HTMLDivElement>(null);
+  useContinuationFocus(
+    remove.submittedAt ? String(remove.submittedAt) : undefined,
+    !remove.isPending && Boolean(message || remove.error),
+    result,
+  );
+  return (
+    <div id={id} ref={result} tabIndex={-1} role="group" aria-label="刪除套件結果">
+      {message && <p role="status">{message}</p>}
+      <ReadFailure error={remove.error} what="刪除這個套件">
+        <p role="alert">
+          {isWriteResultUnknown(remove.error)
+            ? "沒有收到可確認的刪除回應。請核對重讀的交付清單；仍列出時可再次刪除，重複刪除不算失敗。"
+            : "沒有刪成，可以再按一次。"}
+        </p>
+      </ReadFailure>
+    </div>
   );
 }
 
@@ -141,6 +182,20 @@ function DownloadReadStatus({
         retrying={busy}
         focusTarget={headingId}
       />
+      {data && !downloads.error && (
+        <ListFreshness
+          inFlight={false}
+          showWhenIdle
+          updatedAt={downloads.dataUpdatedAt}
+          fetching={downloads.isFetching}
+          paused={paused}
+          subject="交付"
+          refetch={async () => {
+            const result = await downloads.refetch();
+            if (result.error) document.getElementById(headingId)?.focus();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -155,11 +210,11 @@ function DownloadHistory({ artifact }: { artifact: DownloadArtifact }) {
     <details onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary id={headingId}>誰下載過、什麼時候（{artifact.download_count}）</summary>
       {artifact.download_count === 0 ? (
-        <p className="note">還沒有人下載過這個檔案。建立一個套件不等於取走它。</p>
+        <p className="note">
+          這份清單取得時還沒有下載紀錄。建立套件不等於取走檔案；若已下載，可重新整理核對。
+        </p>
       ) : (
         <>
-          {/* isFetching, not isPending: a disabled query is "pending" forever,
-              so a closed disclosure would claim to be loading. */}
           {records.isFetching && (
             <p role="status" className="note">
               載入下載紀錄中…（共 {artifact.download_count} 筆）
@@ -168,6 +223,7 @@ function DownloadHistory({ artifact }: { artifact: DownloadArtifact }) {
           <ReadFailure
             error={records.error}
             what="逐筆下載紀錄"
+            paused={records.fetchStatus === "paused"}
             retry={() => void records.refetch()}
             retrying={records.isFetching}
             focusTarget={headingId}
@@ -200,16 +256,11 @@ function DownloadActions({
   onAskDelete: () => void;
   onConfirmDelete: () => void;
 }) {
-  const refreshDownloads = useRefreshDownloads();
+  const invalidateDownloads = useInvalidateDownloads();
   return (
     <p>
       {artifact.servable ? (
-        <a
-          href={downloadHref(artifact.artifact_id)}
-          // Races the browser's own download request; the invalidated count can
-          // still read one behind until the next visit.
-          onClick={refreshDownloads}
-        >
+        <a tabIndex={0} href={downloadHref(artifact.artifact_id)} onClick={invalidateDownloads}>
           下載
         </a>
       ) : (
@@ -221,6 +272,7 @@ function DownloadActions({
         <>
           {" ｜ "}
           <Link
+            tabIndex={0}
             to="/skills/$skillId/package"
             params={{ skillId: artifact.skill_id }}
             search={{ version: artifact.skill_version_id }}
@@ -233,6 +285,7 @@ function DownloadActions({
         <>
           {" ｜ "}
           <Link
+            tabIndex={0}
             to="/skills/$skillId/versions/$versionId"
             params={{ skillId: artifact.skill_id, versionId: artifact.skill_version_id }}
           >
@@ -242,7 +295,7 @@ function DownloadActions({
       ) : artifact.skill_id ? (
         <>
           {" ｜ "}
-          <Link to="/skills/$skillId" params={{ skillId: artifact.skill_id }}>
+          <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: artifact.skill_id }}>
             來源小工具
           </Link>
         </>
@@ -255,9 +308,16 @@ function DownloadActions({
         onConfirm={onConfirmDelete}
         scope={
           <>
-            刪除的是這個套件的檔案本身。
-            「你曾經下載過幾次」的紀錄會保留，因為那件事已經發生過；這一筆之後不再出現在清單裡，下載連結也失效。
-            同一個版本隨時可以重新打包一次。重複刪除不算失敗。
+            <strong>這次會處理：</strong>刪除「{artifact.file_name}
+            」的下載檔案，這筆交付會從清單移除，下載連結失效。
+            <br />
+            <strong>能救回多久：</strong>
+            沒有回收桶或還原功能。能否重新打包，仍需確認來源版本的可用狀態。
+            <br />
+            <strong>不受影響：</strong>
+            來源版本、其他套件與已記錄的下載紀錄保留；已取走的副本不會因此刪除。
+            <br />
+            <strong>另外要刪：</strong>其他套件須分別刪除。重複刪除不算失敗。
           </>
         }
       />

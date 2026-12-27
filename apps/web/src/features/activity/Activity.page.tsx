@@ -8,9 +8,9 @@ import { Timestamp } from "../../shared/ui/Timestamp";
 import { usePaginationFocus } from "../../shared/ui/usePaginationFocus";
 import {
   activityUnavailable,
+  isActivityContinuation,
   useActivity,
   type ActivityClassification,
-  type ActivityContinuation,
   type ActivityItem,
   type ActivitySource,
 } from "./activity.service";
@@ -99,7 +99,7 @@ export function Activity() {
           <div className="activity-empty">
             <h2>目前沒有活動</h2>
             <p>五個來源都已讀取，這代表目前沒有可列出的工作，不是資料載入不完整。</p>
-            <Link className="action-secondary" to="/library">
+            <Link tabIndex={0} className="action-secondary" to="/library">
               前往資產庫
             </Link>
           </div>
@@ -290,7 +290,7 @@ function ActivityContext({ context }: { context: ActivityItem["context"] }) {
     <ul className="activity-context" aria-label="工作脈絡">
       {context.skill_id && (
         <li>
-          <Link to="/skills/$skillId" params={{ skillId: context.skill_id }}>
+          <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: context.skill_id }}>
             {context.skill_name ?? "小工具"}
           </Link>
         </li>
@@ -298,6 +298,7 @@ function ActivityContext({ context }: { context: ActivityItem["context"] }) {
       {context.skill_id && context.skill_version_id && (
         <li>
           <Link
+            tabIndex={0}
             to="/skills/$skillId/versions/$versionId"
             params={{ skillId: context.skill_id, versionId: context.skill_version_id }}
           >
@@ -308,6 +309,7 @@ function ActivityContext({ context }: { context: ActivityItem["context"] }) {
       {context.test_case_id && (
         <li>
           <Link
+            tabIndex={0}
             to="/lab/test-cases/$testCaseId"
             params={{ testCaseId: context.test_case_id }}
             search={context.skill_version_id ? { version: context.skill_version_id } : {}}
@@ -324,19 +326,27 @@ function ActivityAction({
   continuation,
   creationExposed,
 }: {
-  continuation: ActivityContinuation;
+  continuation: ActivityItem["continuation"];
   creationExposed: boolean;
 }) {
-  if (continuation.kind === "run" && continuation.run_id) {
+  if (!isActivityContinuation(continuation))
+    return <span className="note">目前沒有可用的續作入口</span>;
+  if (continuation.kind === "run") {
     return (
-      <Link className="action-secondary" to="/runs/$runId" params={{ runId: continuation.run_id }}>
+      <Link
+        tabIndex={0}
+        className="action-secondary"
+        to="/runs/$runId"
+        params={{ runId: continuation.run_id }}
+      >
         查看試跑紀錄
       </Link>
     );
   }
-  if (continuation.kind === "creation_session" && continuation.session_id) {
+  if (continuation.kind === "creation_session") {
     return creationExposed ? (
       <Link
+        tabIndex={0}
         className="action-secondary"
         to="/workspace/creations"
         search={{ session: continuation.session_id }}
@@ -347,9 +357,10 @@ function ActivityAction({
       <span className="note">Studio 目前未開放</span>
     );
   }
-  if (continuation.kind === "packaging_artifact" && continuation.artifact_id) {
+  if (continuation.kind === "packaging_artifact") {
     return (
       <Link
+        tabIndex={0}
         className="action-secondary"
         to="/workspace/downloads"
         search={{ artifact: continuation.artifact_id }}
@@ -358,20 +369,14 @@ function ActivityAction({
       </Link>
     );
   }
-  if (
-    continuation.kind === "skill_publication" &&
-    continuation.publisher &&
-    continuation.publication_name
-  ) {
-    return (
-      <Link
-        className="action-secondary"
-        to="/workspace/downloads"
-        search={{ publication: `${continuation.publisher}/${continuation.publication_name}` }}
-      >
-        查看發佈
-      </Link>
-    );
-  }
-  return <span className="note">目前沒有可用的續作入口</span>;
+  return (
+    <Link
+      tabIndex={0}
+      className="action-secondary"
+      to="/workspace/downloads"
+      search={{ publication: `${continuation.publisher}/${continuation.publication_name}` }}
+    >
+      查看發佈
+    </Link>
+  );
 }

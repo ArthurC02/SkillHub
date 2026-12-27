@@ -56,15 +56,21 @@ function hasDifferentSpendCap(first: PlatformAgent, second: PlatformAgent | unde
   );
 }
 
+function agentRefreshLabel(fetching: boolean, paused: boolean, label: string) {
+  return paused ? "等待連線…" : fetching ? "重新整理中…" : label;
+}
+
 function AgentRow({
   agent,
   readable,
   fetching,
+  paused,
   refresh,
 }: {
   agent: PlatformAgent;
   readable: boolean;
   fetching: boolean;
+  paused: boolean;
   refresh: () => void;
 }) {
   const toggle = usePlatformAgentSwitch();
@@ -139,8 +145,8 @@ function AgentRow({
         </p>
       )}
       {unverified && (
-        <button type="button" disabled={fetching} onClick={refresh}>
-          {fetching ? "重新整理中…" : "重新整理此 Agent"}
+        <button type="button" disabled={fetching || paused} onClick={refresh}>
+          {agentRefreshLabel(fetching, paused, "重新整理此 Agent")}
         </button>
       )}
     </li>
@@ -154,6 +160,7 @@ export function BrakeControls({
   unverified,
   readable,
   fetching,
+  paused,
   refresh,
 }: {
   brake?: PlatformAgentBrake;
@@ -162,6 +169,7 @@ export function BrakeControls({
   unverified: boolean;
   readable: boolean;
   fetching: boolean;
+  paused: boolean;
   refresh: () => void;
 }) {
   const result = useRef<HTMLParagraphElement>(null);
@@ -235,8 +243,8 @@ export function BrakeControls({
           </p>
         )}
         {(!readable || unverified) && (
-          <button type="button" disabled={fetching} onClick={refresh}>
-            {fetching ? "重新整理中…" : "重新整理 Agent 狀態"}
+          <button type="button" disabled={fetching || paused} onClick={refresh}>
+            {agentRefreshLabel(fetching, paused, "重新整理 Agent 狀態")}
           </button>
         )}
       </div>
@@ -248,11 +256,13 @@ export function AgentControls({
   agents,
   readable,
   fetching,
+  paused,
   refresh,
 }: {
   agents: PlatformAgent[];
   readable: boolean;
   fetching: boolean;
+  paused: boolean;
   refresh: () => void;
 }) {
   return (
@@ -264,6 +274,7 @@ export function AgentControls({
             key={agent.name}
             readable={readable}
             fetching={fetching}
+            paused={paused}
             refresh={refresh}
           />
         ))}

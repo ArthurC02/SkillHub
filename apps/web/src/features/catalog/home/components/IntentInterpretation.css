@@ -1,3 +1,7 @@
+.intent-interpretation h2 {
+  scroll-margin-block: var(--app-header-clearance) 12px;
+}
+
 .intent-interpretation dl {
   display: flex;
   flex-wrap: wrap;

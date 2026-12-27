@@ -1,9 +1,10 @@
 import AxeBuilder from "./axe";
 import { expect, test } from "@playwright/test";
 import { stubPlatform } from "./stub";
+import { CREDIT_BALANCE } from "../src/testing/fixtures/platform";
 
 const entry = {
-  id: "credit-1",
+  id: "c1111111-1111-4111-8111-111111111111",
   kind: "grant",
   label: "測試點數紀錄",
   delta_credits: 40,
@@ -26,10 +27,10 @@ test("an empty partial statement does not claim there were no transactions", asy
   await page.goto("/workspace/account");
   const statement = page.getByRole("region", { name: "點數紀錄", exact: true });
   await expect(statement).toContainText("尚未讀完，無法確認全部紀錄");
-  await expect(statement).not.toContainText("還沒有任何點數進出");
+  await expect(statement).not.toContainText("目前沒有可顯示的點數紀錄。");
   await statement.getByRole("button", { name: "載入更早的紀錄", exact: true }).click();
   await expect(statement.getByRole("alert")).toContainText("尚未讀完");
-  await expect(statement).not.toContainText("還沒有任何點數進出");
+  await expect(statement).not.toContainText("目前沒有可顯示的點數紀錄。");
   failing = false;
   await statement.getByRole("button", { name: "再試一次", exact: true }).click();
   await expect(statement.getByText(entry.label, { exact: false })).toBeVisible();
@@ -48,7 +49,7 @@ for (const owner of ["balance", "empty statement", "populated statement"]) {
       balanceReads += 1;
       return failing && owner === "balance"
         ? route.fulfill({ status: 503, json: { error: "service unavailable" } })
-        : route.fulfill({ json: { balance_credits: 120 } });
+        : route.fulfill({ json: CREDIT_BALANCE });
     });
     await page.route("**/me/credits/entries", (route) => {
       statementReads += 1;
@@ -63,7 +64,7 @@ for (const owner of ["balance", "empty statement", "populated statement"]) {
     const statement = page.getByRole("region", { name: "點數紀錄", exact: true });
     await expect(balance).toContainText("目前餘額 120 點");
     await expect(statement).toContainText(
-      owner === "populated statement" ? entry.label : "還沒有任何點數進出",
+      owner === "populated statement" ? entry.label : "目前沒有可顯示的點數紀錄。",
     );
     await page.locator('a[href="/policy"]').first().click();
     await expect(page.getByRole("heading", { name: "資料保存政策", exact: true })).toBeVisible();
@@ -72,7 +73,7 @@ for (const owner of ["balance", "empty statement", "populated statement"]) {
     const failed = owner === "balance" ? balance : statement;
     await expect(failed.getByRole("alert")).toContainText("暫時無法讀取");
     await expect(failed).not.toContainText("目前餘額");
-    await expect(failed).not.toContainText("還沒有任何點數進出");
+    await expect(failed).not.toContainText("目前沒有可顯示的點數紀錄。");
     await expect(failed).not.toContainText(entry.label);
     if (owner === "balance") {
       await page.screenshot({
@@ -86,7 +87,7 @@ for (const owner of ["balance", "empty statement", "populated statement"]) {
     await failed.getByRole("button", { name: "再試一次", exact: true }).click();
     await expect(balance).toContainText("目前餘額 120 點");
     await expect(statement).toContainText(
-      owner === "populated statement" ? entry.label : "還沒有任何點數進出",
+      owner === "populated statement" ? entry.label : "目前沒有可顯示的點數紀錄。",
     );
     await expect(page.locator("#account-credits-heading")).toBeFocused();
     expect(balanceReads).toBe(beforeBalance + (owner === "balance" ? 1 : 0));
@@ -111,7 +112,9 @@ for (const status of [503, 403]) {
       if (cursor && failing) return route.fulfill({ status, json: { error: "unavailable" } });
       return route.fulfill({
         json: {
-          entries: cursor ? [{ ...entry, id: "credit-2", label: "更早的點數" }] : [entry],
+          entries: cursor
+            ? [{ ...entry, id: "c2222222-2222-4222-8222-222222222222", label: "更早的點數" }]
+            : [entry],
           next_before: cursor ? undefined : "credit-1",
           note: "",
         },

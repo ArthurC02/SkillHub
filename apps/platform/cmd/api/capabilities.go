@@ -219,8 +219,7 @@ func webAppCapability() envx.Capability {
 
 		Without: "index.html 送得出去，但它引用的 JavaScript 不在——瀏覽器拿到一個空白頁，" +
 			"伺服器這邊每一條路由都還是 200",
-		Fix: "重新 `task build:web`，然後**重啟這個行程**：index.html 在啟動時就讀進記憶體並烙上旗標，" +
-			"而 asset 檔名帶 build hash，重建卻不重啟就會指向一個已經不存在的檔案",
+		Fix: "重新 `task build:web`；首頁每次請求都會重讀 index.html 並注入旗標，不必重啟這個行程。",
 		Probe: func(context.Context) error {
 			distDir, err := webDistDir()
 			if err != nil {
@@ -245,7 +244,7 @@ func probeWebAssetsUnder(distDir string) error {
 	for _, ref := range refs {
 		info, err := os.Stat(filepath.Join(distDir, filepath.FromSlash(strings.TrimPrefix(ref, "/"))))
 		if err != nil {
-			return fmt.Errorf("index.html 指向 %s，但那個檔案不在這個 build 裡（重建之後沒有重啟？）", ref)
+			return fmt.Errorf("index.html 指向 %s，但那個檔案不在這個 build 裡", ref)
 		}
 		if info.Size() == 0 {
 			return fmt.Errorf("index.html 指向的 %s 是空的", ref)

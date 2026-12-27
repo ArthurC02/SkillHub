@@ -20,12 +20,14 @@ vi.mock("@tanstack/react-router", () => ({
     children: unknown;
     [key: string]: unknown;
   }) => {
+    const { preload: _preload, ...linkProps } = rest;
+    void _preload;
     const href = Object.entries(params).reduce(
       (path, [key, value]) => path.replace(`$${key}`, value),
       to,
     );
     return (
-      <a href={href} {...rest}>
+      <a href={href} {...linkProps}>
         {children as never}
       </a>
     );
@@ -48,6 +50,7 @@ const BASE = {
   onRetrySelf: () => {},
   testCaseId: "tc-1",
   siblingsPending: false,
+  siblingsPaused: false,
   siblingsError: null,
   onRetrySiblings: () => {},
   candidates: [] as RunListItem[],
@@ -103,6 +106,16 @@ test("says the test case can no longer be resolved when the current run has none
 test("says there is nothing to compare when the test case has no other runs", async () => {
   await mount({ candidates: [] });
   expect(text()).toContain("這個測試題目前只有這一次試跑紀錄");
+});
+
+test("keeps known candidates while their empty-result refresh is paused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await mount({ candidates: [candidate()], siblingsPaused: true });
+
+  expect(text()).toContain("試跑紀錄 IDrun-2");
+  expect(text()).toContain("等待連線以讀取可比較的試跑紀錄；恢復連線後會繼續讀取。");
+  expect(text()).not.toContain("目前只有這一次試跑紀錄");
+  expect(container.querySelector('a[href="/skills/skill-1/versions/version-1"]')).not.toBeNull();
 });
 
 test("distinguishes candidate runs by immutable Version before choosing one", async () => {

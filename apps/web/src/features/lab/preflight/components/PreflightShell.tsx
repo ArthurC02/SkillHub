@@ -11,6 +11,8 @@ export function PreflightShell({
   testCaseInfo,
   criteria,
   onPick,
+  starting,
+  outcome,
   showVersionPicker = true,
   children,
 }: {
@@ -20,6 +22,8 @@ export function PreflightShell({
   testCaseInfo: ReturnType<typeof useTestCase>;
   criteria: number | undefined;
   onPick: (id: string) => void;
+  starting: boolean;
+  outcome: ReactNode;
   showVersionPicker?: boolean;
   children: ReactNode;
 }) {
@@ -53,7 +57,14 @@ export function PreflightShell({
           </strong>
         </p>
         {showVersionPicker && (
-          <SkillVersionPicker skillId={skill} value={version} onPick={onPick} />
+          <SkillVersionPicker
+            skillId={skill}
+            value={version}
+            onPick={onPick}
+            disabledReason={
+              starting ? "正在確認權限並建立這次試跑；收到結果後才能切換版本。" : undefined
+            }
+          />
         )}
       </section>
       <ReadFailure
@@ -61,6 +72,7 @@ export function PreflightShell({
         what="這個小工具"
         retry={() => void skillInfo.refetch()}
         retrying={skillInfo.fetchStatus !== "idle"}
+        paused={skillInfo.fetchStatus === "paused"}
         focusTarget="preflight-heading"
       />
       <ReadFailure
@@ -68,6 +80,7 @@ export function PreflightShell({
         what="測試題"
         retry={() => void testCaseInfo.refetch()}
         retrying={testCaseInfo.fetchStatus !== "idle"}
+        paused={testCaseInfo.fetchStatus === "paused"}
         focusTarget="preflight-heading"
       />
       {criteria === 0 && (
@@ -78,6 +91,7 @@ export function PreflightShell({
       <section className="preflight-body" aria-label="這次試跑的權限與資源摘要">
         {children}
       </section>
+      {outcome}
     </section>
   );
 }

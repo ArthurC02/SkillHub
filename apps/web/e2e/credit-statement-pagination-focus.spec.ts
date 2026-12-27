@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { stubPlatform } from "./stub";
 
 const entry = {
-  id: "credit-1",
+  id: "c1111111-1111-4111-8111-111111111111",
   kind: "grant",
   label: "初始點數紀錄",
   delta_credits: 40,
@@ -48,7 +48,7 @@ for (const arrival of ["populated", "empty", "error", "more"] as const) {
                 : [
                     {
                       ...entry,
-                      id: "credit-2",
+                      id: "c2222222-2222-4222-8222-222222222222",
                       kind: "adjustment",
                       label: "較早的點數紀錄",
                       delta_credits: -25,

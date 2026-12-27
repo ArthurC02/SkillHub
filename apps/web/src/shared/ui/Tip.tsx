@@ -8,12 +8,13 @@ export function Tip({ anchor, children }: { anchor: string; children: ReactNode 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Escape" && open) {
       e.stopPropagation();
+      e.currentTarget.querySelector<HTMLButtonElement>(".tip-trigger")?.focus();
       setOpen(false);
     }
   };
 
   return (
-    <span className="tip" data-tip onKeyDown={onKeyDown}>
+    <div className="tip" data-tip onKeyDown={onKeyDown}>
       <button
         type="button"
         className="tip-trigger"
@@ -35,6 +36,6 @@ export function Tip({ anchor, children }: { anchor: string; children: ReactNode 
       <p className="tip-content" id={id} hidden={!open} data-role="teaching">
         {children}
       </p>
-    </span>
+    </div>
   );
 }

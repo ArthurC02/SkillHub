@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Loading } from "../../shared/ui/Loading";
 import { ReadFailure } from "../../shared/ui/LoginRequired";
 import { Timestamp } from "../../shared/ui/Timestamp";
 import { LabelledBadge } from "../../shared/ui/LabelledBadge";
-import { SOURCE_LABELS } from "../../shared/ui/LicenseBadge.model";
+import { licenseSourceLabel } from "../../shared/ui/LicenseBadge.model";
 import { Findings } from "../../shared/ui/Findings";
 import { API_BASE_URL, ApiError } from "../../core/api/client";
 import {
@@ -16,6 +16,8 @@ import {
 } from "./publishing.service";
 import { AcquisitionFailure } from "./components/AcquisitionFailure";
 import { DeliveryAudience } from "./components/DeliveryAudience";
+import { useContinuationFocus } from "../../shared/ui/useContinuationFocus";
+import { PackageGuidance } from "../packaging";
 import "./PublicPublication.page.css";
 
 function memberChangeSentence(change: BundleMemberChange): string {
@@ -61,10 +63,18 @@ function ReleaseHistory({
 function AcquireAction({
   acquire,
   focusAcquisitionError,
+  kind,
 }: {
   acquire: ReturnType<typeof useAcquirePublication>;
   focusAcquisitionError: boolean;
+  kind: "skill" | "plugin";
 }) {
+  const download = useRef<HTMLAnchorElement>(null);
+  useContinuationFocus(
+    acquire.submittedAt ? String(acquire.submittedAt) : undefined,
+    acquire.isSuccess,
+    download,
+  );
   return (
     <section className="publication-acquire" data-role="publication-acquire">
       <div>
@@ -89,14 +99,24 @@ function AcquireAction({
           focusOnError={focusAcquisitionError}
         />
         {acquire.isSuccess && (
-          <p role="status">
-            <a href={`${API_BASE_URL}${acquire.data.content_url}`}>下載 {acquire.data.file_name}</a>
-            （到期時間：
-            <Timestamp at={acquire.data.expires_at} />）{" ｜ "}
-            <Link to="/workspace/downloads" search={{ artifact: acquire.data.artifact_id }}>
-              在交付紀錄查看這一份
-            </Link>
-          </p>
+          <>
+            <PackageGuidance kinds={[kind]} />
+            <p role="status">
+              <a ref={download} tabIndex={0} href={`${API_BASE_URL}${acquire.data.content_url}`}>
+                下載 {acquire.data.file_name}
+              </a>
+              （到期時間：
+              <Timestamp at={acquire.data.expires_at} />）{" ｜ "}
+              <Link
+                tabIndex={0}
+                to="/workspace/downloads"
+                resetScroll={false}
+                search={{ artifact: acquire.data.artifact_id }}
+              >
+                在交付紀錄查看這一份
+              </Link>
+            </p>
+          </>
         )}
       </div>
     </section>
@@ -167,7 +187,11 @@ function PublicBundle({
         </div>
       </section>
       {data.acquisition.available && (
-        <AcquireAction acquire={acquire} focusAcquisitionError={focusAcquisitionError} />
+        <AcquireAction
+          acquire={acquire}
+          focusAcquisitionError={focusAcquisitionError}
+          kind="plugin"
+        />
       )}
       <details>
         <summary>進階資訊（識別碼）</summary>
@@ -219,7 +243,7 @@ function PublicSkill({
               <code className="license-expression">{release.license.expression}</code>{" "}
               {release.license.source && (
                 <span className="badge badge-license-source">
-                  {SOURCE_LABELS[release.license.source] ?? release.license.source}
+                  {licenseSourceLabel(release.license.source)}
                 </span>
               )}
             </p>
@@ -232,7 +256,11 @@ function PublicSkill({
         </div>
       </section>
       {data.acquisition.available && (
-        <AcquireAction acquire={acquire} focusAcquisitionError={focusAcquisitionError} />
+        <AcquireAction
+          acquire={acquire}
+          focusAcquisitionError={focusAcquisitionError}
+          kind="skill"
+        />
       )}
       <details>
         <summary>進階資訊（識別碼）</summary>

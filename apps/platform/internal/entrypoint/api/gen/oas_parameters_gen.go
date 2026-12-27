@@ -182,7 +182,10 @@ type FindSkillsForGovernanceParams struct {
 
 // FinishGithubLoginParams is parameters of finishGithubLogin operation.
 type FinishGithubLoginParams struct {
-	Code  string
+	// Authorization code returned by the provider on successful login.
+	Code OptString `json:",omitempty,omitzero"`
+	// Provider refusal instead of an authorization code.
+	Error OptString `json:",omitempty,omitzero"`
 	State string
 }
 
@@ -198,6 +201,12 @@ type GetCostTrendParams struct {
 
 // GetCreationSessionParams is parameters of getCreationSession operation.
 type GetCreationSessionParams struct {
+	SessionID uuid.UUID
+}
+
+// GetCreationTraceParams is parameters of getCreationTrace operation.
+type GetCreationTraceParams struct {
+	After     OptInt64 `json:",omitempty,omitzero"`
 	SessionID uuid.UUID
 }
 
@@ -644,6 +653,13 @@ type SetSkillRedistributionParams struct {
 // SetSkillRestrictionParams is parameters of setSkillRestriction operation.
 type SetSkillRestrictionParams struct {
 	ID uuid.UUID
+}
+
+// StartGithubLoginParams is parameters of startGithubLogin operation.
+type StartGithubLoginParams struct {
+	// App-relative path, query and fragment to resume after login, at most 2048 UTF-8 bytes. Invalid or
+	// external targets fall back to the app URL.
+	ReturnTo OptString `json:",omitempty,omitzero"`
 }
 
 // StartRunParams is parameters of startRun operation.

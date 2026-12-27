@@ -23,13 +23,23 @@ export function PackagingEntry({
         <SignInAction />
       </div>
     );
-  if (versions.isPending) return <Loading what="這個小工具在你工作區的版本" />;
-  if (versions.error) return <ReadFailure error={versions.error} what="這個小工具的版本" />;
+  if (versions.isPending)
+    return <Loading what="這個小工具在你工作區的版本" paused={versions.fetchStatus === "paused"} />;
+  if (versions.error)
+    return (
+      <ReadFailure
+        error={versions.error}
+        what="這個小工具的版本"
+        paused={versions.fetchStatus === "paused"}
+      />
+    );
+  if ((versions.data?.versions.length ?? 0) === 0 && versions.fetchStatus === "paused")
+    return <Loading what="這個小工具在你工作區的版本" paused />;
   if ((versions.data?.versions.length ?? 0) === 0 && copies.length > 0)
     return (
       <p className="note">
         這個小工具不在你的工作區，但你已經有一份複本：
-        <Link to="/skills/$skillId" params={{ skillId: copies[0].skill_id }}>
+        <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: copies[0].skill_id }}>
           {copies[0].name}
         </Link>
         ，到它的頁面打包並下載。
@@ -48,6 +58,7 @@ export function PackagingEntry({
   return (
     <p>
       <Link
+        tabIndex={0}
         className="action"
         to="/skills/$skillId/package"
         params={{ skillId: skill.skill_id }}

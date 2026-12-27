@@ -146,7 +146,7 @@ func BuildWorkers(pool *pgxpool.Pool, deps Deps) (*Set, error) {
 
 	addWorker(set, workers, &PartitionCreateWorker{Pool: pool})
 	addWorker(set, workers, &EnrichmentBackfillWorker{Svc: backfillSvc})
-	addGaugePublishers(set, workers, outboxWorker, map[string]backlogOldest{
+	addGaugePublishers(set, workers, outboxWorker, traceSvc, pool, map[string]backlogOldest{
 		metrics.BacklogOrphanObjects: registrySvc.OldestCollectableObject,
 		metrics.BacklogSourceChecks:  creationVersions.OldestSourceCheck,
 		metrics.BacklogEnrichment:    (&catalog.EnrichmentBackfill{Pool: pool}).OldestPending,
@@ -308,10 +308,10 @@ func periodicJobs(set *Set, deps Deps, outboxWorker *outbox.Worker) []*river.Per
 	return periodic
 }
 
-func addGaugePublishers(set *Set, workers *river.Workers, outboxWorker *outbox.Worker, backlogs map[string]backlogOldest) {
+func addGaugePublishers(set *Set, workers *river.Workers, outboxWorker *outbox.Worker, traceSvc *trace.Service, pool *pgxpool.Pool, backlogs map[string]backlogOldest) {
 	observer := &BacklogObserveWorker{Backlogs: backlogs}
 	addWorker(set, workers, observer)
-	set.Gauges = []func(context.Context) error{set.Runs.PublishGauges, outboxWorker.PublishGauge, set.Objects.PublishGauge, observer.Observe}
+	set.Gauges = []func(context.Context) error{set.Runs.PublishGauges, outboxWorker.PublishGauge, set.Objects.PublishGauge, observer.Observe, traceSvc.PublishSearchGauges, creation.PublishCostGauges(pool)}
 }
 
 func addCapacityObserver(set *Set, workers *river.Workers, store capacity.Store) {

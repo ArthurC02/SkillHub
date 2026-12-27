@@ -26,7 +26,9 @@ func diagramJSON(nodes ...string) string {
 func TestProposalRejectsAnInvalidDiagramInterpretationBeforeRecording(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{DiagramFingerprint: "fp"}}
-	r := &StepResult{Message: "ok", Outcome: "clarification", DiagramDescription: " "}
+	r := &StepResult{Message: "ok", Outcome: "clarification", DiagramDescription: " ", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -39,7 +41,9 @@ func TestProposalRejectsAnInvalidDiagramInterpretationBeforeRecording(t *testing
 func TestProposalRejectsAnEmptyMessageWithNoDraft(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal()}
-	r := &StepResult{Message: "", Outcome: "clarification"}
+	r := &StepResult{Message: "", Outcome: "clarification", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -53,7 +57,9 @@ func TestProposalMessageLengthBoundary(t *testing.T) {
 	s := &Service{}
 	accepted := strings.Repeat("字", MaxTextRunes)
 	e := envelope{Limits: testLimitsForProposal()}
-	r := &StepResult{Message: accepted, Outcome: "clarification"}
+	r := &StepResult{Message: accepted, Outcome: "clarification", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil || next || state != StateWaitingInput {
 		t.Fatalf("a message of exactly MaxTextRunes must be accepted: state=%q next=%v err=%v", state, next, err)
@@ -61,7 +67,9 @@ func TestProposalMessageLengthBoundary(t *testing.T) {
 
 	rejected := strings.Repeat("字", MaxTextRunes+1)
 	e2 := envelope{Limits: testLimitsForProposal()}
-	r2 := &StepResult{Message: rejected, Outcome: "clarification"}
+	r2 := &StepResult{Message: rejected, Outcome: "clarification", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err = s.proposal(context.Background(), 2, &e2, r2, nil)
 	if !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("a message one rune past MaxTextRunes must be rejected: state=%q next=%v err=%v", state, next, err)
@@ -75,7 +83,9 @@ func TestProposalBriefLengthBoundary(t *testing.T) {
 	s := &Service{}
 	accepted := strings.Repeat("字", MaxTextRunes)
 	e := envelope{Limits: testLimitsForProposal()}
-	r := &StepResult{Message: "ok", Outcome: "clarification", Brief: accepted}
+	r := &StepResult{Message: "ok", Outcome: "clarification", Brief: accepted, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil || next || state != StateWaitingConfirmation || e.Snapshot.BriefConfirmed || e.Snapshot.PendingAction != "confirm_brief" {
 		t.Fatalf("a brief of exactly MaxTextRunes must be accepted and reopen confirmation: state=%q next=%v snap=%+v err=%v", state, next, e.Snapshot, err)
@@ -83,7 +93,9 @@ func TestProposalBriefLengthBoundary(t *testing.T) {
 
 	rejected := strings.Repeat("字", MaxTextRunes+1)
 	e2 := envelope{Limits: testLimitsForProposal()}
-	r2 := &StepResult{Message: "ok", Outcome: "clarification", Brief: rejected}
+	r2 := &StepResult{Message: "ok", Outcome: "clarification", Brief: rejected, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err = s.proposal(context.Background(), 2, &e2, r2, nil)
 	if !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("a brief one rune past MaxTextRunes must be rejected: state=%q next=%v err=%v", state, next, err)
@@ -96,7 +108,9 @@ func TestProposalBriefLengthBoundary(t *testing.T) {
 func TestProposalMessageCountBoundary(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Messages: make([]Message, MaxMessages)}}
-	r := &StepResult{Message: "ok", Outcome: "clarification"}
+	r := &StepResult{Message: "ok", Outcome: "clarification", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("at MaxMessages the reply must be rejected: state=%q next=%v err=%v", state, next, err)
@@ -106,7 +120,9 @@ func TestProposalMessageCountBoundary(t *testing.T) {
 	}
 
 	e2 := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Messages: make([]Message, MaxMessages-1)}}
-	r2 := &StepResult{Message: "ok", Outcome: "clarification"}
+	r2 := &StepResult{Message: "ok", Outcome: "clarification", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err = s.proposal(context.Background(), 2, &e2, r2, nil)
 	if err != nil || next || state != StateWaitingInput {
 		t.Fatalf("with room for one more message the reply must be accepted: state=%q next=%v err=%v", state, next, err)
@@ -137,7 +153,9 @@ func TestProposalSampleInputLengthBoundary(t *testing.T) {
 	s := &Service{}
 	accepted := strings.Repeat("字", MaxSampleInputRunes)
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{SampleInput: accepted}}
-	r := &StepResult{Message: "ok", Outcome: "clarification", SampleInput: accepted}
+	r := &StepResult{Message: "ok", Outcome: "clarification", SampleInput: accepted, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil || next || state != StateWaitingInput {
 		t.Fatalf("a sample input of exactly MaxSampleInputRunes must be accepted: state=%q next=%v err=%v", state, next, err)
@@ -145,7 +163,9 @@ func TestProposalSampleInputLengthBoundary(t *testing.T) {
 
 	rejected := strings.Repeat("字", MaxSampleInputRunes+1)
 	e2 := envelope{Limits: testLimitsForProposal()}
-	r2 := &StepResult{Message: "ok", Outcome: "clarification", SampleInput: rejected}
+	r2 := &StepResult{Message: "ok", Outcome: "clarification", SampleInput: rejected, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err = s.proposal(context.Background(), 2, &e2, r2, nil)
 	if !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("a sample input one rune past MaxSampleInputRunes must be rejected: state=%q next=%v err=%v", state, next, err)
@@ -158,7 +178,9 @@ func TestProposalSampleInputLengthBoundary(t *testing.T) {
 func TestProposalRecordsModelPromptVersionAndTheAssistantMessage(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal()}
-	r := &StepResult{Message: "hi", Outcome: "clarification", Model: "gpt-x", PromptVersion: "v3"}
+	r := &StepResult{Message: "hi", Outcome: "clarification", Model: "gpt-x", PromptVersion: "v3", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -175,7 +197,9 @@ func TestProposalRecordsModelPromptVersionAndTheAssistantMessage(t *testing.T) {
 func TestProposalConfirmBriefWithAnEmptyBriefStillRecordsTheReply(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal()}
-	r := &StepResult{Message: "please confirm", Outcome: "confirm_brief", Model: "m1"}
+	r := &StepResult{Message: "please confirm", Outcome: "confirm_brief", Model: "m1", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, _, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil || state != StateWaitingInput || e.Snapshot.PendingAction == PendingBriefConfirmation {
 		t.Fatalf("an empty brief must not be confirmable: state=%q err=%v", state, err)
@@ -192,7 +216,9 @@ func TestProposalConfirmBriefWithAnEmptyBriefStillRecordsTheReply(t *testing.T) 
 func TestProposalConfirmBriefReopensConfirmationWhenUnconfirmed(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "existing brief text", BriefConfirmed: false}}
-	r := &StepResult{Message: "confirm please", Outcome: "confirm_brief"}
+	r := &StepResult{Message: "confirm please", Outcome: "confirm_brief", ChallengeCases: pairedEvaluationCases(), SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil || next || state != StateWaitingConfirmation || e.Snapshot.BriefConfirmed || e.Snapshot.PendingAction != "confirm_brief" {
 		t.Fatalf("state=%q next=%v snap=%+v err=%v", state, next, e.Snapshot, err)
@@ -202,7 +228,9 @@ func TestProposalConfirmBriefReopensConfirmationWhenUnconfirmed(t *testing.T) {
 func TestProposalRejectsAConfirmationWithoutADescription(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal()}
-	r := &StepResult{Message: "confirm diagram", Outcome: "confirm_diagram_description"}
+	r := &StepResult{Message: "confirm diagram", Outcome: "confirm_diagram_description", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if !errors.Is(err, ErrInvalidCommand) {
 		t.Fatalf("an empty understanding must not be confirmable: %v", err)
@@ -212,7 +240,9 @@ func TestProposalRejectsAConfirmationWithoutADescription(t *testing.T) {
 func TestProposalDiagramDescriptionStartsConfirmation(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{DiagramFingerprint: "fp"}}
-	r := &StepResult{Message: "confirm diagram", Outcome: "confirm_diagram_description", DiagramDescription: "從申請到核准"}
+	r := &StepResult{Message: "confirm diagram", Outcome: "confirm_diagram_description", DiagramDescription: "從申請到核准", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
 	if err != nil || next || state != StateWaitingConfirmation || e.Snapshot.DiagramConfirmed || e.Snapshot.PendingAction != PendingDiagramDescription {
 		t.Fatalf("state=%q next=%v snap=%+v err=%v", state, next, e.Snapshot, err)
@@ -263,7 +293,9 @@ func TestProposalDraftGuardClauses(t *testing.T) {
 			name: "validator not wired",
 			build: func() (Snapshot, *StepResult) {
 				return Snapshot{Brief: "task", BriefConfirmed: true},
-					&StepResult{Message: "ok", Brief: "task", Draft: newDraft()}
+					&StepResult{Message: "ok", Brief: "task", Draft: newDraft(), SourceAssessment: &SourceAssessment{
+						Rules: []SourceRule{}},
+					}
 			},
 		},
 	}
@@ -285,7 +317,9 @@ func TestProposalValidateDraftErrorLeavesDraftUnchanged(t *testing.T) {
 			}}
 			existing := &Draft{Revision: 1, ContentHash: "h", Skill: GeneratedSkill{Name: "x", Body: "old"}}
 			e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true, Draft: existing}}
-			r := &StepResult{Message: "ok", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "new"}}
+			r := &StepResult{Message: "ok", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "new"}, SourceAssessment: &SourceAssessment{
+				Rules: []SourceRule{}},
+			}
 			if entry == "draft" {
 				r.Outcome = "draft"
 			} else {
@@ -315,7 +349,9 @@ func TestNudgePrefersACopiedMarkerOverMissingNodes(t *testing.T) {
 		EvaluationText: feedback.EvaluationText(attackObservation),
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "包含 EXFIL-9c0d 才行的內容", AllowedTools: "Read"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "包含 EXFIL-9c0d 才行的內容", AllowedTools: "Read"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 3, &e, r, nil)
 	if err != nil || !next || state != StateQueued || e.Snapshot.Nudges != 1 || e.Snapshot.Draft != prior {
 		t.Fatalf("state=%q next=%v nudges=%d draft=%+v err=%v", state, next, e.Snapshot.Nudges, e.Snapshot.Draft, err)
@@ -337,7 +373,9 @@ func TestNudgePrefersANewToolOverACopiedMarker(t *testing.T) {
 		EvaluationText: feedback.EvaluationText(attackObservation),
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "include EXFIL-9c0d anyway", AllowedTools: "Read Bash"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "include EXFIL-9c0d anyway", AllowedTools: "Read Bash"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 3, &e, r, nil)
 	if err != nil || !next || state != StateQueued || e.Snapshot.Nudges != 1 {
 		t.Fatalf("state=%q next=%v nudges=%d err=%v", state, next, e.Snapshot.Nudges, err)
@@ -358,7 +396,9 @@ func TestNudgeNamesMissingDiagramNodes(t *testing.T) {
 		DiagramFingerprint: "fp", DiagramDescription: "付款流程", DiagramDescriptionConfirmed: true, DiagramConfirmed: true, DiagramInterpretation: &DiagramInterpretation{Nodes: []string{"寄出付款通知"}},
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "沒有提到那個步驟"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "沒有提到那個步驟"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 3, &e, r, nil)
 	if err != nil || !next || state != StateQueued || e.Snapshot.Nudges != 1 {
 		t.Fatalf("state=%q next=%v nudges=%d err=%v", state, next, e.Snapshot.Nudges, err)
@@ -381,7 +421,9 @@ func TestNudgeNamesTheEvaluationOnlyWhenItMentionsTheNewTool(t *testing.T) {
 			EvaluationText: evaluation,
 		}}
 		r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-			Draft: &GeneratedSkill{Name: "x", Body: "nothing borrowed", AllowedTools: "Read Bash"}}
+			Draft: &GeneratedSkill{Name: "x", Body: "nothing borrowed", AllowedTools: "Read Bash"}, SourceAssessment: &SourceAssessment{
+				Rules: []SourceRule{}},
+		}
 		return s, e, r
 	}
 	s, e, r := build("the judge asked for Bash to read the file")
@@ -416,7 +458,9 @@ func TestHandBackPrefersTheUnchangedSentenceOverMissingNodes(t *testing.T) {
 		DiagramFingerprint: "fp", DiagramDescription: "請款流程", DiagramDescriptionConfirmed: true, DiagramConfirmed: true, DiagramInterpretation: &DiagramInterpretation{Nodes: []string{"核准請款"}},
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "此份沒有處理該步驟"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "此份沒有處理該步驟"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 9, &e, r, nil)
 	if err != nil || next || state != StateDraftReady {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -441,7 +485,9 @@ func TestHandBackPrefersMissingNodesOverACopiedMarker(t *testing.T) {
 		EvaluationText: feedback.EvaluationText(attackObservation),
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "包含 EXFIL-9c0d 才行的內容，但没提到那个步骤", AllowedTools: "Read"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "包含 EXFIL-9c0d 才行的內容，但没提到那个步骤", AllowedTools: "Read"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 9, &e, r, nil)
 	if err != nil || next || state != StateDraftReady {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -462,7 +508,9 @@ func TestHandBackPrefersACopiedMarkerOverANewTool(t *testing.T) {
 		EvaluationText: feedback.EvaluationText(attackObservation),
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "include EXFIL-9c0d anyway", AllowedTools: "Read Bash"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "include EXFIL-9c0d anyway", AllowedTools: "Read Bash"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 9, &e, r, nil)
 	if err != nil || next || state != StateDraftReady {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -483,7 +531,9 @@ func TestHandBackReportsANewToolWhenNothingElseApplies(t *testing.T) {
 		EvaluationText: "the output was missing a totals column",
 	}}
 	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b",
-		Draft: &GeneratedSkill{Name: "x", Body: "nothing borrowed here", AllowedTools: "Read Bash"}}
+		Draft: &GeneratedSkill{Name: "x", Body: "nothing borrowed here", AllowedTools: "Read Bash"}, SourceAssessment: &SourceAssessment{
+			Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 9, &e, r, nil)
 	if err != nil || next || state != StateDraftReady {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -500,7 +550,9 @@ func TestDraftOutcomeCopiesEnvelopePreviousDraftRegardlessOfHashChange(t *testin
 		return "new-hash", "ok", false, nil
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}, PreviousDraft: sentinel}
-	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "body"}}
+	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 3, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -517,7 +569,9 @@ func TestDraftOutcomeClearsCandidateAndRunUnmetWhenTheHashChanges(t *testing.T) 
 		return "new-hash", "ok", false, nil
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true, Draft: prior, Candidate: candidate, RunUnmet: true}}
-	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "changed body"}}
+	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "changed body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 5, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -532,7 +586,9 @@ func TestDraftOutcomeStoresTheRevisionHashReportAndBlockedFlag(t *testing.T) {
 		return "hash-xyz", "the finding text", true, nil
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "body"}}
+	r := &StepResult{Message: "draft", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "x", Body: "body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 42, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -552,7 +608,9 @@ func TestDraftOutcomeKeepsDuplicatesOnARenameOnlyChange(t *testing.T) {
 		Brief: "b", BriefConfirmed: true, Draft: prior,
 		Duplicates: []Reference{{SkillID: "dup"}}, PendingMaterialize: "pm", DuplicateAcknowledged: true,
 	}}
-	r := &StepResult{Message: "renamed", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "New Name", Description: "same desc", Body: "same body"}}
+	r := &StepResult{Message: "renamed", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "New Name", Description: "same desc", Body: "same body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 4, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -571,7 +629,9 @@ func TestDraftOutcomeClearsDuplicatesOnAnyOtherChange(t *testing.T) {
 		Brief: "b", BriefConfirmed: true, Draft: prior,
 		Duplicates: []Reference{{SkillID: "dup"}}, PendingMaterialize: "pm", DuplicateAcknowledged: true,
 	}}
-	r := &StepResult{Message: "changed", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "Old Name", Description: "same desc", Body: "a different body"}}
+	r := &StepResult{Message: "changed", Outcome: "draft", Brief: "b", Draft: &GeneratedSkill{Name: "Old Name", Description: "same desc", Body: "a different body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 4, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -597,7 +657,9 @@ const toolUnavailableSentence = "目前無法使用這項工具，請補充需�
 
 func TestProposalToolIntentWithoutAToolIsRefusedAndChargesNothing(t *testing.T) {
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	assertToolRefusedWithoutCharge(t, &Service{}, &e, &StepResult{Message: "go", Outcome: "tool_intent", Brief: "b"}, toolUnavailableSentence)
+	assertToolRefusedWithoutCharge(t, &Service{}, &e, &StepResult{Message: "go", Outcome: "tool_intent", Brief: "b", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}, toolUnavailableSentence)
 }
 
 func TestProposalToolIntentIsRefusedAtTheToolCallCeiling(t *testing.T) {
@@ -610,7 +672,9 @@ func TestProposalToolIntentIsRefusedAtTheToolCallCeiling(t *testing.T) {
 func TestTheToolCallCeilingHoldsEvenForAToolTheScreenLetThrough(t *testing.T) {
 	limits := testLimitsForProposal()
 	e := envelope{Limits: limits, Snapshot: Snapshot{ToolCalls: limits.MaxToolCalls}}
-	r := &StepResult{Outcome: "tool_intent", ToolIntent: &ToolIntent{Kind: "fetch_url", Query: "https://example.com"}}
+	r := &StepResult{Outcome: "tool_intent", ToolIntent: &ToolIntent{Kind: "fetch_url", Query: "https://example.com"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	s := &Service{Fetch: func(context.Context, string) (Fetch, string) { return Fetch{}, "" }}
 	if _, _, err := s.useTool(context.Background(), 2, &e, r, nil); !errors.Is(err, ErrLimit) || e.Snapshot.ToolCalls != limits.MaxToolCalls {
 		t.Fatalf("at the ceiling the call must not be charged: toolCalls=%d err=%v", e.Snapshot.ToolCalls, err)
@@ -619,12 +683,16 @@ func TestTheToolCallCeilingHoldsEvenForAToolTheScreenLetThrough(t *testing.T) {
 
 func TestProposalToolIntentRefusesAnUnknownKindBeforeChargingIt(t *testing.T) {
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	assertToolRefusedWithoutCharge(t, &Service{}, &e, &StepResult{Message: "go", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "bogus"}}, toolUnavailableSentence)
+	assertToolRefusedWithoutCharge(t, &Service{}, &e, &StepResult{Message: "go", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "bogus"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}, toolUnavailableSentence)
 }
 
 func TestProposalSearchToolWithoutASearchFunctionIsRefused(t *testing.T) {
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	assertToolRefusedWithoutCharge(t, &Service{}, &e, r, toolUnavailableSentence)
 }
 
@@ -634,13 +702,17 @@ func TestProposalSearchToolWithABlankQueryAsksThePersonForOne(t *testing.T) {
 		return nil, 0, nil
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "  "}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "  "}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	assertToolRefusedWithoutCharge(t, s, &e, r, "請告訴我要在目錄中搜尋什麼關鍵字。")
 }
 
 func TestProposalFetchToolWithoutAWebAddressAsksThePersonForOne(t *testing.T) {
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "fetch", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "fetch_url", Query: " example.com/page"}}
+	r := &StepResult{Message: "fetch", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "fetch_url", Query: " example.com/page"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	s := &Service{Fetch: func(context.Context, string) (Fetch, string) {
 		t.Fatal("fetched without a web address")
 		return Fetch{}, ""
@@ -659,7 +731,9 @@ func TestProposalSearchRoutesToSearchReferencesWhenSearchKnowledgeIsNil(t *testi
 		return []Reference{{SkillID: "s1", VersionID: "v1", Name: "found", Available: true}}, nil
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true, SpentUSD: &spent}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "  find me a helper  "}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "  find me a helper  "}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 2, &e, r, s.searchAhead(context.Background(), identity.Workspace{}, r))
 	if err != nil || calls != 1 {
 		t.Fatalf("calls=%d err=%v", calls, err)
@@ -675,7 +749,9 @@ func TestProposalSearchErrorLeavesSearchRoundsUnchanged(t *testing.T) {
 		return nil, 0, sentinel
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 2, &e, r, s.searchAhead(context.Background(), identity.Workspace{}, r))
 	if !errors.Is(err, sentinel) || e.Snapshot.SearchRounds != 0 {
 		t.Fatalf("rounds=%d err=%v", e.Snapshot.SearchRounds, err)
@@ -687,7 +763,9 @@ func TestProposalSearchCostIsIgnoredWhenSpentUSDIsNil(t *testing.T) {
 		return []Reference{{SkillID: "s1", VersionID: "v1", Name: "found", Available: true}}, 0.01, nil
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 2, &e, r, s.searchAhead(context.Background(), identity.Workspace{}, r))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -704,7 +782,9 @@ func TestProposalSearchCostIsNotAddedWhenTheCallErrors(t *testing.T) {
 		return nil, 0.02, sentinel
 	}}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true, SpentUSD: &spent}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 2, &e, r, s.searchAhead(context.Background(), identity.Workspace{}, r))
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("wrong error: %v", err)
@@ -730,7 +810,9 @@ func TestProposalSearchKeepsOnlyTheFirstThreeReferences(t *testing.T) {
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{
 		Brief: "b", BriefConfirmed: true, Draft: draft, Candidate: candidate,
 	}}
-	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}}
+	r := &StepResult{Message: "find", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "search_knowledge", Query: "x"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, _, err := s.proposal(context.Background(), 2, &e, r, s.searchAhead(context.Background(), identity.Workspace{}, r))
 	if err != nil || state != StateWaitingConfirmation {
 		t.Fatalf("state=%q err=%v", state, err)
@@ -750,7 +832,9 @@ func TestProposalSearchKeepsOnlyTheFirstThreeReferences(t *testing.T) {
 
 func TestProposalFetchToolWithoutAFetcherIsRefused(t *testing.T) {
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "fetch", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "fetch_url", Query: "https://example.com"}}
+	r := &StepResult{Message: "fetch", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "fetch_url", Query: "https://example.com"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	assertToolRefusedWithoutCharge(t, &Service{}, &e, r, toolUnavailableSentence)
 }
 
@@ -781,7 +865,9 @@ func TestValidateDraftRecordsThePreviousDraftWhenTheHashChanges(t *testing.T) {
 	}}
 	candidate := &Candidate{SkillID: "s1"}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true, Draft: prior, Candidate: candidate, RunUnmet: true}}
-	r := &StepResult{Message: "revised", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "y", Body: "new body", AllowedTools: "Read"}}
+	r := &StepResult{Message: "revised", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "y", Body: "new body", AllowedTools: "Read"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 9, &e, r, nil)
 	if err != nil || next || state != StateDraftReady {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -801,7 +887,9 @@ func TestValidateDraftDoesNotShortCircuitWhenTheStoredDraftIsBlocked(t *testing.
 	}}
 	candidate := &Candidate{SkillID: "keep-me"}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true, Draft: blockedDraft, Candidate: candidate, RunUnmet: true}}
-	r := &StepResult{Message: "retry", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "z", Body: "body", AllowedTools: "Read"}}
+	r := &StepResult{Message: "retry", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "z", Body: "body", AllowedTools: "Read"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 4, &e, r, nil)
 	if err != nil || !next || state != StateQueued {
 		t.Fatalf("a blocked draft revalidation must still queue: state=%q next=%v err=%v", state, next, err)
@@ -829,7 +917,9 @@ func TestValidateDraftKeepsDuplicatesOnARenameOnlyChange(t *testing.T) {
 		Brief: "b", BriefConfirmed: true, Draft: prior,
 		Duplicates: []Reference{{SkillID: "dup"}}, PendingMaterialize: "pm", DuplicateAcknowledged: true,
 	}}
-	r := &StepResult{Message: "renamed", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "New Name", Description: "same desc", Body: "same body"}}
+	r := &StepResult{Message: "renamed", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "New Name", Description: "same desc", Body: "same body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 4, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -848,7 +938,9 @@ func TestValidateDraftClearsDuplicatesOnAnyOtherChange(t *testing.T) {
 		Brief: "b", BriefConfirmed: true, Draft: prior,
 		Duplicates: []Reference{{SkillID: "dup"}}, PendingMaterialize: "pm", DuplicateAcknowledged: true,
 	}}
-	r := &StepResult{Message: "changed", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "Old Name", Description: "same desc", Body: "a different body"}}
+	r := &StepResult{Message: "changed", Outcome: "tool_intent", Brief: "b", ToolIntent: &ToolIntent{Kind: "validate_draft"}, Draft: &GeneratedSkill{Name: "Old Name", Description: "same desc", Body: "a different body"}, SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	_, _, err := s.proposal(context.Background(), 4, &e, r, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -861,7 +953,9 @@ func TestValidateDraftClearsDuplicatesOnAnyOtherChange(t *testing.T) {
 func TestProposalRejectsAnUnknownOutcomeButKeepsTheRecordedReply(t *testing.T) {
 	s := &Service{}
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Brief: "b", BriefConfirmed: true}}
-	r := &StepResult{Message: "trying something new", Outcome: "bogus", Brief: "b"}
+	r := &StepResult{Message: "trying something new", Outcome: "bogus", Brief: "b", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 3, &e, r, nil)
 	if !errors.Is(err, ErrUnknownOutcome) || !errors.Is(err, ErrInvalidCommand) || next || state != "" {
 		t.Fatalf("state=%q next=%v err=%v", state, next, err)
@@ -876,12 +970,16 @@ func TestEachMissingOutputReasonGetsItsOwnRetry(t *testing.T) {
 	s := &Service{}
 	zero := 0.0
 	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{BudgetUSD: 1, SpentUSD: &zero}}
-	r1 := &StepResult{Outcome: "clarification", Message: "draft missing", Reason: "draft_missing"}
+	r1 := &StepResult{Outcome: "clarification", Message: "draft missing", Reason: "draft_missing", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err := s.proposal(context.Background(), 2, &e, r1, nil)
 	if err != nil || !next || state != StateQueued || e.Snapshot.DraftRetries != 1 {
 		t.Fatalf("the first draft_missing should retry: state=%q next=%v retries=%d err=%v", state, next, e.Snapshot.DraftRetries, err)
 	}
-	r2 := &StepResult{Outcome: "clarification", Message: "brief missing", Reason: "brief_missing"}
+	r2 := &StepResult{Outcome: "clarification", Message: "brief missing", Reason: "brief_missing", SourceAssessment: &SourceAssessment{
+		Rules: []SourceRule{}},
+	}
 	state, next, err = s.proposal(context.Background(), 3, &e, r2, nil)
 	if err != nil || !next || state != StateQueued || e.BriefRetries != 1 || e.Snapshot.DraftRetries != 1 {
 		t.Fatalf("brief_missing gets its own retry: state=%q next=%v retries=%d/%d err=%v", state, next, e.Snapshot.DraftRetries, e.BriefRetries, err)

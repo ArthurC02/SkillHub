@@ -1,4 +1,8 @@
-import { expect, test } from "vitest";
+import { act } from "react";
+import { onlineManager } from "@tanstack/react-query";
+import { expect, test, vi } from "vitest";
+import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
 import { ADMIN_MCP_TOOLS } from "../../testing/fixtures/platform";
 import {
   container,
@@ -36,6 +40,109 @@ test("SKILL-007: an empty MCP tool list says creation cannot declare any tool", 
   );
   await mountAt("/admin/settings");
   await waitFor(has("清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。"));
+});
+
+test("an empty cached MCP list waits for reconnection before calling it empty", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let recovered = false;
+  stub(true, (path, method) =>
+    path === "/admin/mcp-tools" && method === "GET"
+      ? { body: recovered ? ADMIN_MCP_TOOLS : { tools: [] }, status: 200 }
+      : undefined,
+  );
+  const key = queryKeys.admin.mcpTools;
+  try {
+    await mountAt("/admin/settings");
+    await waitFor(has("清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。"));
+    const reads = calls.filter((call) => call.url === "/admin/mcp-tools").length;
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => queryClient.refetchQueries({ queryKey: key, exact: true }));
+    await waitFor(() => queryClient.getQueryState(key)?.fetchStatus === "paused");
+
+    expect(queryClient.getQueryState(key)?.status).toBe("success");
+    await waitFor(has("等待連線以讀取MCP 工具清單；恢復連線後會繼續讀取。"));
+    expect(has("等待連線以讀取MCP 工具清單；恢復連線後會繼續讀取。")()).toBe(true);
+    expect(has("清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。")()).toBe(false);
+    expect(calls.filter((call) => call.url === "/admin/mcp-tools")).toHaveLength(reads);
+
+    recovered = true;
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(key)?.status === "success" &&
+        has("mcp__calendar__create_event")() &&
+        !has("等待連線以讀取MCP 工具清單")(),
+    );
+    expect(calls.filter((call) => call.url === "/admin/mcp-tools").length).toBeGreaterThan(reads);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("a populated MCP list and its retirement details remain visible while refresh is paused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stub(true, (path) =>
+    path === "/admin/mcp-tools" ? { body: ADMIN_MCP_TOOLS, status: 200 } : undefined,
+  );
+  const key = queryKeys.admin.mcpTools;
+  try {
+    await mountAt("/admin/settings");
+    await waitFor(has("mcp__calendar__create_event"));
+    await waitFor(has("退役理由：the pilot ended"));
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => queryClient.refetchQueries({ queryKey: key, exact: true }));
+    await waitFor(() => queryClient.getQueryState(key)?.fetchStatus === "paused");
+    const waiting = "等待連線以讀取MCP 工具清單；恢復連線後會繼續讀取。";
+    await waitFor(has(waiting));
+
+    expect(queryClient.getQueryState(key)?.status).toBe("success");
+    expect(has("mcp__calendar__create_event")()).toBe(true);
+    expect(has("退役理由：the pilot ended")()).toBe(true);
+    expect(
+      [...container.querySelectorAll("summary")].some(
+        (summary) => summary.textContent === "退役 mcp__calendar__create_event",
+      ),
+    ).toBe(true);
+    expect(has("清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。")()).toBe(false);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("an empty cached MCP result is not presented as confirmed after a failed refresh", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let failed = false;
+  stub(true, (path, method) =>
+    path === "/admin/mcp-tools" && method === "GET"
+      ? failed
+        ? { body: { error: "unavailable" }, status: 503 }
+        : { body: { tools: [] }, status: 200 }
+      : undefined,
+  );
+  const key = queryKeys.admin.mcpTools;
+  try {
+    await mountAt("/admin/settings");
+    const empty = "清單是空的：創作出的 Skill 目前不能宣告任何 MCP 工具。";
+    await waitFor(has(empty));
+
+    failed = true;
+    await act(async () => queryClient.refetchQueries({ queryKey: key, exact: true }));
+    await waitFor(() => queryClient.getQueryState(key)?.status === "error");
+    await waitFor(has("暫時無法讀取 MCP 工具清單，請再試一次。"));
+    expect(has(empty)()).toBe(false);
+
+    failed = false;
+    await act(async () => queryClient.refetchQueries({ queryKey: key, exact: true }));
+    await waitFor(() => queryClient.getQueryState(key)?.status === "success" && has(empty)());
+    expect(has(empty)()).toBe(true);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
 });
 
 test.each([

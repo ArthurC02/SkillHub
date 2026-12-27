@@ -27,15 +27,20 @@ export function PackagingPreviewSection({
   preview: ReturnType<typeof usePackagingPreview>;
   target: string;
 }) {
+  const busy = preview.fetchStatus !== "idle";
   const versionGone = preview.error instanceof ApiError && preview.error.status === 404;
   return (
     <>
       <h2 id="packaging-preview-heading" tabIndex={-1}>
         打包預覽
       </h2>
-      {preview.isFetching && target !== "" && (
+      {busy && target !== "" && (
         <p role="status">
-          {preview.isPending ? "計算這些設定會產生什麼…" : "正在重新讀取打包預覽…"}
+          {preview.fetchStatus === "paused"
+            ? "等待連線以重新確認打包預覽，暫時不能建立套件。"
+            : preview.isPending
+              ? "計算這些設定會產生什麼…"
+              : "正在重新讀取打包預覽…"}
         </p>
       )}
       <ReadFailure
@@ -47,11 +52,9 @@ export function PackagingPreviewSection({
       >
         <PreviewErrorReason error={preview.error} />
       </ReadFailure>
-      {!preview.error && !preview.isFetching && preview.data && (
-        <PreviewReport preview={preview.data} />
-      )}
+      {!preview.error && !busy && preview.data && <PreviewReport preview={preview.data} />}
 
-      {!preview.error && !preview.isFetching && preview.data?.allowed && (
+      {!preview.error && !busy && preview.data?.allowed && (
         <RetentionNotice preview={preview.data} />
       )}
     </>

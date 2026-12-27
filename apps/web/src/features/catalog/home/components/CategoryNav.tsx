@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
-import { useCatalogTotal } from "../../../skill";
+import { useCatalog, useCatalogTotal } from "../../../skill";
 import type { HomeSearch } from "../../../../app/router";
 import type { SearchFilters, SkillCategory } from "../../../../core/api/types";
 import { ReadFailure } from "../../../../shared/ui/LoginRequired";
@@ -26,23 +26,45 @@ export function CategoryNav({
   onCountsChange: () => void;
 }) {
   const base: SearchFilters = { ...filters, category: undefined };
+  const fromCatalog = browsing && filters.category === undefined;
+  const catalog = useCatalog(filters, fromCatalog);
+  const needsTotals = !fromCatalog || catalog.isError || catalog.data?.truncated === true;
+  const completeCatalog =
+    fromCatalog && catalog.isSuccess && !catalog.data.truncated ? catalog.data : undefined;
   const totals = [
-    useCatalogTotal(base),
-    useCatalogTotal({ ...base, category: "documents" }),
-    useCatalogTotal({ ...base, category: "writing" }),
-    useCatalogTotal({ ...base, category: "data" }),
+    useCatalogTotal(base, needsTotals),
+    useCatalogTotal({ ...base, category: "documents" }, needsTotals),
+    useCatalogTotal({ ...base, category: "writing" }, needsTotals),
+    useCatalogTotal({ ...base, category: "data" }, needsTotals),
   ];
 
-  const counts = totals.map((query) =>
-    query.isSuccess && query.fetchStatus === "idle" ? query.data : undefined,
-  );
-  const failed =
-    totals.find((query) => unauthenticated(query.error)) ?? totals.find((query) => query.isError);
-  const busy = totals.some((query) => query.fetchStatus !== "idle");
-  const paused = totals.some((query) => query.fetchStatus === "paused");
-  const layout = JSON.stringify(
+  const counts = needsTotals
+    ? totals.map((query) =>
+        query.isSuccess && query.fetchStatus === "idle" ? query.data : undefined,
+      )
+    : CATEGORY_CHIPS.map(({ value }) =>
+        completeCatalog && catalog.fetchStatus === "idle"
+          ? value === undefined
+            ? completeCatalog.total
+            : completeCatalog.results.filter((row) => row.category.value === value).length
+          : undefined,
+      );
+  const failed = needsTotals
+    ? (totals.find((query) => unauthenticated(query.error)) ??
+      totals.find((query) => query.isError))
+    : undefined;
+  const busy = needsTotals
+    ? totals.some((query) => query.fetchStatus !== "idle")
+    : catalog.fetchStatus !== "idle";
+  const paused = needsTotals
+    ? totals.some((query) => query.fetchStatus === "paused")
+    : catalog.fetchStatus === "paused";
+  const layout = JSON.stringify([
+    counts,
+    busy,
+    paused,
     totals.map(({ status, fetchStatus, data }) => [status, fetchStatus, data]),
-  );
+  ]);
   useLayoutEffect(() => onCountsChange(), [onCountsChange, layout]);
 
   if (counts.every((count) => count === 0)) return null;
@@ -54,6 +76,7 @@ export function CategoryNav({
           const total = counts[index];
           return (
             <Link
+              tabIndex={0}
               key={label}
               className="chip"
               to="/"

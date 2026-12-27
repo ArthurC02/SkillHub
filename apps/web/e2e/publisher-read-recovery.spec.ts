@@ -57,7 +57,9 @@ for (const owner of owners) {
       failing = true;
       await page.goBack();
       if (status === 401)
-        await expect(section.getByRole("status")).toContainText(`${owner.what}需要登入`);
+        await expect(
+          section.getByRole("status").filter({ hasText: `${owner.what}需要登入` }),
+        ).toHaveCount(1);
       else await expect(section.getByRole("alert")).toContainText(`暫時無法讀取${owner.what}`);
       await expect(section).not.toContainText("狀態：已發佈");
       await expect(section).not.toContainText("最新 Release");

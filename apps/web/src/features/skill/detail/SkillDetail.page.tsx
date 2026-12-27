@@ -77,13 +77,18 @@ function SkillDetailReadState({ detail }: { detail: ReturnType<typeof useSkillDe
     return (
       <section>
         <h1>小工具總覽</h1>
-        <Loading what="這個小工具" />
+        <Loading what="這個小工具" paused={fetchStatus === "paused"} />
       </section>
     );
   const unreadable = unreadableSkillSentence(error);
   if (unreadable)
     return (
-      <PageReadFailure heading="小工具總覽" error={error} what="這個小工具">
+      <PageReadFailure
+        heading="小工具總覽"
+        error={error}
+        what="這個小工具"
+        paused={fetchStatus === "paused"}
+      >
         <p role="alert">{unreadable}</p>
       </PageReadFailure>
     );
@@ -93,6 +98,7 @@ function SkillDetailReadState({ detail }: { detail: ReturnType<typeof useSkillDe
         heading="小工具總覽"
         error={error}
         what="這個小工具"
+        paused={fetchStatus === "paused"}
         retry={() => void refetch()}
         retrying={fetchStatus !== "idle"}
       />

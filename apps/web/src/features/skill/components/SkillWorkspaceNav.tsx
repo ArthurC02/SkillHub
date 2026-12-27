@@ -12,11 +12,13 @@ export function SkillWorkspaceNav({
   testCaseId?: string;
 }) {
   const versionUnavailableReasonId = useId();
+  const filesScopeId = useId();
 
   return (
     <>
       <nav aria-label="這個小工具的工作台" className="category-nav">
         <Link
+          tabIndex={0}
           to="/skills/$skillId"
           params={{ skillId }}
           className="chip"
@@ -24,11 +26,18 @@ export function SkillWorkspaceNav({
         >
           總覽
         </Link>
-        <Link to="/skills/$skillId/files" params={{ skillId }} className="chip">
+        <Link
+          tabIndex={0}
+          to="/skills/$skillId/files"
+          params={{ skillId }}
+          className="chip"
+          aria-describedby={filesScopeId}
+        >
           檔案
         </Link>
         {testCaseId ? (
           <Link
+            tabIndex={0}
             to="/lab/test-cases/$testCaseId"
             params={{ testCaseId }}
             search={{ version: versionId }}
@@ -38,6 +47,7 @@ export function SkillWorkspaceNav({
           </Link>
         ) : (
           <Link
+            tabIndex={0}
             to="/lab/test-cases"
             search={{ skill: skillId, version: versionId }}
             className="chip"
@@ -47,6 +57,7 @@ export function SkillWorkspaceNav({
         )}
         {versionId ? (
           <Link
+            tabIndex={0}
             to="/skills/$skillId/versions/$versionId"
             params={{ skillId, versionId }}
             className="chip"
@@ -65,9 +76,12 @@ export function SkillWorkspaceNav({
         )}
         <NavScrollCue />
       </nav>
+      <p id={filesScopeId} className="note">
+        檔案頁開啟讀取時的最新版本，可能與目前選擇的版本不同；可用瀏覽器上一頁回到原頁。
+      </p>
       {!versionId && (
         <p id={versionUnavailableReasonId} className="note">
-          先選定一個版本，才能查看這一版的驗證、打包與發佈脈絡。
+          確認版本後，可查看這版的驗證、打包與發佈。
         </p>
       )}
     </>

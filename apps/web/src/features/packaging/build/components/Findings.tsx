@@ -16,43 +16,40 @@ export function Findings({ validation }: { validation: PackageValidation }) {
         阻擋級錯誤 {validation.errors.length} 項／警告 {validation.warnings.length} 項／資訊{" "}
         {validation.infos.length} 項
       </p>
-      {total === 0 ? (
-        <p className="note">
-          這次重驗沒有產生任何發現。這是「掃過了，沒掃到」，不是「沒掃」——它讀套件內容、
-          不執行其中的 Script，既不是人工審查，也不是簽章驗證。簽章這一項不是還沒驗，
-          是這裡永遠不會有人替你驗。
-        </p>
-      ) : (
-        groups
-          .filter((g) => g.items.length > 0)
-          .map((g) => (
-            <div key={g.key}>
-              <h4>
-                {g.label}（{g.items.length}）
-              </h4>
-              <ul className="risk-list">
-                {g.items.map((f, i) => (
-                  <li key={`${f.code}-${i}`}>
-                    {f.message}（<span className="risk-code">{f.code}</span>）
-                    {f.path && (
-                      <>
-                        {" "}
-                        <code>{f.path}</code>
-                      </>
-                    )}
-                    {f.details && f.details.length > 0 && (
-                      <ul className="note">
-                        {f.details.map((d) => (
-                          <li key={d}>{d}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-      )}
+      <p className="note" data-role="caveat">
+        {total === 0 && "這次重驗沒有產生任何發現。"}
+        平台沒有執行套件 Script，這不代表安全保證。
+        <strong>規格驗證不包含人工審查或簽章驗證。</strong>
+      </p>
+      {groups
+        .filter((g) => g.items.length > 0)
+        .map((g) => (
+          <div key={g.key}>
+            <h4>
+              {g.label}（{g.items.length}）
+            </h4>
+            <ul className="risk-list">
+              {g.items.map((f, i) => (
+                <li key={`${f.code}-${i}`}>
+                  {f.message}（<span className="risk-code">{f.code}</span>）
+                  {f.path && (
+                    <>
+                      {" "}
+                      <code>{f.path}</code>
+                    </>
+                  )}
+                  {f.details && f.details.length > 0 && (
+                    <ul className="note">
+                      {f.details.map((d) => (
+                        <li key={d}>{d}</li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
     </>
   );
 }

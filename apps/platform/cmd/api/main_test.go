@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -401,6 +403,105 @@ func TestWebStaticHandlerUnderRequiresThePlaceholder(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "placeholder") {
 		t.Errorf("error %q does not say what is missing", err.Error())
+	}
+}
+
+func TestWebStaticHandlerUnderReloadsTheCurrentIndexAndAssets(t *testing.T) {
+	const initial = `<html><head><title>initial</title><!--SKILLHUB_CLEAN_MODE_FLAG--></head><body><script src="/assets/app.js"></script></body></html>`
+	const initialBody = `<html><head><title>initial</title><script>window.__SKILLHUB_CLEAN_MODE__=true;</script><script>window.__SKILLHUB_DEV_LOGIN__=true;</script></head><body><script src="/assets/app.js"></script></body></html>`
+	const wantBody = `<html><head><title>rebuilt</title><script>window.__SKILLHUB_CLEAN_MODE__=true;</script><script>window.__SKILLHUB_DEV_LOGIN__=true;</script></head><body><script src="/assets/new.js"></script></body></html>`
+	dir := writeCleanModeFixture(t, initial)
+	handler, err := webStaticHandlerUnder(dir, envx.Posture{DevLogin: true})
+	if err != nil {
+		t.Fatalf("webStaticHandlerUnder: %v", err)
+	}
+	getPage := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		return rec
+	}
+
+	first := getPage()
+	assertStaticPageResponse(t, first, http.StatusOK, initialBody)
+	firstPolicy := first.Header().Get("Content-Security-Policy")
+	if firstPolicy == "" {
+		t.Fatal("initial page has no Content-Security-Policy")
+	}
+
+	const rebuilt = `<html><head><title>rebuilt</title><!--SKILLHUB_CLEAN_MODE_FLAG--></head><body><script src="/assets/new.js"></script></body></html>`
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(rebuilt), 0o644); err != nil {
+		t.Fatalf("replace index.html: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "new.js"), []byte("console.log('new fixture')"), 0o644); err != nil {
+		t.Fatalf("write new asset: %v", err)
+	}
+
+	second := getPage()
+	assertStaticPageResponse(t, second, http.StatusOK, wantBody)
+	if got := second.Header().Get("Content-Security-Policy"); got != firstPolicy {
+		t.Fatalf("rebuilt page CSP = %q, want original policy %q", got, firstPolicy)
+	}
+
+	asset := httptest.NewRecorder()
+	handler.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/assets/new.js", nil))
+	if asset.Code != http.StatusOK || asset.Body.String() != "console.log('new fixture')" {
+		t.Fatalf("new asset: status=%d body=%q", asset.Code, asset.Body.String())
+	}
+}
+
+func TestWebStaticHandlerUnderFailsClosedAndRecoversWhenIndexChanges(t *testing.T) {
+	const valid = `<html><head><title>ready</title><!--SKILLHUB_CLEAN_MODE_FLAG--></head></html>`
+	const wantFailureBody = "頁面暫時無法載入，請稍後重新載入。\n"
+	const wantRecoveredBody = `<html><head><title>ready</title><script>window.__SKILLHUB_CLEAN_MODE__=true;</script></head></html>`
+	for _, tc := range []struct {
+		name       string
+		breakIndex func(t *testing.T, dir string)
+		wantLog    string
+	}{
+		{"missing index", func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "index.html")); err != nil {
+				t.Fatalf("remove index.html: %v", err)
+			}
+		}, "clean mode cannot read index.html"},
+		{"missing placeholder", func(t *testing.T, dir string) {
+			if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html><title>broken</title></html>"), 0o644); err != nil {
+				t.Fatalf("replace index.html: %v", err)
+			}
+		}, "clean mode index.html has no flag placeholder"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeCleanModeFixture(t, valid)
+			handler, err := webStaticHandlerUnder(dir, envx.Posture{})
+			if err != nil {
+				t.Fatalf("webStaticHandlerUnder: %v", err)
+			}
+			tc.breakIndex(t, dir)
+			var logged bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+
+			failed := httptest.NewRecorder()
+			handler.ServeHTTP(failed, httptest.NewRequest(http.MethodGet, "/", nil))
+			assertStaticPageResponse(t, failed, http.StatusServiceUnavailable, wantFailureBody)
+			if !strings.Contains(logged.String(), tc.wantLog) {
+				t.Fatalf("log = %q, want %q", logged.String(), tc.wantLog)
+			}
+
+			if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(valid), 0o644); err != nil {
+				t.Fatalf("restore index.html: %v", err)
+			}
+			recovered := httptest.NewRecorder()
+			handler.ServeHTTP(recovered, httptest.NewRequest(http.MethodGet, "/", nil))
+			assertStaticPageResponse(t, recovered, http.StatusOK, wantRecoveredBody)
+		})
+	}
+}
+
+func assertStaticPageResponse(t *testing.T, got *httptest.ResponseRecorder, wantStatus int, wantBody string) {
+	t.Helper()
+	if got.Code != wantStatus || got.Header().Get("Cache-Control") != "no-store" || got.Body.String() != wantBody {
+		t.Fatalf("page: status=%d cache-control=%q body=%q, want status=%d cache-control=%q body=%q", got.Code, got.Header().Get("Cache-Control"), got.Body.String(), wantStatus, "no-store", wantBody)
 	}
 }
 

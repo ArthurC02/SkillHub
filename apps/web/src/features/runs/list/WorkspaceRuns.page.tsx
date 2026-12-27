@@ -4,7 +4,7 @@ import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { Link } from "@tanstack/react-router";
 import { useRuns, type RunListItem } from "../runs.service";
 import {
-  CLEANUP_BADGE,
+  runCleanupBadge,
   runActivityGroup,
   runAttentionAction,
   runStatusLabel,
@@ -37,7 +37,10 @@ export function WorkspaceRuns() {
         試跑活動
       </h1>
       <p className="note" data-role="caveat">
-        僅收錄試跑；創作、打包、發佈各自保留原物件，可在 <Link to="/activity">活動</Link>
+        僅收錄試跑；創作、打包、發佈各自保留原物件，可在{" "}
+        <Link tabIndex={0} to="/activity">
+          活動
+        </Link>
         一起查看。
       </p>
 
@@ -72,8 +75,11 @@ export function WorkspaceRuns() {
         (rows.length === 0 ? (
           !busy && (
             <p role="status">
-              還沒有做過任何試跑。這裡是空的代表沒有發生過，不是紀錄被清掉了—— 要開始，請從{" "}
-              <Link to="/lab/test-cases">測試題</Link> 建立一個再試跑。
+              目前沒有可顯示的試跑紀錄。要開始，請從{" "}
+              <Link tabIndex={0} to="/lab/test-cases">
+                測試題
+              </Link>{" "}
+              建立一個再試跑。
             </p>
           )
         ) : (
@@ -120,7 +126,13 @@ export function WorkspaceRuns() {
         </button>
       )}
       <p className="note">
-        <Link to="/workspace">回到工作區首頁</Link>｜<Link to="/activity">查看跨來源活動</Link>
+        <Link tabIndex={0} to="/workspace">
+          回到工作區首頁
+        </Link>
+        ｜
+        <Link tabIndex={0} to="/activity">
+          查看跨來源活動
+        </Link>
       </p>
     </section>
   );
@@ -171,7 +183,7 @@ function RunRow({
     <li className="download-item" ref={focusRef} tabIndex={focusRef ? -1 : undefined}>
       <p>
         <RunSourceLinks run={run} />｜
-        <Link to="/runs/$runId" params={{ runId: run.run_id }}>
+        <Link tabIndex={0} to="/runs/$runId" params={{ runId: run.run_id }}>
           {action}
         </Link>
       </p>
@@ -180,7 +192,7 @@ function RunRow({
       </p>
       <p className="badge-row">
         <span className="badge">執行狀態：{runStatusLabel(run.status)}</span>{" "}
-        <span className={CLEANUP_BADGE[run.cleanup_status.value] ?? "badge badge-unverified"}>
+        <span className={runCleanupBadge(run.cleanup_status.value)}>
           清理狀態：{run.cleanup_status.label}
         </span>{" "}
         <span className="note">{run.cleanup_status.note}</span>

@@ -6,20 +6,27 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { childOverlay, readDotEnv, releasePath, resolve } from "./env.mjs";
+import {
+  childOverlay,
+  configuredModelServices,
+  readDotEnv,
+  releasePath,
+  resolve,
+  serviceChildEnv,
+} from "./env.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
-
-const API_PORT = Number(process.env.CLEAN_MODE_API_PORT ?? 8080);
-const SANDBOX_PORT = Number(process.env.CLEAN_MODE_SANDBOX_PORT ?? 8081);
-const PGLITE_PORT = Number(process.env.CLEAN_MODE_PGLITE_PORT ?? 5433);
 
 const dotEnv = readDotEnv(join(repoRoot, ".env"));
 
 const deployment = (name) => resolve(dotEnv, process.env, name);
 
-const dotEnvForApi = childOverlay(dotEnv, process.env);
+const API_PORT = Number(deployment("CLEAN_MODE_API_PORT") || 8080);
+const SANDBOX_PORT = Number(deployment("CLEAN_MODE_SANDBOX_PORT") || 8081);
+const PGLITE_PORT = Number(deployment("CLEAN_MODE_PGLITE_PORT") || 5433);
+
+const dotEnvForApi = serviceChildEnv(childOverlay(dotEnv, process.env));
 
 const SEED_IMPORTER = "seed-importer";
 
@@ -151,9 +158,12 @@ async function fetchReadiness() {
 }
 
 function logCapability(c) {
-  console.log(`[launcher]   ${READINESS_LABEL[c.readiness] ?? c.readiness} ${c.name}`);
+  console.log(
+    `[launcher]   ${READINESS_LABEL[c.readiness] ?? c.readiness} ${c.name}`,
+  );
   if (c.detail) console.log(`[launcher]       ${c.detail}`);
-  if (c.missing?.length) console.log(`[launcher]       缺 ${c.missing.join("、")}`);
+  if (c.missing?.length)
+    console.log(`[launcher]       缺 ${c.missing.join("、")}`);
   if (c.readiness !== "ready" && c.without) {
     console.log(`[launcher]       沒有它會怎樣：${c.without}`);
   }
@@ -266,7 +276,10 @@ async function checkPortsFree() {
 }
 
 function checkModelGatewayConfig() {
-  if (deployment("SKILLHUB_MODEL_GATEWAY_URL") && !deployment("SKILLHUB_RUN_MODEL")) {
+  if (
+    deployment("SKILLHUB_MODEL_GATEWAY_URL") &&
+    !deployment("SKILLHUB_RUN_MODEL")
+  ) {
     const models = gatewayModels();
     fail(
       "a model gateway is configured but SKILLHUB_RUN_MODEL is not, so every run would be refused by the gateway with `400 Invalid model name` about a minute after it starts",
@@ -336,7 +349,7 @@ function start(label, cmd, args, opts = {}) {
     cwd: repoRoot,
     shell: true,
     detached: process.platform !== "win32",
-    env: { ...process.env, ...opts.env },
+    env: serviceChildEnv({ ...process.env, ...opts.env }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   children.push({ label, child });
@@ -390,8 +403,7 @@ function killTree({ child }) {
     } else {
       process.kill(-child.pid, "SIGTERM");
     }
-  } catch {
-  }
+  } catch {}
 }
 
 function shutdown(code = 0) {
@@ -422,7 +434,10 @@ function seedDemoSkills() {
   const seeder = spawn("go", ["-C", "tools/devctl", "run", ".", "seed-clean"], {
     cwd: repoRoot,
     shell: true,
-    env: { ...process.env, SKILLHUB_API: `http://127.0.0.1:${API_PORT}` },
+    env: serviceChildEnv({
+      ...process.env,
+      SKILLHUB_API: `http://127.0.0.1:${API_PORT}`,
+    }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   echo(seeder.stdout, "seed");
@@ -442,6 +457,14 @@ if (unknownFlag) {
 const filledSettings = applyOwnedSettings();
 seedReleaseFile();
 await preflight();
+
+const modelServices = configuredModelServices(dotEnv, process.env);
+if (modelServices.length) {
+  console.log(`[launcher] 已沿用模型連線設定：${modelServices.join("、")}。`);
+  console.log(
+    "[launcher] 淨測試模式不會自動停用模型；匯入、搜尋或試跑可能呼叫模型並產生費用。",
+  );
+}
 
 const carrier = start("pglite", process.execPath, [
   join(repoRoot, "tools", "pglite", "bin", "serve.mjs"),

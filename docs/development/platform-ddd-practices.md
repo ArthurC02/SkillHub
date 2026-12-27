@@ -15,6 +15,19 @@
 
 不要把已完成的程式收斂誤寫成 MVP 或部署驗收已完成；現行未結項目仍以待辦與 release checklist 為準。
 
+### Domain Memory：分開判讀來源、引用與審查
+
+使用[技能命令入口](../../.claude/skills/domain-memory/AGENTS.md#running-the-commands)選擇執行檔與參數；Registry root 是 `docs/domain-memory`，repo root 是專案根目錄。先執行 `readiness`，再依要回答的問題檢查：
+
+| 要確認什麼 | 命令 | 如何判讀與處理 |
+| --- | --- | --- |
+| 來源選擇與探索清單是否仍適用 | `verify-sources` | `content_changed` 表示選定來源的內容有變；須比對差異與相關規則，不能直接算成失效引用或待審規則。 |
+| 記錄引用的原文是否還在 | `verify-evidence` | `current` 是原位置仍相符；`shifted` 是相同原文移到其他行，仍通過。`stale`、`unhashed`、`missing` 或 `invalid` 須依診斷處理，不能靠刷新來源消除。 |
+| 某條規則是否已經審查 | `get-record` | 只有 `reviewed` 可作為現行領域事實；`candidate` 仍是提案材料，即使引用相符也不會自動升格。 |
+| Registry 結構與寫入歷史是否完整 | `validate`、`verify-audit` | 結構合法與稽核鏈完整不代表每條引用有效，也不代表候選已獲審查。 |
+
+若只是探索清單新增或移除路徑、既有來源選擇仍有效，使用 `refresh-listing`；它保留選擇確認與記錄，不更新選定來源的內容基準。`refresh-sources` 會重建基準，並把來源選擇重設為 `agent-asserted`，需再走 `confirm-sources`；它不審查規則，也不修復引用。不要為了清空 `content_changed` 而刷新基準。規則或引用確實要改時，依[維護流程](../../.claude/skills/domain-memory/skills/domain-memory-maintain/SKILL.md)處理，不直接改寫 Registry 檔案。
+
 ## 本專案的 DDD 定義
 
 DDD 在這裡首先是**產品事實與規則的 owner boundary**，不是把每個資料夾套成 `domain/application/infrastructure`，也不是把技術共用碼統稱為 Shared Kernel。每個 Bounded Context 對其事實、不變量與公開協作面負責；package 是 Go 中可被檢查的模組邊界。

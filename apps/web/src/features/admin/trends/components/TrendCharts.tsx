@@ -24,7 +24,7 @@ export function TrendCharts<B extends DailyCount>({
       {series.length > 0 && (
         <div className="chart-grid">
           {series.map((s) => {
-            const name = labels[s.key] ?? s.key;
+            const name = Object.hasOwn(labels, s.key) ? labels[s.key] : s.key;
             return (
               <figure key={s.key}>
                 <figcaption>

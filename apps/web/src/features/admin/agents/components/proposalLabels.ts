@@ -1,4 +1,9 @@
-import type { PlatformAgentProposal, ProposalStatus } from "../../admin.service";
+import type {
+  PlatformAgentProposal,
+  PlatformAgentProposalDetail,
+  ProposalStatus,
+} from "../../admin.service";
+import { labelFor } from "../../admin.model";
 
 export const PROPOSAL_STATUS: Record<ProposalStatus, string> = {
   proposed: "待核准",
@@ -30,7 +35,7 @@ const JOB_NAME: Record<string, string> = {
 
 export function actionLabel(action: string): string {
   const job = action.replace(/^run-/, "");
-  return `立刻補跑「${JOB_NAME[job] ?? job}」`;
+  return `立刻補跑「${labelFor(job, JOB_NAME)}」`;
 }
 
 const PREVIEW_KEY: Record<string, string> = {
@@ -53,6 +58,37 @@ const PREVIEW_KEY: Record<string, string> = {
   analytics_events_removed: "會刪除的分析事件",
 };
 
-export function previewLine(item: { key: string; count: number; at_most: boolean }): string {
-  return `${PREVIEW_KEY[item.key] ?? item.key}：${item.at_most ? "最多 " : ""}${item.count} 筆`;
+const PREVIEW_UNIT: Record<string, string> = {
+  account: "個帳號",
+  session: "筆登入",
+  run_output: "份試跑產物",
+  upload_intent: "筆上傳殘留",
+  dataset: "份資料集",
+  skill: "個 Skill",
+  object: "個物件",
+  source: "個來源",
+  event: "筆事件",
+  feedback_report: "筆回饋",
+  partition: "個分割表",
+};
+
+export function previewLine(
+  item: PlatformAgentProposalDetail["preview"]["counts"][number],
+): string {
+  const amount = `${labelFor(item.key, PREVIEW_KEY)}：${item.at_most ? "最多 " : ""}${item.count}`;
+  if (item.unit === undefined) return `${amount} 筆（處理單位與批次範圍未記錄）`;
+  const unit = labelFor(item.unit, PREVIEW_UNIT);
+  const limit =
+    item.batch_limit === undefined ? "沒有批次上限" : `每次最多處理 ${item.batch_limit} ${unit}`;
+  const related =
+    item.unit === "skill"
+      ? "；包含其版本與關聯資料"
+      : item.unit === "account"
+        ? "；包含其關聯資料"
+        : "";
+  return `${amount} ${unit}（${limit}${related}）`;
+}
+
+export function batchLimitLine(limit: number | undefined): string | undefined {
+  return limit === undefined ? undefined : `預覽批次上限：${limit} 筆。舊版快照未記錄套用範圍。`;
 }

@@ -657,3 +657,24 @@ func (q *Queries) NextTraceSeq(ctx context.Context, arg NextTraceSeqParams) (int
 	err := row.Scan(&column_1)
 	return column_1, err
 }
+
+const summarizeRuntimeSearchEvents = `-- name: SummarizeRuntimeSearchEvents :one
+SELECT count(*)::bigint AS events
+FROM trace_events
+WHERE event_type = 'tool_call'
+  AND source = 'sandbox'
+  AND payload->>'tool_name' = 'mcp__skillhub__web_search'
+  AND occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz
+`
+
+type SummarizeRuntimeSearchEventsParams struct {
+	Since pgtype.Timestamptz
+	Until pgtype.Timestamptz
+}
+
+func (q *Queries) SummarizeRuntimeSearchEvents(ctx context.Context, arg SummarizeRuntimeSearchEventsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, summarizeRuntimeSearchEvents, arg.Since, arg.Until)
+	var events int64
+	err := row.Scan(&events)
+	return events, err
+}

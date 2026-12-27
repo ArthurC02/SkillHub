@@ -92,8 +92,9 @@ task clean-mode
 
 常見模式：
 
-1. **乾淨測試模式（無外部依賴）**
+1. **淨測試模式（核心程序無外部依賴，模型功能另計）**
    - `task clean-mode`
+   - 會沿用 `.env` 與終端機的模型設定，匯入 demo 也可能產生模型費用；能力邊界見[能力與成本分級](automation.md#能力與成本分級)。
 2. **完整開發流程（基礎依賴 + 服務程序）**
    - （容器初始化已自動執行 `env-init` 與 `bootstrap`）
    - `task dev`（只會啟動 PostgreSQL 與 SeaweedFS）

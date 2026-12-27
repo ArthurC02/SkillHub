@@ -19,6 +19,7 @@ test("check kinds recover locally without losing the criterion text", async ({ p
       : route.fulfill({ json: CHECK_KINDS });
   });
   await page.goto(`/lab/test-cases/${TEST_CASE}?version=${VERSION}`);
+  await page.getByText("自訂判定方式（選用）", { exact: true }).click();
   await page.getByLabel("新增驗收條件", { exact: true }).fill("尚未送出的條件");
   await expect(page.getByRole("alert").filter({ hasText: "檢查方式" })).toBeVisible();
   await expect(page.getByRole("button", { name: "再試一次", exact: true })).toBeVisible();
@@ -42,6 +43,7 @@ test("grader read failure prevents choosing an unverified option and recovers th
       : route.fulfill({ json: { graders: [PLATFORM_GRADER, WORKSPACE_GRADER] } });
   });
   await page.goto(`/lab/test-cases/${TEST_CASE}?version=${VERSION}`);
+  await page.getByText("自訂判定方式（選用）", { exact: true }).click();
   await page.getByLabel("新增驗收條件", { exact: true }).fill("評分器尚未送出的條件");
   await page.getByLabel("從哪一種節點開始", { exact: true }).selectOption("prompt_grader");
   await page.getByRole("button", { name: "開始設計", exact: true }).click();

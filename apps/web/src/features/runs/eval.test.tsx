@@ -8,6 +8,7 @@ import { EvaluationPanel } from "./evaluation/EvaluationPanel";
 import { RunVerdict } from "./components/RunVerdict";
 import type { Evaluation, ImprovementSuggestion, SuggestionDiff } from "./evaluation.service";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
+import { RUNS } from "../../testing/fixtures/platform";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -442,11 +443,12 @@ function stubPlatform(options: {
     const url = String(input);
     if (url.endsWith("/runs/" + RUN)) {
       return json({
+        ...RUNS.runs[0],
         run_id: RUN,
         skill_id: SKILL,
         skill_version_id: "22222222-2222-2222-2222-222222222222",
         test_case_snapshot_id: "33333333-3333-3333-3333-333333333333",
-        ...(options.testCase === false ? {} : { test_case_id: TEST_CASE }),
+        test_case_id: options.testCase === false ? undefined : TEST_CASE,
       });
     }
     if (!options.evaluated) return json({ error: "not found" }, 404);
@@ -570,15 +572,54 @@ test("an evaluation without an injection check says nothing about one", async ()
   expect(container.textContent).not.toContain("對評審下指令");
 });
 
-test("a passed verdict uses the completed-result role without implying it from run execution", async () => {
+test.each([
+  ["met", "符合", "badge badge-positive", "依這個 Run 當時的驗收條件判定為符合。"],
+  ["not_met", "未符合", "badge badge-danger", "依這個 Run 當時的驗收條件判定為未符合。"],
+  [
+    "partially_met",
+    "部分符合",
+    "badge badge-warning",
+    "部分驗收條件通過,部分沒有;逐條結果在這個 Run 的評估頁面。",
+  ],
+])("a %s verdict keeps its completed-result role", async (value, label, className, note) => {
   await act(async () => {
     root = createRoot(container);
-    root.render(<RunVerdict verdict={{ value: "met", label: "符合", note: "" }} />);
+    root.render(<RunVerdict verdict={{ value, label, note }} />);
   });
 
   const verdict = container.querySelector(".badge");
-  expect(verdict?.textContent).toContain("任務判定：符合");
-  expect(verdict?.classList.contains("badge-positive")).toBe(true);
+  expect(verdict?.textContent).toContain(`任務判定：${label}`);
+  expect(verdict?.className).toBe(className);
+  expect(container.querySelector(".note")).toBeNull();
+});
+
+test.each([
+  [
+    "not_evaluated",
+    "未評估",
+    "這個 Run 還沒有任務判定。執行狀態說的是工作負載跑完了沒有,不是任務有沒有做到。",
+  ],
+  ["evaluating", "評估中", "判定還在產生。這一列的判定會變,執行狀態不會。"],
+  [
+    "evaluation_failed",
+    "評估失敗",
+    "判定沒有產生出來。**這不代表任務失敗**——沒有人判過,不是判過不合格。",
+  ],
+  ["undetermined", "無法判斷", "判定跑完了,而證據不足以下結論——這是判定的結果,不是判定沒跑。"],
+  ["future_verdict", "平台尚未確認結果", "請開啟試跑結果查看平台的最新說明。"],
+  ["constructor", "平台尚未確認結果", "請開啟試跑結果查看平台的最新說明。"],
+  ["toString", "平台尚未確認結果", "請開啟試跑結果查看平台的最新說明。"],
+  ["__proto__", "平台尚未確認結果", "請開啟試跑結果查看平台的最新說明。"],
+])("a neutral %s verdict retains the platform explanation", async (value, label, note) => {
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<RunVerdict verdict={{ value, label, note }} />);
+  });
+
+  expect(container.querySelector(".badge")?.className).toBe("badge badge-unverified");
+  expect(container.querySelector(".badge")?.textContent).toContain(`任務判定：${label}`);
+  expect(container.querySelector(".note")?.textContent).toBe(note);
+  expect(container.querySelector(".note")?.closest("details")).toBeNull();
 });
 
 test("a run with no evaluation says 未評估 and does not imply a pass", async () => {
@@ -1231,6 +1272,7 @@ test("R4: the evaluation revision comes from the address, and the switcher write
 
 function runRead() {
   return json({
+    ...RUNS.runs[0],
     run_id: RUN,
     skill_id: SKILL,
     skill_version_id: "22222222-2222-2222-2222-222222222222",

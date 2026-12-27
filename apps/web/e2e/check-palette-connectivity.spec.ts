@@ -25,11 +25,22 @@ async function inspect(page: Page, label: string) {
       await overlapped.evaluate((element) => element.scrollIntoView({ block: "center" }));
       const verification = await overlapped.evaluate((element) => {
         const colors = Reflect.get(window, "axe").commons.color;
-        const style = getComputedStyle(element);
         const foreground = new colors.Color();
-        const background = new colors.Color();
-        foreground.parseString(style.color);
-        background.parseString(style.backgroundColor);
+        foreground.parseString(getComputedStyle(element).color);
+        let background = new colors.Color();
+        let solid = false;
+        let opaque = foreground.alpha === 1;
+        for (let current: Element | null = element; current; current = current.parentElement) {
+          const style = getComputedStyle(current);
+          opaque = opaque && style.opacity === "1" && style.backgroundImage === "none";
+          background = new colors.Color();
+          background.parseString(style.backgroundColor);
+          if (background.alpha === 1) {
+            solid = true;
+            break;
+          }
+          opaque = opaque && background.alpha === 0;
+        }
         const range = document.createRange();
         range.selectNodeContents(element);
         const hits = Array.from(range.getClientRects(), (rect) =>
@@ -37,13 +48,14 @@ async function inspect(page: Page, label: string) {
             document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
           ),
         );
-        return { ratio: colors.getContrast(background, foreground), alpha: background.alpha, hits };
+        return { ratio: colors.getContrast(background, foreground), solid, opaque, hits };
       });
       await writeFile(
         test.info().outputPath(`${label}-contrast-verification.json`),
         JSON.stringify(verification),
       );
-      expect(verification.alpha).toBe(1);
+      expect(verification.solid).toBe(true);
+      expect(verification.opaque).toBe(true);
       expect(verification.ratio).toBeGreaterThanOrEqual(4.5);
       expect(verification.hits.length).toBeGreaterThan(0);
       expect(verification.hits.every(Boolean)).toBe(true);
@@ -84,6 +96,7 @@ for (const resource of ["kinds", "graders"] as const) {
       });
       try {
         await page.goto(`/lab/test-cases/${TEST_CASE}?version=${VERSION}`);
+        await page.getByText("自訂判定方式（選用）", { exact: true }).click();
         const draft = page.getByLabel("新增驗收條件", { exact: true });
         await draft.fill("保留這份離線前的驗收條件");
         if (resource === "graders") {

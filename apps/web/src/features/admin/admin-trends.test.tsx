@@ -22,6 +22,30 @@ import {
   click,
 } from "./testing/harness";
 
+test.each([
+  ["review", "評審"],
+  ["future-cost", "future-cost"],
+  ["constructor", "constructor"],
+  ["__proto__", "__proto__"],
+])("cost kind label preserves %s with its measurements", async (kind, expected) => {
+  stub(true, (path) =>
+    path === "/admin/cost-statistics"
+      ? {
+          body: { statistics: [{ ...ADMIN_COST_STATISTICS.statistics[1], kind }] },
+          status: 200,
+        }
+      : undefined,
+  );
+  await mountAt("/admin/cost-statistics");
+  await waitFor(() => container.querySelectorAll("tbody tr").length === 1);
+  const row = field<HTMLTableRowElement>("tbody tr");
+  expect(row.querySelector("th")?.textContent).toBe(expected);
+  expect(row.querySelector('[data-label="樣本數"]')?.textContent).toBe("40");
+  expect(row.querySelector('[data-label="p50"]')?.textContent).toBe("$0.0012");
+  expect(row.querySelector('[data-label="最大"]')?.textContent).toBe("$0.0090");
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+});
+
 test("OPS-007: cost statistics show dollars and name a window with no samples", async () => {
   stub(true);
   await mountAt("/admin/cost-statistics");
@@ -126,6 +150,42 @@ test("OPS-008: a series fills a day with no bucket with zero and drops a bucket 
   expect(series).toEqual([
     { key: "generate", counts: [0, 1, 0], values: [0, 7, 0] },
     { key: "review", counts: [1, 0, 2], values: [5, 0, 30] },
+  ]);
+});
+
+test("trend captions and accessible chart labels preserve unfamiliar category identifiers", async () => {
+  stub(true, (path) =>
+    path === "/admin/trends/runs"
+      ? {
+          status: 200,
+          body: {
+            from: "2026-09-12",
+            to: "2026-09-12",
+            buckets: [
+              { day: "2026-09-12", key: "constructor", count: 2 },
+              { day: "2026-09-12", key: "future_state", count: 3 },
+            ],
+          },
+        }
+      : undefined,
+  );
+  await mountAt("/admin/trends");
+  await waitFor(
+    () =>
+      container.querySelector("#admin-trend-runs")?.closest("section")?.querySelectorAll("figure")
+        .length === 2,
+  );
+  const section = field("#admin-trend-runs").closest("section")!;
+  expect(
+    Array.from(section.querySelectorAll("figcaption")).map((element) => element.textContent),
+  ).toEqual(["constructor：2 筆", "future_state：3 筆"]);
+  expect(
+    Array.from(section.querySelectorAll("canvas")).map((element) =>
+      element.getAttribute("aria-label"),
+    ),
+  ).toEqual([
+    "constructor：每日長條圖，逐日數字在下方的表",
+    "future_state：每日長條圖，逐日數字在下方的表",
   ]);
 });
 

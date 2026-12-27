@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isWriteResultUnknown } from "../../core/api/client";
 import { queryKeys } from "../../core/api/queryKeys";
 import { isCategorizedFindings, isImportFinding } from "../../core/api/findings";
-export { isCategorizedFindings } from "../../core/api/findings";
 import type { ImportResult, ImportedSkill, RefusedSkill, UploadResult } from "../../core/api/types";
 
 export function importSkillFromURL(url: string) {
@@ -45,16 +44,26 @@ export function isImportResult(value: unknown): value is ImportResult {
     ["skill", "plugin", "tree"].includes(body.shape ?? "") &&
     Array.isArray(body.skills) &&
     body.skills.every(isImportedSkill) &&
+    new Set(body.skills.map((skill) => skill.skill_id.toLowerCase())).size === body.skills.length &&
+    new Set(body.skills.map((skill) => skill.version_id.toLowerCase())).size ===
+      body.skills.length &&
     Array.isArray(body.refused) &&
     body.refused.every(isRefusedSkill) &&
+    (body.shape !== "skill" || body.skills.length + body.refused.length <= 1) &&
     Array.isArray(body.excluded_components) &&
     body.excluded_components.every(isImportFinding) &&
-    (body.plugin === undefined ||
-      (body.plugin !== null &&
-        typeof body.plugin === "object" &&
-        typeof body.plugin.name === "string" &&
-        (body.plugin.version === undefined || typeof body.plugin.version === "string") &&
-        (body.plugin.repository === undefined || typeof body.plugin.repository === "string")))
+    (body.plugin === undefined || (body.shape === "plugin" && isImportedPlugin(body.plugin)))
+  );
+}
+
+function isImportedPlugin(value: unknown) {
+  const plugin = value as NonNullable<ImportResult["plugin"]>;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof plugin.name === "string" &&
+    (plugin.version === undefined || typeof plugin.version === "string") &&
+    (plugin.repository === undefined || typeof plugin.repository === "string")
   );
 }
 

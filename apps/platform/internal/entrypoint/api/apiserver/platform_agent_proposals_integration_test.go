@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -660,16 +661,44 @@ func TestEveryMaintenanceActionPreviewsAgainstTheDatabase(t *testing.T) {
 			}
 		}
 	}
+	type processing struct {
+		unit  string
+		limit int32
+	}
+	wantCounts := map[string]processing{
+		"accounts_past_grace":             {"account", 37},
+		"expired_sessions":                {"session", 0},
+		"run_outputs_past_retention":      {"run_output", 37},
+		"run_upload_intents_due":          {"upload_intent", 37},
+		"datasets_past_retention":         {"dataset", 37},
+		"dataset_cleanups_due":            {"upload_intent", 37},
+		"deleted_skills_past_grace":       {"skill", 37},
+		"orphan_objects":                  {"object", 37},
+		"sources_to_check":                {"source", 37},
+		"audit_events_past_retention":     {"event", 0},
+		"feedback_reports_past_retention": {"feedback_report", 0},
+		"trace_partitions_created":        {"partition", 0},
+		"trace_partitions_dropped":        {"partition", 0},
+		"trace_events_removed":            {"event", 0},
+		"analytics_partitions_created":    {"partition", 0},
+		"analytics_partitions_dropped":    {"partition", 0},
+		"analytics_events_removed":        {"event", 0},
+	}
+	gotCounts := make(map[string]processing)
 	for _, a := range actions {
 		preview, err := a.Preview(context.Background())
 		if err != nil || len(preview.Counts) == 0 {
 			t.Errorf("%s preview: %+v, %v", a.Name, preview, err)
 		}
-		job, _ := operations.MaintenanceJobOf(a.Name)
-		batched := job != operations.JobPurgeAudit && job != operations.JobPurgeFeedback && job != operations.JobRotatePartitions
-		if batched != (preview.BatchLimit == 37) {
-			t.Errorf("%s batch limit %d, want 37 only for a job that handles a batch per run", a.Name, preview.BatchLimit)
+		if preview.BatchLimit != 0 {
+			t.Errorf("%s still reports a job-wide batch limit: %d", a.Name, preview.BatchLimit)
 		}
+		for _, c := range preview.Counts {
+			gotCounts[c.Key] = processing{c.Unit, c.BatchLimit}
+		}
+	}
+	if !reflect.DeepEqual(gotCounts, wantCounts) {
+		t.Errorf("processing units and independent batch limits: got %v, want %v", gotCounts, wantCounts)
 	}
 }
 

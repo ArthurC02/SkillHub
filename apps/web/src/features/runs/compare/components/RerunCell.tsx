@@ -12,6 +12,7 @@ export function RerunCell({ side }: { side: ComparisonSide }) {
     <>
       仍在。{" "}
       <Link
+        tabIndex={0}
         to="/skills/$skillId/test-cases/$testCaseId/runs/new"
         params={{ skillId: side.skill_id, testCaseId: side.test_case_id }}
         search={{ version: side.skill_version_id }}

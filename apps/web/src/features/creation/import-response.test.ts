@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { ImportResult } from "../../core/api/types";
-import { SKILL, VERSION } from "../../testing/fixtures/platform";
+import { SKILL, SKILL_B, VERSION } from "../../testing/fixtures/platform";
 import { importSkillFromURL, isImportResult, uploadSkillPackage } from "./import.service";
 
 const FINDING = {
@@ -26,6 +26,13 @@ const RECEIPT: ImportResult = {
   excluded_components: [],
 };
 const SKILL_RECEIPT = RECEIPT.skills[0];
+const OTHER_VERSION = "bbbbbbbb-3333-4333-8333-333333333333";
+const OTHER_SKILL = {
+  ...SKILL_RECEIPT,
+  path: "skills/other",
+  skill_id: SKILL_B,
+  version_id: OTHER_VERSION,
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -68,6 +75,41 @@ for (const [source, invoke] of [
       { ...RECEIPT, skills: [{ ...SKILL_RECEIPT, version_id: "invalid" }] },
     ],
     ["invalid version number", { ...RECEIPT, skills: [{ ...SKILL_RECEIPT, version_number: 0 }] }],
+    ["repeated entry", { ...RECEIPT, skills: [SKILL_RECEIPT, SKILL_RECEIPT] }],
+    [
+      "repeated skill",
+      { ...RECEIPT, skills: [SKILL_RECEIPT, { ...OTHER_SKILL, skill_id: SKILL }] },
+    ],
+    [
+      "repeated version",
+      { ...RECEIPT, skills: [SKILL_RECEIPT, { ...OTHER_SKILL, version_id: VERSION }] },
+    ],
+    [
+      "same skill UUID with different case",
+      { ...RECEIPT, skills: [OTHER_SKILL, { ...SKILL_RECEIPT, skill_id: SKILL_B.toUpperCase() }] },
+    ],
+    [
+      "same version UUID with different case",
+      {
+        ...RECEIPT,
+        skills: [OTHER_SKILL, { ...SKILL_RECEIPT, version_id: OTHER_VERSION.toUpperCase() }],
+      },
+    ],
+    [
+      "single-skill shape with several skills",
+      { ...RECEIPT, shape: "skill", plugin: undefined, skills: [SKILL_RECEIPT, OTHER_SKILL] },
+    ],
+    [
+      "single-skill shape with both an import and a refusal",
+      {
+        ...RECEIPT,
+        shape: "skill",
+        plugin: undefined,
+        refused: [{ path: "other", findings: { errors: [FINDING], warnings: [], infos: [] } }],
+      },
+    ],
+    ["single-skill shape with plugin metadata", { ...RECEIPT, shape: "skill" }],
+    ["tree shape with plugin metadata", { ...RECEIPT, shape: "tree" }],
     ["missing refusal list", { ...RECEIPT, refused: undefined }],
     ["non-array refusal list", { ...RECEIPT, refused: {} }],
     ["null refusal", { ...RECEIPT, refused: [null] }],
@@ -106,6 +148,33 @@ for (const [source, invoke] of [
     expect(fetch).toHaveBeenCalledOnce();
   });
 }
+
+test.each(["plugin", "tree"] as const)(
+  "a %s import preserves distinct UUIDs and reused versions",
+  async (shape) => {
+    const receipt = {
+      ...RECEIPT,
+      shape,
+      plugin: undefined,
+      skills: [SKILL_RECEIPT, { ...OTHER_SKILL, skill_id: SKILL_B.toUpperCase(), duplicate: true }],
+    };
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json(receipt, { status: 201 })));
+    await expect(importSkillFromURL("https://github.com/example/skill")).resolves.toEqual(receipt);
+  },
+);
+
+test.each([
+  [1, true],
+  [2, false],
+] as const)("a single-skill refusal describes at most one candidate: %i", (count, expected) => {
+  const refused = Array.from({ length: count }, (_, index) => ({
+    path: `candidate-${index}`,
+    findings: { errors: [FINDING], warnings: [], infos: [] },
+  }));
+  expect(
+    isImportResult({ ...RECEIPT, shape: "skill", plugin: undefined, skills: [], refused }),
+  ).toBe(expected);
+});
 
 test.each([
   [

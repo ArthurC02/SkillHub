@@ -9,6 +9,7 @@ async function open(page: Page, width: number, kind: string) {
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ colorScheme: width === 375 ? "light" : "dark" });
   await page.goto(`/lab/test-cases/${TEST_CASE}`);
+  await page.getByText("自訂判定方式（選用）", { exact: true }).click();
   await page.locator("#new-criterion").fill("新的驗收條件");
   await page.locator("#check-editor-root").selectOption(kind);
   const start = page.getByRole("button", { name: "開始設計", exact: true });

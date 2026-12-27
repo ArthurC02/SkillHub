@@ -19,6 +19,7 @@
 .creation-current {
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }

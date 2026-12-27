@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Findings } from "../../../shared/ui/Findings";
 import { LoginRequired, ReadFailure } from "../../../shared/ui/LoginRequired";
@@ -14,10 +14,13 @@ import {
   isImportResult,
   useImportSkill,
   useSkillImportLimits,
+  type ImportSource,
   type SkillImportLimits,
 } from "../import.service";
 import type { ImportResult, ImportedSkill, RefusedSkill } from "../../../core/api/types";
-import { importRefusal, mb } from "../import.model";
+import { importRefusal, importSourceLabel, mb, sameImportSource } from "../import.model";
+import { useContinuationFocus } from "../../../shared/ui/useContinuationFocus";
+import { useFieldFeedback } from "../../../shared/ui/useFieldFeedback";
 import "./ImportSkill.page.css";
 
 export function ImportSkill() {
@@ -28,32 +31,43 @@ export function ImportSkill() {
   const [previousImport, setPreviousImport] = useState<{
     result?: ImportResult;
     error?: unknown;
+    source: ImportSource;
   }>();
   const mutation = useImportSkill();
   const limits = useSkillImportLimits();
   const rules = limits.isSuccess && limits.fetchStatus === "idle" ? limits.data : undefined;
   const identityConfirmed = me.isSuccess && me.fetchStatus === "idle";
   const blockedError = mutation.error instanceof SessionNotReadyError ? mutation.error : undefined;
-  const result = blockedError && previousImport ? previousImport.result : mutation.data;
-  const failure = blockedError && previousImport ? previousImport.error : mutation.error;
+  const {
+    result,
+    error: failure,
+    source: submitted,
+  } = (blockedError ? previousImport : undefined) ?? {
+    result: mutation.data,
+    error: mutation.error,
+    source: mutation.variables,
+  };
+  const currentSource = sameImportSource(submitted, source === "url" ? { url } : { file });
+  const resultTarget = useRef<HTMLElement>(null);
+  useContinuationFocus(
+    blockedError ? undefined : String(mutation.submittedAt),
+    !mutation.isPending && currentSource && Boolean(result || failure),
+    resultTarget,
+  );
+  const bindResultTarget = (element: HTMLElement | null) => {
+    resultTarget.current = element;
+  };
   const refusal = rules ? importRefusal(source, url, file, rules) : null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (
-      !rules ||
-      refusal ||
-      !identityConfirmed ||
-      mutation.isPending ||
-      (source === "upload" && !file)
-    )
-      return;
+    if (!rules || refusal || !identityConfirmed || mutation.isPending) return;
     mutation.mutate(source === "url" ? { url: url.trim() } : { file }, {
-      onError: (error) => {
+      onError: (error, source) => {
         if (error instanceof SessionNotReadyError) return;
-        setPreviousImport({ error });
+        setPreviousImport({ error, source });
       },
-      onSuccess: (result) => setPreviousImport({ result }),
+      onSuccess: (result, source) => setPreviousImport({ result, source }),
     });
   };
 
@@ -66,28 +80,7 @@ export function ImportSkill() {
       </header>
 
       <div className="import-workspace">
-        <section className="import-rules" aria-labelledby="import-rules-title">
-          <p className="page-eyebrow">Static inspection</p>
-          <h2 id="import-rules-title" tabIndex={-1}>
-            匯入前檢查
-          </h2>
-          <p>套件只會做靜態檢查；匯入期間不執行其中的 Script。</p>
-          {limits.fetchStatus !== "idle" && (
-            <p role="status">
-              {limits.fetchStatus === "paused" ? "等待連線以讀取匯入限制…" : "正在讀取匯入限制…"}
-            </p>
-          )}
-          <ReadFailure
-            error={limits.error}
-            what="匯入限制"
-            retry={() => void limits.refetch()}
-            retrying={limits.fetchStatus !== "idle"}
-            focusTarget="import-rules-title"
-          >
-            <p role="alert">無法讀取匯入限制。請重新讀取後再送出。</p>
-          </ReadFailure>
-          <ImportRules rules={rules} />
-        </section>
+        <ImportRules limits={limits} rules={rules} />
         <section className="import-source" aria-labelledby="import-source-title">
           <p className="page-eyebrow">Source</p>
           <h2 id="import-source-title">選擇套件來源</h2>
@@ -110,9 +103,26 @@ export function ImportSkill() {
         </section>
       </div>
 
-      <ImportFailure error={failure} blockedError={previousImport ? blockedError : undefined} />
+      {mutation.isPending && (
+        <ImportSubmission source={mutation.variables} current={currentSource} />
+      )}
 
-      {result && <ImportOutcome result={result} />}
+      <ImportFailure
+        error={failure}
+        blockedError={previousImport ? blockedError : undefined}
+        source={submitted}
+        current={currentSource}
+        onResultTarget={bindResultTarget}
+      />
+
+      {result && (
+        <ImportOutcome
+          result={result}
+          source={submitted}
+          current={currentSource}
+          onResultTarget={bindResultTarget}
+        />
+      )}
     </section>
   );
 }
@@ -120,11 +130,16 @@ export function ImportSkill() {
 function ImportFailure({
   error,
   blockedError,
+  source,
+  current,
+  onResultTarget,
 }: {
   error: unknown;
   blockedError?: SessionNotReadyError;
+  source: ImportSource | undefined;
+  current: boolean;
+  onResultTarget: (element: HTMLElement | null) => void;
 }) {
-  const message = useRef<HTMLDivElement>(null);
   const rejected =
     error instanceof ApiError &&
     error.status === 422 &&
@@ -132,21 +147,17 @@ function ImportFailure({
     error.body.skills.length === 0
       ? error.body
       : undefined;
-  useEffect(() => {
-    message.current?.focus();
-    message.current?.scrollIntoView({ block: "center" });
-  }, [error]);
   return (
     <>
       <ReadFailure error={error} what="匯入小工具">
         <section className="import-failure">
-          <div ref={message} role="alert" tabIndex={-1} aria-label="匯入結果">
+          <div ref={onResultTarget} role="alert" tabIndex={-1} aria-label="匯入結果">
             {isWriteResultUnknown(error) ? (
               <>
                 <h2>匯入結果尚未確認</h2>
                 <p>無法確認是否已建立小工具或新版本。請先核對資產庫，再決定是否重新送出。</p>
                 <p>
-                  <Link to="/library" target="_blank" rel="noopener noreferrer">
+                  <Link to="/library" tabIndex={0} target="_blank" rel="noopener noreferrer">
                     另開資產庫核對
                   </Link>
                 </p>
@@ -171,6 +182,7 @@ function ImportFailure({
                         : "匯入失敗，請確認來源與目前權限後再送出。")}
               </p>
             )}
+            <ImportSubmission source={source} current={current} />
           </div>
           {rejected && <RefusedList refused={rejected.refused} />}
         </section>
@@ -236,34 +248,13 @@ function ImportSourceForm({
           匯入限制尚未確認，請先讀取成功後再送出。
         </p>
       )}
-      {source === "url" ? (
-        <p className="field" key="url">
-          <label htmlFor="skill-import-url">URL</label>
-          <input
-            id="skill-import-url"
-            type="url"
-            required
-            value={url}
-            onChange={(event) => onURLChange(event.target.value)}
-          />
-        </p>
-      ) : (
-        <p className="field" key="file">
-          <label htmlFor="skill-import-file">小工具 zip</label>
-          <input
-            id="skill-import-file"
-            type="file"
-            required
-            accept=".zip,application/zip"
-            onChange={(event) => onFileChange(event.target.files?.[0])}
-          />
-        </p>
-      )}
-      {refusal && (
-        <p id="import-refusal" role="status" className="note">
-          {refusal}
-        </p>
-      )}
+      <ImportSourceFields
+        source={source}
+        url={url}
+        onURLChange={onURLChange}
+        onFileChange={onFileChange}
+        refusal={refusal}
+      />
       <button
         type="submit"
         className="action"
@@ -282,50 +273,166 @@ function ImportSourceForm({
       </button>
       {mutation.isPending && (
         <p role="status" className="note">
-          正在取得套件並逐檔用靜態檢查看過它——這一步會自己結束，不需要你再按任何東西。
-          <strong>請先不要關掉這個分頁</strong>：匯入是一個同步請求，關掉等於取消，
-          而取消不會在你的工作區留下半成品版本。
+          正在取得套件並進行靜態檢查，請保留這個分頁等待結果。
+          若關閉分頁或連線中斷，請先到資產庫核對是否已有新版本，再決定是否重新匯入。
         </p>
       )}
     </form>
   );
 }
 
-function ImportRules({ rules }: { rules: SkillImportLimits | undefined }) {
+function ImportSourceFields({
+  source,
+  url,
+  onURLChange,
+  onFileChange,
+  refusal,
+}: {
+  source: "url" | "upload";
+  url: string;
+  onURLChange: (url: string) => void;
+  onFileChange: (file: File | undefined) => void;
+  refusal: string | null;
+}) {
+  const field = useFieldFeedback<HTMLParagraphElement>(refusal);
+  const refusalMessage = refusal && (
+    <span id="import-refusal" role="status" className="note import-refusal">
+      {refusal}
+    </span>
+  );
   return (
-    <ul className="note">
-      {rules && <li>來源限 {rules.allowed_hosts.join("、")}，其他網域一律拒絕。</li>}
-      <li>網址必須是 https，而且不得帶帳號密碼、查詢字串或錨點。</li>
-      {rules && (
-        <>
-          <li>
-            zip 最大 {mb(rules.max_zip_bytes)}，解壓後總量最大 {mb(rules.max_unpacked_bytes)}；最多{" "}
-            {rules.max_files} 個檔案、 單一檔案最大 {mb(rules.max_file_bytes)}、路徑最深{" "}
-            {rules.max_path_depth} 層。
-          </li>
-          <li>
-            一次匯入最多建立 {rules.max_skills_per_import} 個
-            Skill（被拒的不算），超過就整批不匯入。
-          </li>
-        </>
+    <>
+      {source === "url" && (
+        <p className="field" key="url" ref={field}>
+          <label htmlFor="skill-import-url">URL</label>
+          {refusalMessage}
+          <input
+            id="skill-import-url"
+            type="url"
+            required
+            value={url}
+            aria-invalid={refusal ? true : undefined}
+            aria-describedby={refusal ? "import-refusal" : undefined}
+            onChange={(event) => onURLChange(event.target.value)}
+          />
+        </p>
       )}
-      <li>
-        zip 的最上層（或單一頂層資料夾）可以是一個 Skill（有 <code>SKILL.md</code>）、一個 Agent
-        Plugin（有 <code>plugin.json</code>，Skill 放在 <code>skills/</code> 底下），或一棵含多個
-        Skill 資料夾的目錄。
-      </li>
-      <li>
-        每個 <code>SKILL.md</code> 的 frontmatter 都要有 <code>name</code> 與{" "}
-        <code>description</code>——名稱、描述與 License 都從那裡讀，不必在這一頁手打。
-      </li>
-    </ul>
+      <p
+        className="field"
+        hidden={source !== "upload"}
+        ref={source === "upload" ? field : undefined}
+      >
+        <label htmlFor="skill-import-file">小工具 zip</label>
+        {source === "upload" && refusalMessage}
+        <input
+          id="skill-import-file"
+          type="file"
+          required
+          disabled={source !== "upload"}
+          accept=".zip,application/zip"
+          aria-invalid={source === "upload" && refusal ? true : undefined}
+          aria-describedby={source === "upload" && refusal ? "import-refusal" : undefined}
+          onChange={(event) => onFileChange(event.target.files?.[0])}
+        />
+      </p>
+    </>
   );
 }
 
-function ImportOutcome({ result }: { result: ImportResult }) {
+function ImportRules({
+  limits,
+  rules,
+}: {
+  limits: ReturnType<typeof useSkillImportLimits>;
+  rules: SkillImportLimits | undefined;
+}) {
+  return (
+    <section className="import-rules" aria-labelledby="import-rules-title">
+      <p className="page-eyebrow">Static inspection</p>
+      <h2 id="import-rules-title" tabIndex={-1}>
+        匯入前檢查
+      </h2>
+      <p>套件只會做靜態檢查；匯入期間不執行其中的 Script。</p>
+      {limits.fetchStatus !== "idle" && (
+        <p role="status">
+          {limits.fetchStatus === "paused" ? "等待連線以讀取匯入限制…" : "正在讀取匯入限制…"}
+        </p>
+      )}
+      <ReadFailure
+        error={limits.error}
+        what="匯入限制"
+        retry={() => void limits.refetch()}
+        retrying={limits.fetchStatus !== "idle"}
+        focusTarget="import-rules-title"
+      >
+        <p role="alert">無法讀取匯入限制。請重新讀取後再送出。</p>
+      </ReadFailure>
+      <ul className="note">
+        {rules && (
+          <li>
+            {rules.allowed_hosts.length === 0
+              ? "這個部署不接受網址匯入，請改用上傳 zip。"
+              : `來源限 ${rules.allowed_hosts.join("、")}，其他網域一律拒絕。`}
+          </li>
+        )}
+        <li>網址必須是 https，而且不得帶帳號密碼、查詢字串或錨點。</li>
+        {rules && (
+          <>
+            <li>
+              zip 最大 {mb(rules.max_zip_bytes)}，解壓後總量最大 {mb(rules.max_unpacked_bytes)}
+              ；最多 {rules.max_files} 個檔案、 單一檔案最大 {mb(rules.max_file_bytes)}、路徑最深{" "}
+              {rules.max_path_depth} 層。
+            </li>
+            <li>
+              一次匯入最多建立 {rules.max_skills_per_import} 個
+              Skill（被拒的不算），超過就整批不匯入。
+            </li>
+          </>
+        )}
+        <li>
+          zip 的最上層（或單一頂層資料夾）可以是一個 Skill（有 <code>SKILL.md</code>）、一個 Agent
+          Plugin（有 <code>plugin.json</code>，Skill 放在 <code>skills/</code> 底下），或一棵含多個
+          Skill 資料夾的目錄。
+        </li>
+        <li>
+          每個 <code>SKILL.md</code> 的 frontmatter 都要有 <code>name</code> 與{" "}
+          <code>description</code>。名稱、描述與 License 由套件讀取，不必在這一頁手打。
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function ImportSubmission({
+  source,
+  current,
+}: {
+  source: ImportSource | undefined;
+  current: boolean;
+}) {
+  if (!source) return null;
+  return (
+    <p className="note">
+      這次提交的來源：<code>{importSourceLabel(source)}</code>。
+      {!current && <span>目前選擇的來源已有變更，尚未送出目前的來源。</span>}
+    </p>
+  );
+}
+
+function ImportOutcome({
+  result,
+  source,
+  current,
+  onResultTarget,
+}: {
+  result: ImportResult;
+  source: ImportSource | undefined;
+  current: boolean;
+  onResultTarget: (element: HTMLElement | null) => void;
+}) {
   return (
     <>
-      <div role="status" className="notice notice-success">
+      <div ref={onResultTarget} tabIndex={-1} role="status" className="notice notice-success">
         <p>
           匯入完成，這個來源帶進 {result.skills.length} 個小工具。
           {result.plugin && (
@@ -336,6 +443,7 @@ function ImportOutcome({ result }: { result: ImportResult }) {
             </>
           )}
         </p>
+        <ImportSubmission source={source} current={current} />
         {result.plugin && (
           <p className="note">
             整個 Plugin 以原樣存成一份套件，Plugin 裡的每個小工具都指向它，但
@@ -389,6 +497,7 @@ function SkillOutcome({ skill }: { skill: ImportedSkill }) {
         <Link
           to="/skills/$skillId/versions/$versionId"
           params={{ skillId: skill.skill_id, versionId: skill.version_id }}
+          tabIndex={0}
         >
           開啟 v{skill.version_number} 並繼續驗證
         </Link>

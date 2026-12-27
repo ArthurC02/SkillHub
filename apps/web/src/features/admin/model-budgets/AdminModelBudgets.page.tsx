@@ -7,9 +7,11 @@ import { Timestamp } from "../../../shared/ui/Timestamp";
 import { AdminPage } from "../components/AdminPage";
 import { ActionForm } from "../components/ActionForm";
 import { useSettingDraft } from "../components/useSettingDraft";
+import { labelFor } from "../admin.model";
 
 const CALL_NAMES: Record<string, string> = {
   "match-reasons": "搜尋結果的推薦理由",
+  "analyze-intent": "搜尋意圖分析",
   "enrich-skill": "匯入時的小工具摘要增強",
   "generate-skill": "從描述生成小工具",
   "suggest-criteria": "建議驗收條件",
@@ -21,7 +23,6 @@ type CompletedChange = {
   kind: string;
   name: string;
   seconds: number | null;
-  defaultSeconds: number;
 };
 type BudgetRowProps = {
   budget: ModelCallBudget;
@@ -29,7 +30,12 @@ type BudgetRowProps = {
   onDraftChange: () => void;
 };
 
+function withinReportedRange(value: number, budget: ModelCallBudget) {
+  return Number.isInteger(value) && value >= budget.min_seconds && value <= budget.max_seconds;
+}
+
 function BudgetSummary({ budget, name }: { budget: ModelCallBudget; name: string }) {
+  const outsideRange = budget.seconds !== null && !withinReportedRange(budget.seconds, budget);
   return (
     <>
       <p>
@@ -39,13 +45,20 @@ function BudgetSummary({ budget, name }: { budget: ModelCallBudget; name: string
         <span className={budget.seconds === null ? "badge" : "badge badge-warning"}>
           {budget.seconds === null
             ? `目前：預設 ${budget.default_seconds} 秒`
-            : `目前：${budget.seconds} 秒（已調整）`}
+            : outsideRange
+              ? `已儲存：${budget.seconds} 秒（超出目前可設定範圍）`
+              : `目前：${budget.seconds} 秒（已調整）`}
         </span>
       </p>
       <p className="note">
         {budget.seconds !== null && `程式預設：${budget.default_seconds} 秒；`}
         可設定範圍：{budget.min_seconds}～{budget.max_seconds} 秒。
       </p>
+      {outsideRange && (
+        <p className="notice notice-warning">
+          原設定已超出目前可設定範圍。請調整秒數或恢復程式預設。
+        </p>
+      )}
       {budget.seconds !== null && (
         <>
           <p>理由：{budget.reason}</p>
@@ -61,7 +74,7 @@ function BudgetSummary({ budget, name }: { budget: ModelCallBudget; name: string
 }
 
 function BudgetRow({ budget, onCompleted, onDraftChange }: BudgetRowProps) {
-  const name = CALL_NAMES[budget.kind] ?? budget.kind;
+  const name = labelFor(budget.kind, CALL_NAMES);
   const currentSeconds = budget.seconds ?? budget.default_seconds;
   const draft = useSettingDraft(currentSeconds, false);
   const editableSeconds = draft.value;
@@ -69,8 +82,7 @@ function BudgetRow({ budget, onCompleted, onDraftChange }: BudgetRowProps) {
   const clear = useModelBudgetChange("DELETE");
   const busy = set.isPending || clear.isPending;
   const wanted = Number(editableSeconds);
-  const inRange =
-    Number.isInteger(wanted) && wanted >= budget.min_seconds && wanted <= budget.max_seconds;
+  const inRange = withinReportedRange(wanted, budget);
   const restoreBlockedReason = clear.isSuccess
     ? "這筆恢復請求已完成；請核對上方目前值。"
     : set.isPending
@@ -106,7 +118,6 @@ function BudgetRow({ budget, onCompleted, onDraftChange }: BudgetRowProps) {
                     kind: budget.kind,
                     name,
                     seconds: wanted,
-                    defaultSeconds: budget.default_seconds,
                   });
                 },
               },
@@ -130,8 +141,7 @@ function BudgetRow({ budget, onCompleted, onDraftChange }: BudgetRowProps) {
             />
             {!inRange && (
               <p id={`admin-budget-${budget.kind}-range`} className="note">
-                要填 {budget.min_seconds} 到 {budget.max_seconds} 之間的整數秒。上限是程式裡的
-                deadline 扣掉安全邊界，超過它平台會比模型服務先放棄等待。
+                要填 {budget.min_seconds} 到 {budget.max_seconds} 之間的整數秒。
               </p>
             )}
           </div>
@@ -158,7 +168,6 @@ function BudgetRow({ budget, onCompleted, onDraftChange }: BudgetRowProps) {
                       kind: budget.kind,
                       name,
                       seconds: null,
-                      defaultSeconds: budget.default_seconds,
                     });
                   },
                 },
@@ -179,8 +188,11 @@ function completedMessage(
 ) {
   if (fetching) return "正在重新讀取目前設定。";
   if (error) return "目前設定暫時無法重新讀取，請稍後核對。";
+  if (current && current.seconds !== null && !withinReportedRange(current.seconds, current)) {
+    return `重新讀取的設定 ${current.seconds} 秒超出目前可設定範圍 ${current.min_seconds}～${current.max_seconds} 秒。請調整秒數或恢復程式預設。`;
+  }
   if (current?.seconds === completed.seconds) {
-    return `目前顯示${completed.seconds === null ? "程式預設" : "設定"} ${completed.seconds ?? completed.defaultSeconds} 秒；下次呼叫平台會送出此值，模型服務可能採用更短的上限。`;
+    return `目前顯示${completed.seconds === null ? "程式預設" : "設定"} ${completed.seconds ?? current.default_seconds} 秒；下次呼叫平台會送出此值，模型服務可能採用更短的上限。`;
   }
   if (current) {
     return `重新讀取仍顯示 ${current.seconds === null ? `程式預設 ${current.default_seconds}` : current.seconds} 秒；請重新整理確認。`;
@@ -194,23 +206,44 @@ export function AdminModelBudgets() {
   const result = useRef<HTMLParagraphElement>(null);
   const current = budgets.data?.budgets.find((budget) => budget.kind === completed?.kind);
   const verified =
-    completed && !budgets.isFetching && !budgets.error && current?.seconds === completed.seconds;
+    completed &&
+    !budgets.isFetching &&
+    !budgets.error &&
+    current?.seconds === completed.seconds &&
+    (current.seconds === null || withinReportedRange(current.seconds, current));
 
   useEffect(() => {
-    if (completed) result.current?.focus();
+    if (completed) {
+      result.current?.focus();
+      result.current?.scrollIntoView?.({ block: "center" });
+    }
   }, [completed]);
 
   return (
     <AdminPage heading="模型呼叫逾時">
       <p className="note">
-        每一種模型呼叫最多可以跑多久。改了之後平台會把這個秒數一起送給模型服務，模型服務只會採用比它自己上限更短的那一個。
+        每一種模型呼叫最多可以跑多久。設定在目前可設定範圍內時，平台會把秒數一起送給模型服務；模型服務可能採用更短的上限。
         上限由程式決定，這裡只能在上限以內調整。
       </p>
-      {budgets.isPending && <Loading what="模型呼叫逾時" />}
-      <ReadFailure error={budgets.error} what="模型呼叫逾時">
+      {budgets.isPending && (
+        <Loading what="模型呼叫逾時" paused={budgets.fetchStatus === "paused"} />
+      )}
+      <ReadFailure
+        error={budgets.error}
+        what="模型呼叫逾時"
+        paused={budgets.fetchStatus === "paused"}
+      >
         <p role="alert">暫時無法讀取模型呼叫逾時。</p>
-        <button type="button" disabled={budgets.isFetching} onClick={() => void budgets.refetch()}>
-          {budgets.isFetching ? "重新讀取中…" : "再試一次"}
+        <button
+          type="button"
+          disabled={budgets.isFetching || budgets.fetchStatus === "paused"}
+          onClick={() => void budgets.refetch()}
+        >
+          {budgets.fetchStatus === "paused"
+            ? "等待連線…"
+            : budgets.isFetching
+              ? "重新讀取中…"
+              : "再試一次"}
         </button>
       </ReadFailure>
       {completed && (
@@ -232,6 +265,7 @@ export function AdminModelBudgets() {
             showWhenIdle
             updatedAt={budgets.dataUpdatedAt}
             fetching={budgets.isFetching}
+            paused={budgets.fetchStatus === "paused"}
             refetch={budgets.refetch}
             subject="逾時設定"
           />

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import type { SkillGovernance } from "../../admin.service";
+import { labelFor } from "../../admin.model";
 import { Timestamp } from "../../../../shared/ui/Timestamp";
 
 const REDISTRIBUTION: Record<string, string> = {
@@ -44,9 +45,7 @@ export function GovernanceRow({
             ? `受限展示：${skill.access_restriction === "license-review" ? "授權審查中" : `其他原因（${skill.access_restriction}）`}`
             : "沒有受限"}
         </span>{" "}
-        <span className="badge">
-          再散布：{REDISTRIBUTION[skill.redistribution] ?? skill.redistribution}
-        </span>{" "}
+        <span className="badge">再散布：{labelFor(skill.redistribution, REDISTRIBUTION)}</span>{" "}
         {skill.deleted_at && <span className="badge badge-unverified">擁有者已刪除</span>}
       </p>
       {skill.deleted_at && (

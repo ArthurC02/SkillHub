@@ -59,7 +59,7 @@ export function ConfirmDelete({
         type="button"
         className="destructive"
         autoFocus
-        aria-describedby={scopeId}
+        aria-describedby={disabled && disabledReasonId ? `${scopeId} ${disabledReasonId}` : scopeId}
         disabled={pending || disabled}
         onClick={onConfirm}
       >

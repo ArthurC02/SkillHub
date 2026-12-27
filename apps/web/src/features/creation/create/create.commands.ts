@@ -89,7 +89,7 @@ export function useCreationAttempt() {
   const [error, setError] = useState<unknown>(),
     [busy, setBusy] = useState(false);
   const [lastAttempt, setLastAttempt] = useState<Attempt>();
-  const attempt = async (retryAs: Attempt, work: () => Promise<void>) => {
+  const attempt = async (retryAs: Attempt, work: () => Promise<unknown>) => {
     setBusy(true);
     setError(undefined);
     try {

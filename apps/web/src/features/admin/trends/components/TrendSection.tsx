@@ -29,8 +29,8 @@ export function TrendSection<B extends DailyCount, T extends Trend<B>>({
       <h2 id={id} tabIndex={-1}>
         {heading}
       </h2>
-      {query.isPending && <Loading what={heading} />}
-      <ReadFailure error={query.error} what={heading}>
+      {query.isPending && <Loading what={heading} paused={query.fetchStatus === "paused"} />}
+      <ReadFailure error={query.error} what={heading} paused={query.fetchStatus === "paused"}>
         <p role="alert">
           暫時無法讀取{heading}。{query.data && "先前載入的趨勢已隱藏；"}請用上方的按鈕重新整理。
         </p>

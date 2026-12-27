@@ -40,6 +40,7 @@ let root: Root;
 const scrollIntoView = HTMLElement.prototype.scrollIntoView;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   HTMLElement.prototype.scrollIntoView = vi.fn();
   queryClient.clear();
   container = document.createElement("div");
@@ -60,22 +61,22 @@ function json(body: unknown, status = 200) {
   );
 }
 
-async function render() {
+async function render(versionId = VERSION, settled = () => text().includes("上傳新版本")) {
   await act(async () => {
     root = createRoot(container);
     root.render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
-          <VersionUpload skillId={SKILL} versionId={VERSION} contextConfirmed />
+          <VersionUpload skillId={SKILL} versionId={versionId} contextConfirmed />
         </QueryClientProvider>
       </StrictMode>,
     );
   });
-  await waitFor(() => text().includes("上傳新版本"));
+  await waitFor(settled);
 }
 
 function waitFor(done: () => boolean, timeoutMs = DEFAULT_WAIT_MS) {
-  return pollUntil(done, () => container.textContent, timeoutMs);
+  return pollUntil(done, () => container.textContent, timeoutMs, { flushBeforeFirstCheck: true });
 }
 
 const text = () => container.textContent ?? "";
@@ -139,6 +140,62 @@ test.each([401, 503])(
     expect(writes).toBe(0);
   },
 );
+
+test.each([false, true])(
+  "version UUID upload upper=%s keeps the form for the same visible version",
+  async (upper) => {
+    const version = "cd12ab34-ef56-4789-8abc-000000000002";
+    stubOwner(() => json({ error: "not sent" }, 500));
+    const previousFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+      String(input).endsWith("/versions") && init?.method !== "POST"
+        ? json({
+            versions: [
+              {
+                ...SKILL_VERSIONS.versions[0],
+                version_id: upper ? version : version.toUpperCase(),
+              },
+            ],
+          })
+        : previousFetch(input, init),
+    );
+    await render(upper ? version.toUpperCase() : version, () => queryClient.isFetching() === 0);
+    await waitFor(() => queryClient.isFetching() === 0);
+    expect(container.querySelector("#skill-version-file")).not.toBeNull();
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(
+      false,
+    );
+  },
+);
+
+test("version UUID upload result keeps its form before the new version appears in the list", async () => {
+  const version = "cd12ab34-ef56-4789-8abc-000000000003";
+  stubOwner(() =>
+    json({
+      skill_id: SKILL,
+      version_id: version,
+      version_number: 3,
+      content_hash: "sha256:three",
+      duplicate: false,
+      findings: { errors: [], warnings: [], infos: [] },
+    }),
+  );
+  await render();
+  await submitUpload();
+  await waitFor(() => text().includes("已存成 v3"));
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <VersionUpload skillId={SKILL} versionId={version.toUpperCase()} contextConfirmed />
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );
+  expect(text()).toContain("已存成 v3");
+  expect(container.querySelector("#skill-version-file")).not.toBeNull();
+  expect(container.querySelector(`a[href="/skills/${SKILL}/versions/${version}"]`)).not.toBeNull();
+});
 
 test("丙-151: 422 兩條 finding 的中文訊息都渲染，且不出現 Unprocessable Entity", async () => {
   stubOwner(() =>

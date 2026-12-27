@@ -38,6 +38,89 @@ async function type(selector: string, value: string) {
   return input;
 }
 
+test.each([
+  {
+    name: "a changed reason",
+    target: "node-1",
+    note: "updated reason",
+    sentNote: "updated reason",
+    confirmed: false,
+  },
+  { name: "a blank reason", target: "node-1", note: "  ", sentNote: null, confirmed: false },
+  {
+    name: "a trim-equivalent reason",
+    target: "node-1",
+    note: " reason ",
+    sentNote: "reason",
+    confirmed: true,
+  },
+  {
+    name: "a changed target",
+    target: "node-2",
+    note: "reason",
+    sentNote: "reason",
+    confirmed: false,
+  },
+])("ActionForm confirmation tracks $name without losing the draft", async (scenario) => {
+  const send = vi.fn();
+  function Harness() {
+    const [target, setTarget] = useState("node-1");
+    return (
+      <ActionForm
+        id="decision"
+        submitLabel="執行"
+        confirmationLabel="確認執行"
+        confirmationScope={`本次處理 ${target}，其他對象不受影響。`}
+        contextKey={target}
+        pending={false}
+        error={undefined}
+        onSubmit={(note) => send({ target, note })}
+      >
+        <input id="subject" value={target} onChange={(event) => setTarget(event.target.value)} />
+      </ActionForm>
+    );
+  }
+  await act(async () => root.render(<Harness />));
+  const button = (name: string) =>
+    Array.from(container.querySelectorAll("button")).find((b) => b.textContent === name);
+  const note = await type("#decision-note", "reason");
+  await act(async () => button("執行")!.click());
+  expect(button("確認執行")).toBe(document.activeElement);
+  expect(button("確認執行")?.getAttribute("aria-describedby")).toBe("decision-scope");
+  expect(send).not.toHaveBeenCalled();
+
+  const editing = scenario.target === "node-1" ? note : container.querySelector("#subject")!;
+  await act(async () => (editing as HTMLElement).focus());
+  await type("#subject", scenario.target);
+  await type("#decision-note", scenario.note);
+  expect(Boolean(button("確認執行"))).toBe(scenario.confirmed);
+  expect(button(scenario.confirmed ? "確認執行" : "執行")?.disabled).toBe(
+    scenario.sentNote === null,
+  );
+  expect(note.value).toBe(scenario.note);
+  expect(container.querySelector<HTMLInputElement>("#subject")?.value).toBe(scenario.target);
+  expect(document.activeElement).toBe(editing);
+  await act(async () =>
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(send).not.toHaveBeenCalled();
+  if (scenario.sentNote === null) {
+    expect(button("執行")?.getAttribute("aria-describedby")).toBe("decision-why");
+    expect(container.querySelector("#decision-why")?.textContent).toBe(
+      "「執行」要等上面的欄位都填好。",
+    );
+    return;
+  }
+  if (!scenario.confirmed) await act(async () => button("執行")!.click());
+  expect(container.querySelector("#decision-scope")?.textContent).toBe(
+    `本次處理 ${scenario.target}，其他對象不受影響。`,
+  );
+  await act(async () => button("確認執行")!.click());
+  expect(send.mock.calls).toEqual([[{ target: scenario.target, note: scenario.sentNote }]]);
+});
+
 for (const scenario of [
   { name: "unmanaged", reveal: undefined, first: 1, next: 2 },
   { name: "parent-managed", reveal: false, first: 0, next: 0 },

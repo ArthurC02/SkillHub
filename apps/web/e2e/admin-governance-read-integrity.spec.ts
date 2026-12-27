@@ -5,6 +5,34 @@ import { ADMIN_SKILLS } from "../src/testing/fixtures/platform";
 import { stubPlatform } from "./stub";
 
 const SKILL = ADMIN_SKILLS.skills[0];
+
+test("unknown record labels keep governance status and verdict separate", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await stubPlatform(page);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) writes.push(request.url());
+  });
+  await page.route("**/admin/skills?*", (route) => {
+    if (route.request().isNavigationRequest()) return route.fallback();
+    return route.fulfill({ json: { skills: [{ ...SKILL, redistribution: "__proto__" }] } });
+  });
+  await page.goto(`/admin/skills?q=${SKILL.skill_id}`);
+  await expect(page.getByText("再散布：__proto__", { exact: true })).toBeVisible();
+  await expect(page.getByText(SKILL.name, { exact: true }).first()).toBeVisible();
+  await page.locator("#admin-skill-redistribution summary").click();
+  await expect(page.locator("#admin-redistribution-value")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "送出判定", exact: true })).toBeDisabled();
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("unknown-governance-label-phone.png"),
+    fullPage: false,
+  });
+});
+
 const BAD: [string, unknown][] = [
   ["null", null],
   ["string list", { skills: "" }],

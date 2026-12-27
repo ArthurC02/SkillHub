@@ -160,14 +160,14 @@ func TestWorkerReferenceContentIsTheFullReferencesContentAndRefusesAMissingPacka
 	if err != nil {
 		t.Fatal(err)
 	}
-	content, err := svc.ReadReferenceContent(context.Background(), shelf.ws, shelf.skills[0], shelf.versions[0])
+	content, err := svc.ModelReads.ReferenceContent(context.Background(), shelf.ws, shelf.skills[0], shelf.versions[0])
 	if err != nil || content != full || !strings.Contains(content.SkillMD, "Just prose.") {
 		t.Errorf("content = %+v err=%v, want the full reference's %+v", content, err, full)
 	}
-	if _, err := svc.ReadReferenceContent(context.Background(), shelf.ws, shelf.skills[1], ""); err == nil {
+	if _, err := svc.ModelReads.ReferenceContent(context.Background(), shelf.ws, shelf.skills[1], ""); err == nil {
 		t.Error("a reference whose package is missing was read")
 	}
-	if _, err := svc.ReadReferenceContent(context.Background(), shelf.ws, "not-a-uuid", ""); !errors.Is(err, creation.ErrInvalidCommand) {
+	if _, err := svc.ModelReads.ReferenceContent(context.Background(), shelf.ws, "not-a-uuid", ""); !errors.Is(err, creation.ErrInvalidCommand) {
 		t.Errorf("malformed id: err=%v, want ErrInvalidCommand", err)
 	}
 }

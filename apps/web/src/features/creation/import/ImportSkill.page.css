@@ -96,6 +96,14 @@
   margin-block: 0 16px;
 }
 
+.import-source .field[hidden] {
+  display: none;
+}
+
+.import-refusal {
+  overflow-wrap: anywhere;
+}
+
 .import-source .field > input:not([type="radio"]) {
   width: 100%;
 }

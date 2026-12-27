@@ -1,8 +1,9 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../../core/api/queryClient";
+import { queryKeys } from "../../../core/api/queryKeys";
 import { DatasetUpload } from "./DatasetUpload.page";
 import { pollUntil } from "../../../testing/poll";
 import { ME } from "../../../testing/fixtures/platform";
@@ -17,6 +18,7 @@ let calls: string[];
 
 beforeEach(() => {
   queryClient.clear();
+  onlineManager.setOnline(true);
   calls = [];
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -26,6 +28,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -36,10 +39,18 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => ({ version: VERSION }),
 }));
 
-function platform(totalBytes: number, fileCount: number) {
+function platform(
+  totalBytes: number,
+  fileCount: number,
+  fault?: { path: string; active: boolean; testCaseName: string },
+) {
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const path = String(input).replace(/^https?:\/\/[^/]+/, "");
     calls.push(`${init?.method ?? "GET"} ${path}`);
+    if (fault?.active && path === fault.path) {
+      fault.active = false;
+      return json({ error: "temporary read failure" }, 503);
+    }
     if (path === "/me") return json(ME);
     if (path === "/test-cases/limits") {
       return json({
@@ -55,9 +66,10 @@ function platform(totalBytes: number, fileCount: number) {
       return json({
         test_case_id: TEST_CASE,
         skill_id: SKILL,
-        name: "預算邊界",
+        name: fault?.testCaseName ?? "預算邊界",
         user_prompt: "處理資料",
         acceptance_criteria: [],
+        simulated_user_facts: [],
         created_at: "2026-08-01T00:00:00Z",
         updated_at: "2026-08-01T00:00:00Z",
       });
@@ -89,10 +101,10 @@ function platform(totalBytes: number, fileCount: number) {
   });
 }
 
-function json(body: unknown) {
+function json(body: unknown, status = 200) {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
-      status: 200,
+      status,
       headers: { "Content-Type": "application/json" },
     }),
   );
@@ -127,6 +139,66 @@ async function chooseAndUpload(size: number) {
   if (!button) throw new Error("the page never rendered an upload button");
   await act(async () => button.click());
 }
+
+test("a cached test case read error waits while its offline retry is paused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const path = `/test-cases/${TEST_CASE}`;
+  const fault = { path, active: false, testCaseName: "initial dataset case" };
+  platform(0, 0, fault);
+  await renderPage();
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.status === "success" &&
+      container.textContent?.includes("initial dataset case") === true,
+    () => container.textContent,
+    2_000,
+  );
+  const readsBeforeError = calls.filter((call) => call === `GET ${path}`).length;
+  expect(readsBeforeError).toBeGreaterThan(0);
+
+  fault.active = true;
+  await act(async () =>
+    queryClient.refetchQueries({ queryKey: queryKeys.testCases.detail(TEST_CASE) }),
+  );
+  await pollUntil(
+    () => queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.status === "error",
+    () => container.textContent,
+    2_000,
+  );
+  expect(queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.data).toBeDefined();
+  const readsAfterError = calls.filter((call) => call === `GET ${path}`).length;
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () =>
+    queryClient.refetchQueries({ queryKey: queryKeys.testCases.detail(TEST_CASE) }),
+  );
+  const waiting = "等待連線以重新讀取測試題；恢復連線後會繼續讀取。";
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.fetchStatus === "paused" &&
+      container.textContent?.includes(waiting) === true,
+    () =>
+      `${JSON.stringify(queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE)))}; ${container.textContent}`,
+    2_000,
+  );
+  expect(container.textContent).toContain("暫時無法讀取測試題");
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls.filter((call) => call === `GET ${path}`)).toHaveLength(readsAfterError);
+  expect(calls.every((call) => call.startsWith("GET "))).toBe(true);
+
+  fault.testCaseName = "recovered dataset case";
+  await act(async () => onlineManager.setOnline(true));
+  await pollUntil(
+    () =>
+      queryClient.getQueryState(queryKeys.testCases.detail(TEST_CASE))?.status === "success" &&
+      container.textContent?.includes("recovered dataset case") === true &&
+      !container.textContent?.includes(waiting),
+    () => container.textContent,
+    2_000,
+  );
+  expect(calls.filter((call) => call === `GET ${path}`).length).toBeGreaterThan(readsAfterError);
+  expect(calls.every((call) => call.startsWith("GET "))).toBe(true);
+});
 
 test("a file that cannot fit is refused without the bytes ever leaving the browser", async () => {
   platform(9_500, 1);

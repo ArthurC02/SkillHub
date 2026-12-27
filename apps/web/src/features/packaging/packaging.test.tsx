@@ -1,21 +1,25 @@
-import { StrictMode, act, type ReactNode } from "react";
+import { StrictMode, act, type ReactNode, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
 import { Downloads } from "./downloads/DownloadsSection";
 import { PackagingBlockedReason as PackagingBlockedReasonEnum } from "@skillhub/api-client-ts";
 import { PACKAGING_BLOCKED_LABEL, packagingGate } from "./packaging.model";
 import { Packaging } from "./build/Packaging.page";
-import { ME } from "../../testing/fixtures/platform";
+import { SkillVersionPicker } from "../skill/components/SkillVersionPicker";
+import { ME, PLUGIN_DOWNLOAD_ARTIFACT, SKILL_B } from "../../testing/fixtures/platform";
 import type { DownloadArtifact, PackagingBlockedReason } from "./packaging.service";
 import type { SkillDetail } from "../../core/api/types";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
+import { SessionNotReadyError } from "../../core/api/client";
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   queryClient.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -23,6 +27,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root?.unmount());
+  onlineManager.setOnline(true);
   container.remove();
   vi.unstubAllGlobals();
 });
@@ -66,13 +71,19 @@ vi.mock("@tanstack/react-router", async () => {
       to,
       params,
       search,
+      hash,
       children,
+      ref,
+      tabIndex,
+      target,
+      rel,
     }: {
       to: string;
       params?: Record<string, string>;
       search?: Record<string, string | undefined>;
       children?: unknown;
-    }) => {
+      hash?: string;
+    } & ComponentProps<"a">) => {
       const path = Object.entries(params ?? {}).reduce(
         (acc, [k, v]) => acc.replace(`$${k}`, v),
         to,
@@ -81,7 +92,17 @@ vi.mock("@tanstack/react-router", async () => {
       Object.entries(search ?? {}).forEach(([key, value]) => {
         if (value !== undefined) query.set(key, value);
       });
-      return <a href={`${path}${query.size ? `?${query}` : ""}`}>{children as never}</a>;
+      return (
+        <a
+          ref={ref}
+          tabIndex={tabIndex}
+          target={target}
+          rel={rel}
+          href={`${path}${query.size ? `?${query}` : ""}${hash ? `#${hash}` : ""}`}
+        >
+          {children as never}
+        </a>
+      );
     },
     useParams: () => ({ skillId: SKILL }),
     useSearch: () =>
@@ -295,12 +316,38 @@ function stubPlatform(
       );
     }
     if (url.includes("/packaging") && init?.method === "POST") {
-      return json({ ...artifact, duplicate: options.duplicate === true }, 201);
+      const request = JSON.parse(String(init.body));
+      return json(
+        {
+          ...artifact,
+          target: request.target,
+          includes_test_cases: request.include_test_cases,
+          duplicate: options.duplicate === true,
+        },
+        201,
+      );
     }
     if (url.includes(`/api/skills/${SKILL}`)) return json(options.skill ?? skill);
     return json({ error: "not found" }, 404);
   });
   return calls;
+}
+
+function trackPlatformRequests() {
+  stubPlatform();
+  const requests: { method: string; url: string }[] = [];
+  const respond = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({ method: init?.method ?? "GET", url: String(input) });
+    return respond(input, init);
+  });
+  return requests;
+}
+
+function cachePackagingContext() {
+  queryClient.setQueryData(queryKeys.me, ME);
+  queryClient.setQueryData(queryKeys.skills.embedded(SKILL), skill as unknown as SkillDetail);
+  queryClient.setQueryData(queryKeys.skills.versions(SKILL), VERSIONS);
 }
 
 async function render(node: ReactNode, settled: () => boolean) {
@@ -316,7 +363,7 @@ async function render(node: ReactNode, settled: () => boolean) {
 }
 
 function waitFor(done: () => boolean, timeoutMs = DEFAULT_WAIT_MS) {
-  return pollUntil(done, () => container.textContent, timeoutMs);
+  return pollUntil(done, () => container.textContent, timeoutMs, { flushBeforeFirstCheck: true });
 }
 
 function button(text: string): HTMLButtonElement | undefined {
@@ -330,6 +377,156 @@ const text = () => container.textContent ?? "";
 function occurrences(needle: string): number {
   return text().split(needle).length - 1;
 }
+
+test("a cold packaging target read waits offline and resumes when online", async () => {
+  const requests = trackPlatformRequests();
+  cachePackagingContext();
+  await act(async () => onlineManager.setOnline(false));
+
+  try {
+    await render(<Packaging />, () =>
+      text().includes("等待連線以讀取打包目標；恢復連線後會繼續讀取。"),
+    );
+
+    const targetState = queryClient.getQueryState(queryKeys.packaging.targets);
+    expect(targetState?.fetchStatus).toBe("paused");
+    expect(container.querySelector('input[name="packaging-target"]')).toBeNull();
+    expect(
+      queryClient.getQueryState(queryKeys.packaging.preview(SKILL, VERSION, "", false))
+        ?.fetchStatus,
+    ).toBe("idle");
+    expect(text()).not.toContain("計算這些設定會產生什麼");
+    expect(button("建立下載套件")?.disabled).toBe(true);
+    expect(requests.filter((request) => request.url.includes("/packaging/targets"))).toHaveLength(
+      0,
+    );
+    expect(requests.filter((request) => request.url.includes("/packaging/preview"))).toHaveLength(
+      0,
+    );
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(queryKeys.packaging.targets)?.fetchStatus === "idle" &&
+        text().includes("標準 Agent 小工具套件"),
+    );
+    const targetInput = container.querySelector<HTMLInputElement>('input[name="packaging-target"]');
+    expect(targetInput).not.toBeNull();
+    await act(async () => targetInput?.click());
+    const previewKey = queryKeys.packaging.preview(SKILL, VERSION, "standard", false);
+    await waitFor(
+      () =>
+        queryClient.getQueryState(previewKey)?.fetchStatus === "idle" &&
+        queryClient.getQueryState(previewKey)?.status === "success" &&
+        text().includes("這些設定可以打包。"),
+    );
+    expect(button("建立下載套件")?.disabled).toBe(false);
+    expect(text()).not.toContain("等待連線以讀取打包目標；恢復連線後會繼續讀取。");
+    expect(requests.filter((request) => request.url.includes("/packaging/targets"))).toHaveLength(
+      1,
+    );
+    expect(requests.filter((request) => request.url.includes("/packaging/preview"))).toHaveLength(
+      1,
+    );
+    expect(requests.some((request) => request.method !== "GET")).toBe(false);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("a paused cached target refresh hides the old preview and disables building", async () => {
+  const requests = trackPlatformRequests();
+  await render(<Packaging />, () => text().includes("這些設定可以打包。"));
+  const targetInput = container.querySelector<HTMLInputElement>('input[name="packaging-target"]');
+  expect(targetInput).not.toBeNull();
+  await act(async () => targetInput?.click());
+  const previewKey = queryKeys.packaging.preview(SKILL, VERSION, "standard", false);
+  await waitFor(() => queryClient.getQueryState(previewKey)?.status === "success");
+  expect(button("建立下載套件")?.disabled).toBe(false);
+  expect(text()).toContain("保留期限");
+
+  try {
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: queryKeys.packaging.targets, type: "active" });
+    });
+    await waitFor(
+      () => queryClient.getQueryState(queryKeys.packaging.targets)?.fetchStatus === "paused",
+    );
+    await waitFor(() => text().includes("等待連線…"));
+
+    expect(button("建立下載套件")?.disabled).toBe(true);
+    expect(targetInput?.disabled).toBe(true);
+    expect(text()).not.toContain("這些設定可以打包。");
+    expect(text()).not.toContain("保留期限");
+    expect(requests.filter((request) => request.url.includes("/packaging/targets"))).toHaveLength(
+      1,
+    );
+    expect(requests.some((request) => request.method !== "GET")).toBe(false);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(queryKeys.packaging.targets)?.fetchStatus === "idle" &&
+        queryClient.getQueryState(previewKey)?.status === "success" &&
+        text().includes("這些設定可以打包。"),
+    );
+    expect(targetInput?.disabled).toBe(false);
+    expect(button("建立下載套件")?.disabled).toBe(false);
+    expect(text()).not.toContain("等待連線以重新確認打包目標，暫時不能更換目標。");
+    expect(requests.filter((request) => request.url.includes("/packaging/targets"))).toHaveLength(
+      2,
+    );
+    expect(requests.some((request) => request.method !== "GET")).toBe(false);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("a paused cached preview hides its report and retention until it is confirmed again", async () => {
+  const requests = trackPlatformRequests();
+  await render(<Packaging />, () => text().includes("這些設定可以打包。"));
+  const targetInput = container.querySelector<HTMLInputElement>('input[name="packaging-target"]');
+  expect(targetInput).not.toBeNull();
+  await act(async () => targetInput?.click());
+  const previewKey = queryKeys.packaging.preview(SKILL, VERSION, "standard", false);
+  await waitFor(() => queryClient.getQueryState(previewKey)?.status === "success");
+  expect(text()).toContain("保留期限");
+
+  try {
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: previewKey, type: "active" });
+    });
+    await waitFor(() => queryClient.getQueryState(previewKey)?.fetchStatus === "paused");
+    await waitFor(() => text().includes("等待連線以重新確認打包預覽，暫時不能建立套件。"));
+
+    expect(queryClient.getQueryState(queryKeys.packaging.targets)?.fetchStatus).toBe("idle");
+    expect(button("建立下載套件")?.disabled).toBe(true);
+    expect(text()).not.toContain("這些設定可以打包。");
+    expect(text()).not.toContain("保留期限");
+    expect(requests.filter((request) => request.url.includes("/packaging/preview"))).toHaveLength(
+      1,
+    );
+    expect(requests.some((request) => request.method !== "GET")).toBe(false);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(previewKey)?.fetchStatus === "idle" &&
+        text().includes("這些設定可以打包。"),
+    );
+    expect(button("建立下載套件")?.disabled).toBe(false);
+    expect(text()).not.toContain("等待連線以重新確認打包預覽，暫時不能建立套件。");
+    expect(text()).toContain("保留期限");
+    expect(requests.filter((request) => request.url.includes("/packaging/preview"))).toHaveLength(
+      2,
+    );
+    expect(requests.some((request) => request.method !== "GET")).toBe(false);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
 
 test("only `allowed` opens the packaging entry, and unknown is refused like blocked", () => {
   const detail = (over: Partial<SkillDetail>) => ({
@@ -468,6 +665,12 @@ test("a created package continues from the exact artifact and immutable version"
   await act(async () => button("建立下載套件")?.click());
   await waitFor(() => text().includes("套件已建立"));
 
+  const signature = Array.from(container.querySelectorAll("strong")).find(
+    (element) => element.textContent === "平台不為套件加上數位簽章，也不驗簽。",
+  );
+  expect(signature).toBeDefined();
+  expect(signature!.closest("details")).toBeNull();
+
   const links = Array.from(container.querySelectorAll("a"));
   expect(
     links.find((link) => link.textContent?.includes("回到這一版，繼續發佈"))?.getAttribute("href"),
@@ -475,6 +678,48 @@ test("a created package continues from the exact artifact and immutable version"
   expect(
     links.find((link) => link.textContent?.includes("在交付紀錄查看這一份"))?.getAttribute("href"),
   ).toBe(`/workspace/downloads?artifact=${ARTIFACT}`);
+});
+
+test("a quarantined receipt offers its record without promising a direct download", async () => {
+  stubBuild(ME, () =>
+    json(
+      {
+        ...artifact,
+        duplicate: false,
+        status: "quarantined",
+        servable: false,
+        serve_state: { value: "quarantined", label: "掃描中", note: "掃描完成前不提供下載。" },
+      },
+      201,
+    ),
+  );
+  await render(<Packaging />, () => text().includes("這些設定可以打包"));
+  await act(async () => button("建立下載套件")?.click());
+  await waitFor(() => text().includes("套件已建立"));
+  expect(container.querySelector(`a[href="/downloads/${ARTIFACT}/content"]`)).toBeNull();
+  expect(
+    container.querySelector(`a[href="/workspace/downloads?artifact=${ARTIFACT}"]`)?.textContent,
+  ).toBe("在交付紀錄查看這一份");
+  expect(text()).toContain("掃描中；目前不能下載。");
+});
+
+test("changing the draft version labels the previous receipt and retains its submitted version link", async () => {
+  stubPlatform();
+  await render(<Packaging />, () => text().includes("這些設定可以打包"));
+  await act(async () => button("建立下載套件")?.click());
+  await waitFor(() => text().includes("套件已建立"));
+  await act(async () => setSearch({ version: OLDER_VERSION }));
+  await waitFor(
+    () =>
+      container.querySelector<HTMLSelectElement>('select[id^="skill-version-"]')?.value ===
+      OLDER_VERSION,
+  );
+  expect(text()).toContain("這是上次提交的結果");
+  const continuation = Array.from(container.querySelectorAll("a")).find(
+    (link) => link.textContent === "回到這一版，繼續發佈",
+  );
+  expect(continuation?.getAttribute("href")).toBe(`/skills/${SKILL}/versions/${VERSION}`);
+  expect(container.querySelector(`a[href="/downloads/${ARTIFACT}/content"]`)).not.toBeNull();
 });
 
 test("DESIGN-012 the three compatibility axes are on the packaging page and stay apart", async () => {
@@ -727,7 +972,7 @@ test("WS-004 an expired package stays in the list, says it expired, and offers n
       downloads: [
         {
           ...artifact,
-          artifact_id: "expired-1",
+          artifact_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
           servable: false,
           serve_state: {
             value: "expired",
@@ -743,12 +988,70 @@ test("WS-004 an expired package stays in the list, says it expired, and offers n
   await render(<Downloads />, () => text().includes("csv-cleanup-v2.zip"));
 
   expect(text()).toContain("已過期");
-  expect(text()).toContain("檔案已刪除，這筆紀錄保留");
-  expect(occurrences("沒有這一筆")).toBe(1);
+  expect(text()).toContain("到期，不再提供下載，這筆紀錄保留");
+  expect(container.querySelector(".download-item")?.textContent).not.toContain("檔案已刪除");
+  expect(occurrences("到期紀錄仍保留")).toBe(1);
   const links = Array.from(container.querySelectorAll("a")).filter((a) =>
     (a.getAttribute("href") ?? "").includes("/content"),
   );
   expect(links).toHaveLength(1);
+});
+
+test.each([
+  ["standard", false, "標準套件"],
+  ["claude-code", false, "安裝設定（claude-code）"],
+  ["claude-agent-sdk", false, "安裝設定（claude-agent-sdk）"],
+  ["future-target", false, "future-target"],
+  ["constructor", false, "constructor"],
+  ["standard", true, "組合小工具（Plugin）"],
+] as const)(
+  "a %s artifact with Plugin %s has the readable kind %s",
+  async (target, plugin, label) => {
+    vi.stubGlobal("fetch", () =>
+      json({ downloads: [{ ...(plugin ? PLUGIN_DOWNLOAD_ARTIFACT : artifact), target }] }),
+    );
+    await render(<Downloads />, () => container.querySelectorAll(".download-item").length === 1);
+    expect(container.querySelector(".download-item .badge")?.textContent).toBe(label);
+  },
+);
+
+test("readable artifact kinds keep the exact target identifier in advanced information", async () => {
+  vi.stubGlobal("fetch", () => json({ downloads: [PLUGIN_DOWNLOAD_ARTIFACT] }));
+  await render(<Downloads />, () => container.querySelectorAll(".download-item").length === 1);
+  const target = Array.from(container.querySelectorAll(".download-item details li")).find((item) =>
+    item.textContent?.includes("打包目標識別碼：standard"),
+  );
+  expect(target).toBeDefined();
+  expect(target!.closest("details")).not.toBeNull();
+});
+
+test("a Plugin download explains its members without promising a whole-package installation file", async () => {
+  vi.stubGlobal("fetch", () => json({ downloads: [PLUGIN_DOWNLOAD_ARTIFACT] }));
+  await render(<Downloads />, () => container.querySelectorAll(".download-item").length === 1);
+  expect(text()).toContain("成員位於 skills/");
+  expect(text()).toContain("沒有整包的 INSTALL.md");
+  expect(text()).not.toContain("單一小工具：依套件內的 INSTALL.md 安裝");
+});
+
+test("mixed downloads explain both installation paths once without hiding their trust limits", async () => {
+  vi.stubGlobal("fetch", () =>
+    json({
+      downloads: [
+        artifact,
+        PLUGIN_DOWNLOAD_ARTIFACT,
+        { ...PLUGIN_DOWNLOAD_ARTIFACT, artifact_id: "66666666-6666-4666-8666-666666666666" },
+      ],
+    }),
+  );
+  await render(<Downloads />, () => container.querySelectorAll(".download-item").length === 3);
+  expect(occurrences("單一小工具：依套件內的 INSTALL.md 安裝")).toBe(1);
+  expect(occurrences("成員位於 skills/")).toBe(1);
+  const trust = Array.from(container.querySelectorAll("strong")).find((element) =>
+    element.textContent?.includes("平台不為套件加上數位簽章，也不驗簽"),
+  );
+  expect(trust).toBeDefined();
+  expect(trust!.closest("details")).toBeNull();
+  expect(text()).not.toContain("隨時可以");
 });
 
 for (const [state, offered] of [
@@ -764,7 +1067,7 @@ for (const [state, offered] of [
         downloads: [
           {
             ...artifact,
-            artifact_id: `${state}-1`,
+            artifact_id: ARTIFACT,
             servable: false,
             serve_state: { value: state, label: `${state} label`, note: "這一份不再提供。" },
           },
@@ -795,7 +1098,7 @@ test("04 丙-91 a lost row shows its own note and none of the expired-row facts"
       downloads: [
         {
           ...artifact,
-          artifact_id: "lost-1",
+          artifact_id: ARTIFACT,
           servable: false,
           serve_state: {
             value: "lost",
@@ -827,16 +1130,23 @@ test("04 丙-91 a lost row shows its own note and none of the expired-row facts"
 test("丙-142 逐列複述提到清單層級：兩列，但那四句話各只印一次", async () => {
   vi.stubGlobal("fetch", () =>
     json({
-      downloads: [artifact, { ...artifact, artifact_id: "second-1", file_name: "csv-v1.zip" }],
+      downloads: [
+        artifact,
+        {
+          ...artifact,
+          artifact_id: "77777777-7777-4777-8777-777777777777",
+          file_name: "csv-v1.zip",
+        },
+      ],
     }),
   );
   await render(<Downloads />, () => text().includes("csv-v1.zip"));
 
   expect(container.querySelectorAll(".download-item")).toHaveLength(2);
-  expect(occurrences("打包目標；安裝說明在套件內的 INSTALL.md")).toBe(1);
-  expect(occurrences("到期後檔案刪除")).toBe(1);
+  expect(occurrences("單一小工具：依套件內的 INSTALL.md 安裝")).toBe(1);
+  expect(occurrences("到期後不再提供下載")).toBe(1);
   expect(occurrences("不是簽章")).toBe(1);
-  expect(occurrences("與稽核事件是兩份不同的紀錄")).toBe(1);
+  expect(occurrences("與平台稽核事件的保存期限、可見範圍不同")).toBe(1);
 
   expect(occurrences("到期時間")).toBe(2);
   expect(occurrences("狀態：可下載")).toBe(2);
@@ -883,14 +1193,48 @@ test("WS-002 an empty package list describes current availability and offers a n
   expect(container.querySelector(".badge-expired")).toBeNull();
 });
 
+test("an unreadable download list offers retry without claiming the workspace is empty", async () => {
+  let reads = 0;
+  vi.stubGlobal("fetch", () => {
+    reads++;
+    return json({
+      downloads: reads === 1 ? [artifact, { ...artifact, serve_state: null }] : [artifact],
+    });
+  });
+  await render(<Downloads />, () => text().includes("暫時無法讀取下載紀錄"));
+  expect(reads).toBe(1);
+  expect(container.querySelectorAll(".download-item")).toHaveLength(0);
+  expect(text()).not.toContain("目前沒有可顯示的套件");
+  await act(async () => button("再試一次")!.click());
+  await waitFor(() => container.querySelectorAll(".download-item").length === 1);
+  expect(reads).toBe(2);
+  expect(text()).toContain("csv-cleanup-v2.zip");
+  expect(container.querySelector(`a[href="/downloads/${ARTIFACT}/content"]`)).not.toBeNull();
+  expect(text()).not.toContain("暫時無法讀取下載紀錄");
+});
+
+test("an artifact without source version metadata names the missing information", async () => {
+  vi.stubGlobal("fetch", () =>
+    json({ downloads: [{ ...artifact, skill_version_id: undefined, version_number: undefined }] }),
+  );
+  await render(<Downloads />, () => text().includes("csv-cleanup-v2.zip"));
+  expect(text()).toContain("小工具 Version ID：未提供");
+  expect(text()).not.toContain("（v）");
+});
+
 const pluginArtifact: DownloadArtifact = {
-  artifact_id: "plugin-1",
+  artifact_id: "55555555-5555-4555-8555-555555555555",
   plugin: {
     name: "pdf-toolkit",
     version: "1.1.0",
     members: [
       { skill_id: SKILL, skill_version_id: VERSION, name: "summariser", version_number: 3 },
-      { skill_id: "skill-b", skill_version_id: "version-b", name: "splitter", version_number: 1 },
+      {
+        skill_id: SKILL_B,
+        skill_version_id: "22222222-2222-2222-2222-333333333333",
+        name: "splitter",
+        version_number: 1,
+      },
     ],
   },
   target: "standard",
@@ -924,7 +1268,7 @@ test("PACK-018 a Plugin download row shows the plugin's name, version and member
 
   const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
   expect(hrefs).toContain(`/skills/${SKILL}/versions/${VERSION}`);
-  expect(hrefs).toContain("/skills/skill-b/versions/version-b");
+  expect(hrefs).toContain(`/skills/${SKILL_B}/versions/22222222-2222-2222-2222-333333333333`);
 });
 
 test.each([
@@ -940,23 +1284,187 @@ test.each([
   expect(source?.getAttribute("href")).toBe(href);
 });
 
-test("SEC-006 deleting states its scope first and then deletes", async () => {
+test("deleting a download names its scope and reveals the acknowledged result", async () => {
   const calls: Array<{ url: string; method?: string }> = [];
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     calls.push({ url: String(input), method: init?.method });
     if (init?.method === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
     return json({ downloads: calls.some((c) => c.method === "DELETE") ? [] : [artifact] });
   });
-  await render(<Downloads />, () => text().includes("csv-cleanup-v2.zip"));
+  await render(<Downloads selectedArtifact={ARTIFACT} />, () =>
+    text().includes("csv-cleanup-v2.zip"),
+  );
 
   await act(async () => button("刪除")?.click());
-  expect(text()).toContain("刪除的是這個套件的檔案本身");
-  expect(text()).toContain("紀錄會保留");
+  expect(container.querySelector(".confirm-scope")?.textContent).toContain("csv-cleanup-v2.zip");
+  expect(text()).toContain("已記錄的下載紀錄保留");
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
 
   await act(async () => button("確認刪除")?.click());
   await waitFor(() => calls.some((c) => c.method === "DELETE"));
   expect(calls.find((c) => c.method === "DELETE")?.url).toContain(`/downloads/${ARTIFACT}`);
+  await waitFor(() => container.querySelector(".download-item") === null);
+  const result = container.querySelector("#download-history-heading-delete-result")!;
+  expect(result.textContent).toContain("已刪除「csv-cleanup-v2.zip」的下載檔案");
+  expect(document.activeElement).toBe(result);
+  expect(text()).not.toContain("這個工作區目前找不到這筆交付紀錄");
+});
+
+function downloadDeletionFixture() {
+  let deleted = false;
+  let failingRead = false;
+  let finish!: (status: number | "network", committed: boolean) => void;
+  const writes: string[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = new URL(String(input), "http://localhost").pathname;
+    if (init?.method === "DELETE") {
+      writes.push(path);
+      return new Promise<Response>((resolve, reject) => {
+        finish = (status, committed) => {
+          deleted = committed;
+          if (status === "network") reject(new TypeError("connection lost"));
+          else
+            resolve(
+              status === 204 ? new Response(null, { status }) : new Response("{}", { status }),
+            );
+        };
+      });
+    }
+    if (path === "/downloads") {
+      reads += 1;
+      return failingRead
+        ? json({ error: "unavailable" }, 503)
+        : json({ downloads: deleted ? [] : [artifact] });
+    }
+    return json({ error: "not found" }, 404);
+  });
+  return {
+    writes,
+    reads: () => reads,
+    finish: (status: number | "network", committed: boolean) => finish(status, committed),
+    failRead: () => {
+      failingRead = true;
+    },
+    recoverRead: () => {
+      failingRead = false;
+    },
+  };
+}
+
+async function startDownloadDeletion() {
+  await render(
+    <>
+      <Downloads />
+      <button id="other-download-work">其他工作</button>
+    </>,
+    () => text().includes("csv-cleanup-v2.zip"),
+  );
+  await act(async () => button("刪除")!.click());
+  await act(async () => button("確認刪除")!.click());
+  await waitFor(() => button("送出中…")?.disabled === true);
+}
+
+test.each([
+  { name: "server reply before commit", status: 503, committed: false, readFails: false },
+  { name: "network loss after commit", status: "network", committed: true, readFails: false },
+  {
+    name: "server reply after commit and failed reread",
+    status: 503,
+    committed: true,
+    readFails: true,
+  },
+  {
+    name: "network loss before commit and failed reread",
+    status: "network",
+    committed: false,
+    readFails: true,
+  },
+] as const)(
+  "download deletion handles $name without inventing an outcome or resending",
+  async (scenario) => {
+    const fixture = downloadDeletionFixture();
+    await startDownloadDeletion();
+    if (scenario.readFails) fixture.failRead();
+    await act(async () => fixture.finish(scenario.status, scenario.committed));
+    await waitFor(
+      () =>
+        container.querySelector('#download-history-heading-delete-result [role="alert"]') !== null,
+    );
+    const result = container.querySelector("#download-history-heading-delete-result")!;
+    expect(result.textContent).toContain("沒有收到可確認的刪除回應");
+    expect(result.textContent).not.toContain("沒有刪成");
+    expect(result.textContent).not.toContain("已刪除");
+    expect(document.activeElement).toBe(result);
+    expect(fixture.reads()).toBe(2);
+    expect(fixture.writes).toEqual([`/downloads/${ARTIFACT}`]);
+    if (scenario.readFails) {
+      expect(text()).toContain("暫時無法讀取下載紀錄");
+      expect(text()).not.toContain("目前沒有可顯示的套件");
+      expect(container.querySelector(".download-item")).toBeNull();
+      fixture.recoverRead();
+      await act(async () => button("再試一次")!.click());
+      await waitFor(() => !text().includes("暫時無法讀取下載紀錄"));
+      expect(fixture.reads()).toBe(3);
+    }
+    expect(container.querySelectorAll(".download-item")).toHaveLength(scenario.committed ? 0 : 1);
+    expect(fixture.writes).toHaveLength(1);
+    if (!scenario.committed) {
+      if (scenario.readFails) {
+        expect(button("確認刪除")).toBeUndefined();
+        await act(async () => button("刪除")!.click());
+      }
+      await act(async () => button("確認刪除")!.click());
+      await waitFor(() => fixture.writes.length === 2);
+      await act(async () => fixture.finish(204, true));
+      await waitFor(() => result.textContent?.includes("已刪除「csv-cleanup-v2.zip」") ?? false);
+      expect(container.querySelectorAll(".download-item")).toHaveLength(0);
+      expect(fixture.writes).toEqual([`/downloads/${ARTIFACT}`, `/downloads/${ARTIFACT}`]);
+    }
+  },
+);
+
+test("download deletion preserves a user's later focus", async () => {
+  const fixture = downloadDeletionFixture();
+  await startDownloadDeletion();
+  const other = container.querySelector<HTMLButtonElement>("#other-download-work")!;
+  await act(async () => other.focus());
+  await act(async () => fixture.finish(204, true));
+  await waitFor(() => text().includes("已刪除「csv-cleanup-v2.zip」"));
+  expect(document.activeElement).toBe(other);
+  expect(fixture.writes).toHaveLength(1);
+});
+
+test("download deletion keeps its receipt when the subsequent list read fails", async () => {
+  const fixture = downloadDeletionFixture();
+  await startDownloadDeletion();
+  fixture.failRead();
+  await act(async () => fixture.finish(204, true));
+  await waitFor(() => text().includes("已刪除「csv-cleanup-v2.zip」"));
+  expect(text()).toContain("暫時無法讀取下載紀錄");
+  expect(text()).not.toContain("目前沒有可顯示的套件");
+  expect(fixture.writes).toHaveLength(1);
+  fixture.recoverRead();
+  await act(async () => button("再試一次")!.click());
+  await waitFor(() => text().includes("目前沒有可顯示的套件"));
+  expect(text()).toContain("已刪除「csv-cleanup-v2.zip」");
+  expect(fixture.reads()).toBe(3);
+  expect(fixture.writes).toHaveLength(1);
+});
+
+test("download deletion refuses a forbidden request and clears old feedback when asked again", async () => {
+  const fixture = downloadDeletionFixture();
+  await startDownloadDeletion();
+  await act(async () => fixture.finish(403, false));
+  await waitFor(() => text().includes("沒有刪成"));
+  expect(text()).not.toContain("沒有收到可確認的刪除回應");
+  expect(fixture.reads()).toBe(1);
+  expect(container.querySelectorAll(".download-item")).toHaveLength(1);
+  await act(async () => button("取消")!.click());
+  await act(async () => button("刪除")!.click());
+  await waitFor(() => !text().includes("沒有刪成"));
+  expect(button("確認刪除")).toBe(document.activeElement);
+  expect(fixture.writes).toHaveLength(1);
 });
 
 test("04 丙-14 the packaging page picks the version from a list, and ?version= is the default", async () => {
@@ -982,20 +1490,245 @@ test("04 丙-14 the packaging page picks the version from a list, and ?version= 
   expect(text()).not.toContain("最新版本）");
 });
 
-test("WS-004 taking the file re-reads the list, so the page stops saying nobody has downloaded it", async () => {
+test.each([
+  ["versions", queryKeys.skills.versions(SKILL)],
+  ["skill", queryKeys.skills.embedded(SKILL)],
+] as const)("the package label does not claim latest while %s is paused", async (_name, key) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const requests = trackPlatformRequests();
+  cachePackagingContext();
+  await render(<Packaging />, () => text().includes("正在打包 v2（最新版本）"));
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: key, type: "active" });
+  });
+  await waitFor(
+    () =>
+      queryClient.getQueryState(key)?.fetchStatus === "paused" &&
+      !text().includes("正在打包 v2（最新版本）") &&
+      (key !== queryKeys.skills.versions(SKILL) ||
+        text().includes("等待連線以確認版本清單；目前無法確認最新版本。")),
+  );
+  expect(text()).toContain("正在打包 v2");
+  expect(text()).not.toContain("正在打包 v2（最新版本）");
+  if (_name === "versions") {
+    expect(text()).toContain("等待連線以確認版本清單；目前無法確認最新版本。");
+    const select = container.querySelector<HTMLSelectElement>("select");
+    expect(select?.disabled).toBe(false);
+    expect(select?.value).toBe(VERSION);
+    expect(
+      Array.from(select?.options ?? []).find((option) => option.value === VERSION)?.textContent,
+    ).toContain("上次讀取時最新");
+  }
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(key)?.fetchStatus === "idle" &&
+      text().includes("正在打包 v2（最新版本）"),
+  );
+  const targetPath = _name === "versions" ? "/versions" : "?view=embedded";
+  expect(requests.filter((request) => request.url.includes(targetPath)).length).toBeGreaterThan(0);
+});
+
+test("an errored version read does not confirm the package label as latest", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const requests = trackPlatformRequests();
+  cachePackagingContext();
+  await render(<Packaging />, () => text().includes("正在打包 v2（最新版本）"));
+  let failNext = true;
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes(`/skills/${SKILL}/versions`) && failNext) {
+      failNext = false;
+      return json({ error: "temporary" }, 503);
+    }
+    return previousFetch(input, init);
+  });
+
+  await act(async () => {
+    await queryClient.refetchQueries({
+      queryKey: queryKeys.skills.versions(SKILL),
+      type: "active",
+    });
+  });
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.status === "error" &&
+      container.querySelector('[role="alert"]') !== null,
+  );
+
+  expect(text()).toContain("正在打包 v2");
+  expect(text()).not.toContain("正在打包 v2（最新版本）");
+  expect(requests.some((request) => request.url.includes("/versions"))).toBe(true);
+});
+
+test("a background version read removes the latest claim until it settles", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  trackPlatformRequests();
+  cachePackagingContext();
+  await render(<Packaging />, () => text().includes("正在打包 v2（最新版本）"));
+  const previousFetch = globalThis.fetch;
+  let resolveVersions!: (response: Response) => void;
+  let holdVersions = true;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes(`/skills/${SKILL}/versions`) && holdVersions)
+      return new Promise<Response>((resolve) => {
+        resolveVersions = resolve;
+      });
+    return previousFetch(input, init);
+  });
+
+  await act(async () => {
+    void queryClient.refetchQueries({ queryKey: queryKeys.skills.versions(SKILL), type: "active" });
+  });
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.fetchStatus === "fetching" &&
+      !text().includes("正在打包 v2（最新版本）"),
+  );
+  expect(text()).toContain("正在打包 v2");
+  expect(text()).not.toContain("正在打包 v2（最新版本）");
+
+  holdVersions = false;
+  await act(async () => resolveVersions(new Response(JSON.stringify(VERSIONS), { status: 200 })));
+  await waitFor(() => text().includes("正在打包 v2（最新版本）"));
+});
+
+const IDENTITY_VERSION = "cd12ab34-ef56-4789-8abc-000000000002";
+
+test.each([false, true])(
+  "version UUID picker value upper=%s uses the exact returned option without an automatic pick",
+  async (upper) => {
+    const returned = upper ? IDENTITY_VERSION : IDENTITY_VERSION.toUpperCase();
+    const selected = upper ? IDENTITY_VERSION.toUpperCase() : IDENTITY_VERSION;
+    stubPlatform({
+      versions: {
+        versions: [VERSIONS.versions[0], { ...VERSIONS.versions[1], version_id: returned }],
+      },
+    });
+    const pick = vi.fn();
+    await render(
+      <SkillVersionPicker skillId={SKILL} value={selected} onPick={pick} />,
+      () => queryClient.isFetching() === 0,
+    );
+    const select = container.querySelector("select")!;
+    expect(select.value).toBe(returned);
+    expect(select.options).toHaveLength(2);
+    expect(select.selectedOptions[0].textContent).toContain("v1・");
+    expect(text()).not.toContain("不在下面的清單裡");
+    expect(pick).not.toHaveBeenCalled();
+  },
+);
+
+test("version UUID picker preserves a genuinely different selection as unknown", async () => {
+  stubPlatform();
+  const pick = vi.fn();
+  await render(
+    <SkillVersionPicker skillId={SKILL} value={IDENTITY_VERSION} onPick={pick} />,
+    () => queryClient.isFetching() === 0,
+  );
+  expect(container.querySelector("select")?.value).toBe(IDENTITY_VERSION);
+  expect(text()).toContain("不在下面的清單裡");
+  expect(pick).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+  "version UUID packaging label upper=%s identifies latest without changing the request",
+  async (upper) => {
+    const returned = upper ? IDENTITY_VERSION : IDENTITY_VERSION.toUpperCase();
+    const selected = upper ? IDENTITY_VERSION.toUpperCase() : IDENTITY_VERSION;
+    setSearch({ version: selected });
+    const calls = stubPlatform({
+      skill: { ...skill, version: { ...skill.version, version_id: returned } },
+      versions: { versions: [{ ...VERSIONS.versions[0], version_id: returned }] },
+    });
+    await render(<Packaging />, () => text().includes("v2（最新）"));
+    expect(text()).toContain("正在打包 v2（最新版本）");
+    expect(container.querySelector<HTMLSelectElement>(`#skill-version-${SKILL}`)?.value).toBe(
+      returned,
+    );
+    expect(calls.some((call) => call.includes(`/versions/${selected}/packaging/preview?`))).toBe(
+      true,
+    );
+  },
+);
+
+test.each([false, true])(
+  "version UUID historical packaging upper=%s keeps its number without a latest claim",
+  async (upper) => {
+    const returned = upper ? IDENTITY_VERSION : IDENTITY_VERSION.toUpperCase();
+    const selected = upper ? IDENTITY_VERSION.toUpperCase() : IDENTITY_VERSION;
+    setSearch({ version: selected });
+    stubPlatform({
+      versions: {
+        versions: [VERSIONS.versions[0], { ...VERSIONS.versions[1], version_id: returned }],
+      },
+    });
+    await render(<Packaging />, () => text().includes("v1・"));
+    expect(text()).toContain("正在打包 v1");
+    expect(text()).not.toContain("正在打包 v1（最新版本）");
+    expect(container.querySelector<HTMLSelectElement>(`#skill-version-${SKILL}`)?.value).toBe(
+      returned,
+    );
+  },
+);
+
+test("an empty cached version list is unknown while paused and returns after reconnecting", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  trackPlatformRequests();
+  queryClient.setQueryData(queryKeys.skills.versions(SKILL), { versions: [] });
+  const previousFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes(`/skills/${SKILL}/versions`)
+      ? json({ versions: [] })
+      : previousFetch(input, init),
+  );
+  await render(<SkillVersionPicker skillId={SKILL} value="" onPick={() => undefined} />, () =>
+    text().includes("這個工作區沒有這個小工具的任何版本可選"),
+  );
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    await queryClient.refetchQueries({
+      queryKey: queryKeys.skills.versions(SKILL),
+      type: "active",
+    });
+  });
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.fetchStatus === "paused" &&
+      text().includes("等待連線以確認版本清單；目前無法確認最新版本。"),
+  );
+  await act(async () => Promise.resolve());
+  expect(queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.status).toBe("success");
+  expect(queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.fetchStatus).toBe("paused");
+  expect(queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.data).toEqual({
+    versions: [],
+  });
+  expect(text()).not.toContain("這個工作區沒有這個小工具的任何版本可選");
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.skills.versions(SKILL))?.fetchStatus === "idle" &&
+      text().includes("這個工作區沒有這個小工具的任何版本可選"),
+  );
+});
+
+test("WS-004 taking the file preserves its dated record until an explicit refresh confirms the download", async () => {
   let served = false;
   const reads: string[] = [];
   vi.stubGlobal("fetch", (input: string) => {
     reads.push(String(input));
     return json({ downloads: [{ ...artifact, download_count: served ? 1 : 0 }] });
   });
-  // jsdom cannot navigate; stopping only the anchor's default action leaves
-  // React's own click handler free to run.
   const stopNav = (e: Event) => e.preventDefault();
   document.addEventListener("click", stopNav, true);
 
   await render(<Downloads />, () => text().includes("csv-cleanup-v2.zip"));
-  expect(text()).toContain("還沒有人下載過這個檔案");
+  expect(text()).toContain("這份清單取得時還沒有下載紀錄");
+  expect(text()).toContain("這份交付清單上次取得於");
   const readsBefore = reads.length;
 
   served = true;
@@ -1006,10 +1739,14 @@ test("WS-004 taking the file re-reads the list, so the page stops saying nobody 
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
   );
   document.removeEventListener("click", stopNav, true);
+  expect(reads).toHaveLength(readsBefore);
+  expect(queryClient.getQueryState(queryKeys.packaging.downloads)?.isInvalidated).toBe(true);
+  expect(text()).toContain("誰下載過、什麼時候（0）");
+  await act(async () => button("重新整理")!.click());
   await waitFor(() => text().includes("誰下載過、什麼時候（1）"));
 
-  expect(reads.length).toBeGreaterThan(readsBefore);
-  expect(text()).not.toContain("還沒有人下載過這個檔案");
+  expect(reads).toHaveLength(readsBefore + 1);
+  expect(text()).not.toContain("這份清單取得時還沒有下載紀錄");
 });
 
 test("WS-004 the same link on the packaging page marks the download list stale too", async () => {
@@ -1110,14 +1847,35 @@ test("丙-153 an invited account sees no invite rule, and a 403 that still arriv
   expect(text()).not.toContain("closed beta");
 });
 
-test("丙-150 建立套件失敗（非 403）說可以再按一次，不印 err.message", async () => {
+test("an unconfirmed package build offers verification before a deliberate resend without raw server text", async () => {
   stubBuild(ME, () => json({ error: "internal error" }, 500));
+  queryClient.setQueryData(queryKeys.packaging.downloads, { downloads: [] });
+  expect(queryClient.getQueryState(queryKeys.packaging.downloads)?.isInvalidated).toBe(false);
   await render(<Packaging />, () => text().includes("這些設定可以打包"));
 
   await act(async () => button("建立下載套件")?.click());
-  await waitFor(() => text().includes("套件沒有建立成功，可以再按一次。"));
+  await waitFor(
+    () => container.querySelector('[aria-label="套件建立結果"] [role="alert"]') !== null,
+  );
+  expect(text()).toContain("無法確認套件是否已建立");
 
   expect(text()).not.toContain("internal error");
+  expect(button("核對後用目前設定重新建立")).toBeDefined();
+  expect(
+    container.querySelector('a[href="/workspace/downloads#delivery-history-heading"]')?.textContent,
+  ).toBe("另開交付紀錄核對結果");
+  expect(text()).not.toContain("套件沒有建立成功");
+  expect(queryClient.getQueryState(queryKeys.packaging.downloads)?.isInvalidated).toBe(true);
+});
+
+test("a not-sent operation requests identity confirmation without claiming a submitted package", async () => {
+  stubBuild(ME, () => Promise.reject(new SessionNotReadyError()));
+  await render(<Packaging />, () => text().includes("這些設定可以打包"));
+  await act(async () => button("建立下載套件")?.click());
+  await waitFor(() => text().includes("這次操作尚未送出"));
+  expect(container.querySelector('a[href$="#version-deliverables-title"]')).toBeNull();
+  expect(text()).not.toContain("這次提交：");
+  expect(text()).not.toContain("無法確認套件是否已建立");
 });
 
 test("a build the server blocks says the server's reason instead of inviting another press", async () => {
@@ -1175,16 +1933,20 @@ test("a preview the deployment cannot serve says the server's own Chinese reason
 });
 
 test.each([
-  { status: 404, reason: "找不到這個 Skill 版本" },
-  { status: 503, reason: "這個部署沒有接上套件儲存，暫時拿不到套件內容，請聯絡管理者" },
+  { status: 404, reason: "找不到這個 Skill 版本", prefix: "套件沒有建立：" },
+  {
+    status: 503,
+    reason: "這個部署沒有接上套件儲存，暫時拿不到套件內容，請聯絡管理者",
+    prefix: "平台回覆：",
+  },
 ])(
   "a build refused with $status says the server's reason, not another press",
-  async ({ status, reason }) => {
+  async ({ status, reason, prefix }) => {
     stubBuild(ME, () => json({ error: reason }, status));
     await render(<Packaging />, () => text().includes("這些設定可以打包"));
 
     await act(async () => button("建立下載套件")?.click());
-    await waitFor(() => text().includes(`套件沒有建立：${reason}。`));
+    await waitFor(() => text().includes(`${prefix}${reason}。`));
 
     expect(text()).not.toContain("可以再按一次");
   },
@@ -1231,7 +1993,7 @@ test("丙-155⑦ purged 的列印 serve_state.note，不印到期時間或已過
       downloads: [
         {
           ...artifact,
-          artifact_id: "purged-1",
+          artifact_id: ARTIFACT,
           servable: false,
           serve_state: {
             value: "purged",
@@ -1269,7 +2031,7 @@ test.each([
         downloads: [
           {
             ...artifact,
-            artifact_id: `${value}-1`,
+            artifact_id: ARTIFACT,
             servable: false,
             serve_state: { value, label, note },
             expires_at: "2099-01-01T00:00:00Z",

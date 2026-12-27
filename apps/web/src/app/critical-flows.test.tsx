@@ -6,7 +6,13 @@ import { queryClient } from "../core/api/queryClient";
 import { AuthControls } from "./shell/AuthControls";
 import { ImportSkill } from "../features/creation/import/ImportSkill.page";
 import { CancelRunControl } from "../features/runs/trace/components/CancelRunControl";
-import { ME as SESSION, IMPORT_LIMITS, platformResponse } from "../testing/fixtures/platform";
+import {
+  ME as SESSION,
+  IMPORT_LIMITS,
+  RUN,
+  RUN_DETAIL,
+  platformResponse,
+} from "../testing/fixtures/platform";
 import { queryKeys } from "../core/api/queryKeys";
 import { DEFAULT_WAIT_MS, pollUntil } from "../testing/poll";
 
@@ -72,7 +78,11 @@ test("anonymous visitors get a working GitHub login entry", async () => {
   );
   await render(<AuthControls />, () => container.querySelector("a") !== null);
 
-  expect(container.querySelector("a")?.getAttribute("href")).toBe("/auth/github/login");
+  const login = new URL(container.querySelector("a")!.href);
+  expect(login.pathname).toBe("/auth/github/login");
+  expect(login.searchParams.get("return_to")).toBe(
+    window.location.pathname + window.location.search + window.location.hash,
+  );
 });
 
 test("signed-in users can end the session and clear cached workspace data", async () => {
@@ -165,30 +175,71 @@ test("URL import sends the source and links the imported version", async () => {
   ).not.toBeNull();
 });
 
-test("a running 試跑紀錄 requires confirmation before cancellation", async () => {
+test("cancellation confirmation keeps focus and explains its scope before any request", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  await render(
+    <>
+      <button id="other-action" autoFocus type="button">
+        其他操作
+      </button>
+      <CancelRunControl runId={RUN} status="running" />
+    </>,
+    () => container.querySelectorAll("button").length === 2,
+  );
+  expect(document.activeElement).toBe(container.querySelector("#other-action"));
+  const button = (label: string) =>
+    Array.from(container.querySelectorAll("button")).find((b) => b.textContent === label)!;
+  const ask = button("取消這次試跑");
+  await act(async () => {
+    ask.focus();
+    ask.click();
+  });
+  const confirm = button("確認取消");
+  expect(document.activeElement).toBe(confirm);
+  const scopeId = confirm.getAttribute("aria-describedby");
+  expect(scopeId).toBeTruthy();
+  const scope = document.getElementById(scopeId!);
+  expect(scope?.textContent).toBe("已開始的 Sandbox 仍要等平台完成停止與清理。");
+  expect(scope!.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(fetchMock).not.toHaveBeenCalled();
+  await act(async () => button("返回").click());
+  expect(button("確認取消")).toBeUndefined();
+  expect(document.activeElement).toBe(button("取消這次試跑"));
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("a running trial requires confirmation and shows the accepted cancellation receipt", async () => {
   const fetchMock = vi.fn((_url: string | URL | Request, _init?: RequestInit) =>
     json(
       {
-        run_id: "run-1",
-        skill_id: "skill-1",
-        skill_version_id: "version-1",
-        test_case_snapshot_id: "snapshot-1",
-        note: "已送出取消要求；在工作負載真的停下來之前，這次試跑會維持目前的狀態。",
+        ...RUN_DETAIL,
+        status: "running",
+        note: "已送出取消要求；在工作負載真的停下來之前，這個 Run 會維持目前的狀態。",
       },
       202,
     ),
   );
   vi.stubGlobal("fetch", fetchMock);
-  await render(<CancelRunControl runId="run-1" status="running" />, () =>
+  await render(<CancelRunControl runId={RUN} status="running" />, () =>
     Boolean(container.querySelector("button")),
   );
 
   await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
-  expect(container.textContent).toContain("確定要取消");
-  await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const confirm = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "確認取消",
+  );
+  expect(confirm).toBeDefined();
+  expect(fetchMock).not.toHaveBeenCalled();
+  await act(async () => confirm!.click());
+  await pollUntil(
+    () => (container.textContent ?? "").includes("已送出取消要求；在工作負載真的停下來之前"),
+    () => container.textContent,
+    DEFAULT_WAIT_MS,
+  );
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(String(fetchMock.mock.calls[0][0])).toContain("/runs/run-1/cancel");
+  expect(String(fetchMock.mock.calls[0][0])).toBe(`/runs/${RUN}/cancel`);
   expect(fetchMock.mock.calls[0][1]?.method).toBe("POST");
+  expect(container.querySelector("button")).toBeNull();
 });

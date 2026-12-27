@@ -9,6 +9,8 @@ import { PublicPublication } from "./PublicPublication.page";
 import { AcquisitionFailure } from "./components/AcquisitionFailure";
 import { PublisherSection } from "./components/PublisherSection";
 import { PublishPanel } from "./components/PublishPanel";
+import { VersionCatalogExposure } from "./components/CatalogExposure";
+import { BundleSection } from "./components/BundleSection";
 import { PublishingWorkspace } from "./PublishingWorkspace.page";
 import { DeclarableLicense } from "@skillhub/api-client-ts";
 import {
@@ -39,7 +41,13 @@ import {
 } from "../../testing/fixtures/platform";
 import type { SkillDetail } from "../../core/api/types";
 import type { BundleVersion, Publication } from "./publishing.service";
-import { readOwnPublication, readOwnPublisher } from "./owner-publication.model";
+import {
+  readOwnPublication,
+  readOwnPublisher,
+  readPublicationWrite,
+} from "./owner-publication.model";
+import { revealDownloadRecord } from "../packaging";
+import { PublicationActionFeedback } from "./components/PublicationActionFeedback";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
 
 let container: HTMLDivElement;
@@ -48,6 +56,7 @@ let publishingSearch: { artifact?: string; publication?: string; bundleVersion?:
 let publicParams = { publisher: PUBLISHER, name: PUBLICATION };
 
 beforeEach(() => {
+  onlineManager.setOnline(true);
   queryClient.clear();
   publishingSearch = {};
   publicParams = { publisher: PUBLISHER, name: PUBLICATION };
@@ -115,6 +124,30 @@ function waitFor(done: () => boolean, timeoutMs = DEFAULT_WAIT_MS) {
   return pollUntil(done, () => container.textContent, timeoutMs);
 }
 
+async function failThenPauseRead(
+  key: readonly unknown[],
+  cached: unknown,
+  setFailure: (failed: boolean) => void,
+) {
+  setFailure(true);
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: key, exact: true });
+  });
+  await waitFor(() => queryClient.getQueryState(key)?.status === "error");
+  expect(queryClient.getQueryData(key)).toEqual(cached);
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => {
+    void queryClient.refetchQueries({ queryKey: key, exact: true });
+  });
+  await waitFor(() => queryClient.getQueryState(key)?.fetchStatus === "paused");
+}
+
+async function resumeRead(key: readonly unknown[], setFailure: (failed: boolean) => void) {
+  setFailure(false);
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => queryClient.getQueryState(key)?.status === "success");
+}
+
 const text = () => container.textContent ?? "";
 function button(label: string): HTMLButtonElement | undefined {
   return Array.from(container.querySelectorAll("button")).find((b) =>
@@ -136,6 +169,16 @@ function stub(routes: Record<string, { body: unknown; status?: number }>) {
 }
 
 const PUB_ADDRESS = `/publications/${PUBLISHER}/${PUBLICATION}`;
+
+function watchPublishingWrites() {
+  const respond = globalThis.fetch;
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method && init.method !== "GET") writes.push(`${init.method} ${input}`);
+    return respond(input, init);
+  });
+  return writes;
+}
 
 for (const target of [
   "body",
@@ -193,6 +236,28 @@ for (const target of [
       headerInput.remove();
     }
   });
+}
+
+function bundlePublicationReceipt(
+  version: BundleVersion,
+  status: Publication["status"] = "published",
+): Publication {
+  return {
+    ...OWN_PUBLICATION,
+    kind: "bundle",
+    name: version.bundle,
+    address: `/p/${PUBLISHER}/${version.bundle}`,
+    status,
+    releases: [
+      {
+        bundle_version: version.version,
+        content_hash: version.content_hash,
+        released_at: version.created_at,
+        rights_attested: false,
+        findings: { errors: [], warnings: [], infos: [] },
+      },
+    ],
+  };
 }
 
 function bundleOverview(latestVersion: BundleVersion, publication?: Publication) {
@@ -266,6 +331,28 @@ function bundleMemberRead(
             : { value: "allowed", label: "可散布", note: "" },
         },
   );
+}
+
+function stubPublishingReadCalls(
+  calls: Array<{ path: string; method: string }>,
+  failedPaths: Set<string>,
+) {
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input)
+      .replace(/^https?:\/\/[^/]+/, "")
+      .split("?")[0]!;
+    calls.push({ path, method: init?.method ?? "GET" });
+    if (failedPaths.has(path)) return json({ message: "read unavailable" }, 503);
+    if (path === "/me/publisher") return json(OWN_PUBLISHER);
+    if (path === `/skills/${SKILL}/publication`) return json(OWN_PUBLICATION);
+    if (path === "/me/publications") return json(OWN_PUBLICATIONS);
+    if (path === "/me/bundles") return json({ bundles: [OWN_BUNDLE] });
+    if (path === "/me/bundles/overview") return json(bundleOverview(OWN_BUNDLE));
+    const memberRead = bundleMemberRead(String(input));
+    if (memberRead) return memberRead;
+    const response = platformResponse(String(input));
+    return json(response.body, response.status);
+  });
 }
 
 function bundleOperationFixture(
@@ -377,6 +464,676 @@ function bundleOperationFixture(
   return { finishWrite, finishRead, reads: () => reads, writes: () => writes, requests };
 }
 
+test.each([
+  { write: 401, read: 401, login: false, alert: false },
+  { write: 401, read: 503, login: true, alert: false },
+  { write: 503, read: 401, login: false, alert: true },
+  { write: 503, read: 503, login: false, alert: true },
+])(
+  "publication feedback with write=$write and read=$read keeps the outcome without duplicating login",
+  async ({ write, read, login, alert }) => {
+    vi.stubGlobal("fetch", () => json({ error: "not authenticated" }, 401));
+    await render(
+      <PublicationActionFeedback
+        error={new ApiError(write, "unavailable")}
+        readError={new ApiError(read, "unavailable")}
+        action="撤回"
+        target="/p/acme-tools/pdf-summariser"
+        message="尚未確認撤回是否已完成；請先確認最新狀態，再決定是否重送。"
+      />,
+      () => true,
+    );
+    expect(text().includes("撤回需要登入")).toBe(login);
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(alert ? 1 : 0);
+    if (alert)
+      expect(text()).toContain("撤回「/p/acme-tools/pdf-summariser」：尚未確認撤回是否已完成");
+  },
+);
+
+test("changing Skill clears the previous publication operation outcome", async () => {
+  const request = await startPublicationAction("delist", "own", 503);
+  await act(async () => request.release());
+  await waitFor(() => text().includes("尚未確認撤回是否已完成"));
+  const respond = globalThis.fetch;
+  const nextId = "66666666-6666-4666-8666-666666666666";
+  const nextVersion = "77777777-7777-4777-8777-777777777777";
+  const nextPublication = {
+    ...OWN_PUBLICATION,
+    name: "second-skill",
+    address: "/p/acme-tools/second-skill",
+    releases: OWN_PUBLICATION.releases.map((release) => ({ ...release, version_id: nextVersion })),
+  };
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input) === `/skills/${nextId}/publication`) return json(nextPublication);
+    return respond(input, init);
+  });
+  const nextSkill = detail({ skill_id: nextId, name: "Second skill" });
+  nextSkill.version = { ...nextSkill.version!, version_id: nextVersion };
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <>
+            <button type="button">其他工作</button>
+            <PublishPanel skill={nextSkill} isLoggedIn isOwner />
+          </>
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );
+  await waitFor(() => text().includes(nextPublication.address));
+  expect(text()).not.toContain("尚未確認撤回是否已完成");
+  expect(text()).not.toContain("PDF Summariser");
+  expect(request.writes).toEqual(["DELETE"]);
+});
+
+test("a paused Skill withdrawal keeps its uncertainty and blocks another write until the read resumes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stub({
+    "/me/publisher": { body: OWN_PUBLISHER },
+    [`/skills/${SKILL}/publication`]: { body: OWN_PUBLICATION },
+    "/me/publications": { body: OWN_PUBLICATIONS },
+  });
+  const respond = globalThis.fetch;
+  let writes = 0;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      writes++;
+      onlineManager.setOnline(false);
+      return json({ error: "unavailable" }, 503);
+    }
+    return respond(input, init);
+  });
+  await render(
+    <PublishPanel
+      skill={detail({ redistribution: { value: "generated", label: "平台生成", note: "" } })}
+      isLoggedIn
+      isOwner
+    />,
+    () => text().includes("已列入 Catalog"),
+  );
+  await act(async () => {
+    container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    const license = container.querySelector("select")!;
+    license.value = "MIT";
+    license.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => button("撤回")!.click());
+  expect(container.querySelector(".confirm-scope")?.textContent).toContain(OWN_PUBLICATION.address);
+  expect(container.querySelector(".confirm-scope")?.textContent).toContain("既有取得副本");
+  try {
+    await act(async () => button("確認撤回")!.click());
+    await waitFor(() => text().includes("尚未確認撤回是否已完成"));
+    expect(text()).toContain("等待連線");
+    expect(text()).not.toContain("上面的狀態已重新讀取");
+    expect(button("確認撤回")!.disabled).toBe(true);
+    expect(button("發佈 v2")!.disabled).toBe(true);
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(
+      true,
+    );
+    expect(writes).toBe(1);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+  await waitFor(() => button("確認撤回")?.disabled === false);
+  expect(writes).toBe(1);
+  await act(async () => button("取消")!.click());
+  await act(async () => button("撤回")!.click());
+  expect(text()).not.toContain("尚未確認撤回是否已完成");
+  expect(writes).toBe(1);
+});
+
+test("a paused Bundle withdrawal blocks publication and withdrawal while preserving its unknown outcome", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fixture = bundleOperationFixture("delist", 503);
+  const respond = globalThis.fetch;
+  let initialOverview: Parameters<typeof fixture.finishRead>[0];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const response = await respond(input, init);
+    if (String(input).endsWith("/me/bundles/overview") && initialOverview === undefined) {
+      initialOverview = await response.clone().json();
+    }
+    if (init?.method === "DELETE") onlineManager.setOnline(false);
+    return response;
+  });
+  await render(<PublishingWorkspace />, () => button("發佈 v1.1.0")?.disabled === false);
+  await act(async () => button("撤回")!.click());
+  expect(container.querySelector(".confirm-scope")?.textContent).toContain("既有取得副本");
+  await act(async () => button("確認撤回")!.click());
+  try {
+    await act(async () => fixture.finishWrite());
+    await waitFor(() => text().includes("尚未確認撤回是否已完成"));
+    expect(text()).toContain("等待連線");
+    expect(button("確認撤回")!.disabled).toBe(true);
+    const blocked = Array.from(container.querySelectorAll("button")).filter(
+      (item) => item.textContent === "確認發佈狀態後可操作",
+    );
+    expect(blocked).toHaveLength(2);
+    expect(blocked.every((item) => item.disabled)).toBe(true);
+    expect(fixture.writes()).toBe(1);
+  } finally {
+    await act(async () => {
+      onlineManager.setOnline(true);
+      fixture.finishRead(initialOverview);
+    });
+  }
+  await waitFor(() => button("發佈 v1.1.0")?.disabled === false);
+  await act(async () => button("取消")!.click());
+  await act(async () => button("撤回")!.click());
+  expect(text()).not.toContain("尚未確認撤回是否已完成");
+  expect(fixture.writes()).toBe(1);
+});
+
+for (const action of ["publish", "delist"] as const) {
+  for (const timing of ["pending", "settled"] as const) {
+    test.each(
+      [409, 503].flatMap((writeStatus) =>
+        [
+          { status: 503, body: { error: "unavailable" }, name: "unavailable" },
+          { status: 200, body: null, name: "unreadable" },
+          { status: 401, body: { error: "not authenticated" }, name: "unauthenticated" },
+          { status: 404, body: { error: "not found" }, name: "missing" },
+        ].map((failure) => ({ ...failure, writeStatus })),
+      ),
+    )(
+      `Bundle ${action} keeps its outcome through a ${timing} collection failure and read-only recovery ($name/$writeStatus)`,
+      async ({ status, body, writeStatus }) => {
+        vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+        const fixture = bundleOperationFixture(action, writeStatus);
+        const respond = globalThis.fetch;
+        let failing = false;
+        let listReads = 0;
+        vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+          if (String(input).endsWith("/me/bundles") && !init?.method) {
+            listReads++;
+            if (failing) return json(body, status);
+          }
+          return respond(input, init);
+        });
+        await render(<PublishingWorkspace />, () => button("發佈 v1.1.0")?.disabled === false);
+        if (action === "delist") await act(async () => button("撤回")!.click());
+        await act(async () => button(action === "publish" ? "發佈 v1.1.0" : "確認撤回")!.click());
+        await waitFor(() => fixture.writes() === 1);
+        const operation = action === "publish" ? "發佈" : "撤回";
+        const phrase =
+          writeStatus === 409
+            ? `${operation}沒有成功，可以再試一次。`
+            : `尚未確認${operation}是否已完成`;
+        if (timing === "settled") {
+          await act(async () => {
+            fixture.finishWrite();
+            fixture.finishRead();
+          });
+          await waitFor(() => text().includes(phrase));
+        }
+        failing = true;
+        await act(async () => {
+          await queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+        });
+        await waitFor(() =>
+          text().includes(status === 401 ? "Bundle 清單需要登入" : "暫時無法讀取Bundle 清單"),
+        );
+        expect(container.querySelector(`#bundle-${OWN_BUNDLE.bundle}`)).toBeNull();
+        expect(button("匯出 v1.1.0 Plugin")).toBeUndefined();
+        expect(button("發佈 v1.1.0")).toBeUndefined();
+        if (timing === "pending") {
+          expect(text()).toContain(`正在送出或核對「${OWN_BUNDLE.bundle}」`);
+          const otherWork = container.querySelector<HTMLInputElement>(".bundle-form input")!;
+          otherWork.focus();
+          await act(async () => {
+            fixture.finishWrite();
+            fixture.finishRead();
+          });
+          await waitFor(() => text().includes(phrase));
+          expect(document.activeElement).toBe(otherWork);
+        } else {
+          expect(document.activeElement?.getAttribute("aria-label")).toBe(
+            `${OWN_BUNDLE.bundle} 的操作結果`,
+          );
+        }
+        expect(text()).toContain(
+          `${action === "publish" ? "發佈" : "撤回"}「${OWN_BUNDLE.bundle}」`,
+        );
+        expect(text()).toContain(phrase);
+        expect(fixture.writes()).toBe(1);
+        failing = false;
+        await act(async () => {
+          if (status === 401)
+            await queryClient.refetchQueries({
+              queryKey: queryKeys.publishing.bundles,
+              exact: true,
+            });
+          else button("再試一次")!.click();
+        });
+        await waitFor(() => Boolean(container.querySelector(`#bundle-${OWN_BUNDLE.bundle}`)));
+        expect(text()).toContain(phrase);
+        expect(fixture.writes()).toBe(1);
+        expect(listReads).toBe(3);
+      },
+    );
+  }
+}
+
+test.each(
+  [
+    { status: 503, body: { error: "unavailable" }, name: "unavailable" },
+    { status: 200, body: null, name: "unreadable" },
+    { status: 401, body: { error: "not authenticated" }, name: "unauthenticated" },
+    { status: 404, body: { error: "not found" }, name: "missing" },
+  ].flatMap((failure) => ["1.1.0", "1.0.0"].map((version) => ({ ...failure, version }))),
+)(
+  "Bundle v$version keeps its own attestation after a $name collection recovery",
+  async ({ status, body, version }) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const older = { ...OWN_BUNDLE, version: "1.0.0" };
+    const other = { ...OWN_BUNDLE, bundle: "other-toolkit" };
+    let failing = false;
+    const writes: unknown[] = [];
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      const path = String(input).split("?")[0];
+      if (path === "/me/bundles")
+        return failing ? json(body, status) : json({ bundles: [OWN_BUNDLE, older, other] });
+      if (path === "/me/bundles/overview")
+        return json({
+          bundles: [...bundleOverview(OWN_BUNDLE).bundles, ...bundleOverview(other).bundles],
+        });
+      if (path === `/me/bundles/${OWN_BUNDLE.bundle}/publication` && init?.method === "POST") {
+        writes.push(JSON.parse(String(init.body)));
+        return json(OWN_PUBLICATION);
+      }
+      const members = bundleMemberRead(input, OWN_BUNDLE.members, true);
+      if (members) return members;
+      const response = platformResponse(input);
+      return json(response.body, response.status);
+    });
+    const rows = () =>
+      Array.from(container.querySelectorAll<HTMLLIElement>(".bundle-version-item"));
+    const checkbox = (row: HTMLLIElement) =>
+      row.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const target = () => rows()[version === "1.1.0" ? 0 : 1]!;
+    const publish = () =>
+      Array.from(target().querySelectorAll("button")).find(
+        (button) => button.textContent === `首次發佈 v${version}`,
+      )!;
+    const ready = () =>
+      rows().length === 3 && rows().every((row) => Boolean(checkbox(row))) && Boolean(publish());
+    await render(<PublishingWorkspace />, ready);
+    expect(rows().map((row) => checkbox(row).checked)).toEqual([false, false, false]);
+    await act(async () => checkbox(target()).click());
+    expect(publish().disabled).toBe(false);
+    failing = true;
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+    });
+    await waitFor(() =>
+      text().includes(status === 401 ? "Bundle 清單需要登入" : "暫時無法讀取Bundle 清單"),
+    );
+    expect(rows()).toHaveLength(0);
+    expect(writes).toEqual([]);
+    failing = false;
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+    });
+    await waitFor(ready);
+    expect(rows().map((row) => checkbox(row).checked)).toEqual(
+      version === "1.1.0" ? [true, false, false] : [false, true, false],
+    );
+    expect(publish().disabled).toBe(false);
+    expect(writes).toEqual([]);
+    await act(async () => checkbox(target()).click());
+    expect(checkbox(target()).checked).toBe(false);
+    expect(publish().disabled).toBe(true);
+    await act(async () => checkbox(target()).click());
+    await act(async () => publish().click());
+    await waitFor(() => writes.length === 1);
+    expect(writes).toEqual([{ name: OWN_BUNDLE.bundle, version, rights_attested: true }]);
+  },
+);
+
+const EXPORTED_BUNDLE = {
+  artifact_id: ARTIFACT,
+  file_name: "older-plugin.zip",
+  size_bytes: 100,
+  content_hash: "sha256:artifact",
+  expires_at: "2099-01-01T00:00:00Z",
+  duplicate: false,
+  content_url: `/downloads/${ARTIFACT}/content`,
+};
+
+test.each(["before", "after"])(
+  "Bundle publication feedback respects export focus moved %s collection failure",
+  async (timing) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const fixture = bundleOperationFixture("publish", 503);
+    const respond = globalThis.fetch;
+    let failing = false;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      if (input === "/me/bundles" && failing) return json({ error: "unavailable" }, 503);
+      if (String(input).startsWith("/me/bundles/pdf-toolkit/export?")) return json(EXPORTED_BUNDLE);
+      return respond(input, init);
+    });
+    const result = () =>
+      container.querySelector<HTMLElement>('[aria-label="pdf-toolkit v1.0.0 的匯出結果"]')!;
+    await render(<PublishingWorkspace />, () => button("發佈 v1.1.0")?.disabled === false);
+    await act(async () => button("發佈 v1.1.0")!.click());
+    await act(async () => button("匯出 v1.0.0 Plugin")!.click());
+    try {
+      await waitFor(() => Boolean(result()?.textContent?.includes("下載 older-plugin.zip")));
+      if (timing === "before") result().focus();
+      failing = true;
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+      });
+      await waitFor(() => text().includes("暫時無法讀取Bundle 清單"));
+      if (timing === "after") result().focus();
+      expect(document.activeElement).toBe(result());
+      await act(async () => {
+        fixture.finishWrite();
+        fixture.finishRead();
+      });
+      await waitFor(() => text().includes("尚未確認發佈是否已完成"));
+      expect(document.activeElement).toBe(result());
+      expect(fixture.writes()).toBe(1);
+    } finally {
+      fixture.finishWrite();
+      fixture.finishRead();
+    }
+  },
+);
+
+for (const outcome of ["confirmed", "unknown", "refused", "login"] as const) {
+  for (const timing of ["pending", "settled"] as const) {
+    test.each([
+      { status: 503, body: { error: "unavailable" }, name: "unavailable" },
+      { status: 200, body: null, name: "unreadable" },
+      { status: 401, body: { error: "not authenticated" }, name: "unauthenticated" },
+      { status: 404, body: { error: "not found" }, name: "missing" },
+    ])(
+      `Bundle export keeps its ${timing} ${outcome} result through a $name collection recovery`,
+      async ({ status, body }) => {
+        vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+        const older = { ...OWN_BUNDLE, version: "1.0.0" };
+        const other = { ...OWN_BUNDLE, bundle: "other-toolkit" };
+        let failing = false;
+        let finish!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        const writes: string[] = [];
+        vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+          const path = String(input).split("?")[0];
+          if (path === "/me/bundles")
+            return failing ? json(body, status) : json({ bundles: [OWN_BUNDLE, older, other] });
+          if (path === "/me/bundles/overview")
+            return json({
+              bundles: [...bundleOverview(OWN_BUNDLE).bundles, ...bundleOverview(other).bundles],
+            });
+          if (init?.method === "POST") {
+            writes.push(input);
+            await gate;
+            return outcome === "confirmed"
+              ? json(EXPORTED_BUNDLE)
+              : json(
+                  { error: "unavailable" },
+                  outcome === "unknown" ? 503 : outcome === "login" ? 401 : 409,
+                );
+          }
+          const members = bundleMemberRead(input);
+          if (members) return members;
+          const response = platformResponse(input);
+          return json(response.body, response.status);
+        });
+        const result = () =>
+          container.querySelector<HTMLElement>('[aria-label="pdf-toolkit v1.0.0 的匯出結果"]');
+        const phrase =
+          outcome === "confirmed"
+            ? "下載 older-plugin.zip"
+            : outcome === "unknown"
+              ? "下載結果尚未確認"
+              : outcome === "login"
+                ? "匯出「pdf-toolkit」v1.0.0 Plugin需要登入"
+                : "匯出沒有完成";
+        await render(<PublishingWorkspace />, () => button("首次發佈 v1.0.0")?.disabled === false);
+        await act(async () => button("匯出 v1.0.0 Plugin")!.click());
+        try {
+          await waitFor(() => writes.length === 1);
+          expect(button("匯出 v1.1.0 Plugin")!.disabled).toBe(false);
+          if (timing === "settled") {
+            await act(async () => finish());
+            await waitFor(() => text().includes(phrase));
+          }
+          failing = true;
+          await act(async () => {
+            await queryClient.refetchQueries({
+              queryKey: queryKeys.publishing.bundles,
+              exact: true,
+            });
+          });
+          await waitFor(() =>
+            text().includes(status === 401 ? "Bundle 清單需要登入" : "暫時無法讀取Bundle 清單"),
+          );
+          expect(container.querySelector(`#bundle-${OWN_BUNDLE.bundle}`)).toBeNull();
+          expect(button("匯出 v1.1.0 Plugin")).toBeUndefined();
+          expect(container.querySelectorAll(".bundle-version-item")).toHaveLength(0);
+          expect(container.querySelector("#bundle-workspace")!.textContent).not.toContain(
+            OWN_BUNDLE.description,
+          );
+          expect(container.querySelector('#bundle-workspace a[href^="/skills/"]')).toBeNull();
+          if (outcome !== "login" || status !== 401) {
+            expect(result()).not.toBeNull();
+            expect(result()!.closest<HTMLLIElement>("li.download-item")!.hidden).toBe(false);
+          }
+          let otherWork: HTMLInputElement | undefined;
+          if (timing === "pending") {
+            expect(result()?.textContent).toContain("正在匯出「pdf-toolkit」v1.0.0 Plugin");
+            otherWork = container.querySelector<HTMLInputElement>(".bundle-form input")!;
+            await act(async () =>
+              container.querySelector<HTMLElement>(".bundle-create > summary")!.click(),
+            );
+            otherWork.focus();
+            await act(async () => finish());
+          }
+          if (outcome === "login" && status === 401) {
+            await waitFor(() => !text().includes("正在匯出「pdf-toolkit」v1.0.0 Plugin"));
+            expect(result()).toBeNull();
+            expect(text().match(/需要登入/g)).toHaveLength(1);
+          } else await waitFor(() => Boolean(result()?.textContent?.includes(phrase)));
+          if (otherWork) expect(document.activeElement).toBe(otherWork);
+          expect(writes).toEqual(["/me/bundles/pdf-toolkit/export?version=1.0.0"]);
+          if (outcome === "confirmed") {
+            expect(result()!.querySelector("a")?.getAttribute("href")).toBe(
+              `/downloads/${ARTIFACT}/content`,
+            );
+            expect(result()!.textContent).toContain("查看這次交付紀錄");
+          } else if (outcome === "unknown") {
+            expect(result()!.textContent).toContain("另開交付紀錄核對");
+          }
+          failing = false;
+          await act(async () => {
+            await queryClient.refetchQueries({
+              queryKey: queryKeys.publishing.bundles,
+              exact: true,
+            });
+          });
+          await waitFor(() => button("首次發佈 v1.0.0")?.disabled === false);
+          expect(result()?.textContent).toContain(phrase);
+          expect(writes).toHaveLength(1);
+          expect(container.querySelectorAll('[aria-label$="的匯出結果"]')).toHaveLength(1);
+        } finally {
+          finish();
+        }
+      },
+    );
+  }
+}
+
+test.each([503, 200])(
+  "a pending Bundle export stays locked when its collection recovers before the reply (%s)",
+  async (status) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    let failing = false;
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const writes: string[] = [];
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (input === "/me/bundles")
+        return failing
+          ? json(status === 200 ? null : { error: "unavailable" }, status)
+          : json({ bundles: [OWN_BUNDLE, { ...OWN_BUNDLE, version: "1.0.0" }] });
+      if (input === "/me/bundles/overview") return json(bundleOverview(OWN_BUNDLE));
+      if (init?.method === "POST") {
+        writes.push(input);
+        await gate;
+        return json({ error: "unavailable" }, 503);
+      }
+      const members = bundleMemberRead(input);
+      if (members) return members;
+      const response = platformResponse(input);
+      return json(response.body, response.status);
+    });
+    await render(<PublishingWorkspace />, () => button("首次發佈 v1.0.0")?.disabled === false);
+    await act(async () => button("匯出 v1.0.0 Plugin")!.click());
+    try {
+      await waitFor(() => writes.length === 1);
+      failing = true;
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+      });
+      await waitFor(() => text().includes("暫時無法讀取Bundle 清單"));
+      expect(text()).toContain("正在匯出「pdf-toolkit」v1.0.0 Plugin");
+      failing = false;
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+      });
+      await waitFor(() => Boolean(button("正在匯出 v1.0.0")));
+      expect(button("正在匯出 v1.0.0")!.disabled).toBe(true);
+      expect(button("匯出 v1.1.0 Plugin")!.disabled).toBe(false);
+      expect(writes).toEqual(["/me/bundles/pdf-toolkit/export?version=1.0.0"]);
+      await act(async () => finish());
+      await waitFor(() => button("匯出 v1.0.0 Plugin")?.disabled === false);
+      expect(text()).toContain("下載結果尚未確認");
+      expect(writes).toHaveLength(1);
+    } finally {
+      finish();
+    }
+  },
+);
+
+test("a paused Bundle collection read disables public writes while immutable private exports stay available", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fixture = bundleOperationFixture("delist", 503);
+  await render(<PublishingWorkspace />, () => button("發佈 v1.1.0")?.disabled === false);
+  await act(async () => {
+    onlineManager.setOnline(false);
+    void queryClient.refetchQueries({ queryKey: queryKeys.publishing.bundles, exact: true });
+  });
+  try {
+    await waitFor(
+      () => queryClient.getQueryState(queryKeys.publishing.bundles)?.fetchStatus === "paused",
+    );
+    await waitFor(() => text().includes("核對 Bundle 發佈狀態"));
+    const blocked = Array.from(container.querySelectorAll("button")).filter(
+      (item) => item.textContent === "確認發佈狀態後可操作",
+    );
+    expect(blocked).toHaveLength(2);
+    expect(blocked.every((item) => item.disabled)).toBe(true);
+    expect(button("撤回")!.disabled).toBe(true);
+    expect(button("匯出 v1.1.0 Plugin")!.disabled).toBe(false);
+    expect(text()).toContain("核對 Bundle 發佈狀態");
+    expect(fixture.writes()).toBe(0);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+  await waitFor(() => button("發佈 v1.1.0")?.disabled === false);
+  expect(fixture.writes()).toBe(0);
+});
+
+test("an unrelated write does not lock Bundle controls or bypass a manual overview check", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fixture = bundleOperationFixture("publish", 503);
+  await render(<PublishingWorkspace />, () => button("發佈 v1.1.0")?.disabled === false);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const unrelated = queryClient
+    .getMutationCache()
+    .build(queryClient, {
+      mutationKey: queryKeys.packaging.downloads,
+      mutationFn: () => gate,
+    })
+    .execute(undefined);
+  try {
+    await pollUntil(() => queryClient.isMutating() === 1, text, DEFAULT_WAIT_MS, {
+      flushBeforeFirstCheck: true,
+    });
+    expect(button("發佈 v1.1.0")!.disabled).toBe(false);
+    expect(button("撤回")!.disabled).toBe(false);
+    await act(async () => {
+      void queryClient.refetchQueries({
+        queryKey: queryKeys.publishing.bundleOverview,
+        exact: true,
+      });
+    });
+    await waitFor(() => fixture.reads() === 2 && text().includes("核對 Bundle 發佈狀態"));
+    const blocked = Array.from(container.querySelectorAll("button")).filter(
+      (item) => item.textContent === "確認發佈狀態後可操作",
+    );
+    expect(blocked).toHaveLength(2);
+    expect(blocked.every((item) => item.disabled)).toBe(true);
+    expect(button("撤回")!.disabled).toBe(true);
+    expect(button("匯出 v1.1.0 Plugin")!.disabled).toBe(false);
+    expect(fixture.writes()).toBe(0);
+  } finally {
+    await act(async () => {
+      fixture.finishRead();
+      release();
+      await unrelated;
+    });
+  }
+  await waitFor(() => button("發佈 v1.1.0")?.disabled === false);
+});
+
+test("a remounted Bundle keeps its own pending publication write locked", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fixture = bundleOperationFixture("publish", 503);
+  await render(<PublishingWorkspace />, () => button("發佈 v1.1.0")?.disabled === false);
+  await act(async () => button("發佈 v1.1.0")!.click());
+  await waitFor(() => fixture.writes() === 1);
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <PublishingWorkspace key="reopened" />
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );
+  try {
+    await pollUntil(
+      () =>
+        fixture.reads() >= 2 &&
+        queryClient.getQueryState(queryKeys.publishing.bundles)?.fetchStatus === "idle",
+      text,
+      DEFAULT_WAIT_MS,
+      { flushBeforeFirstCheck: true },
+    );
+    expect(button("發佈 v1.1.0")!.disabled).toBe(true);
+    expect(button("撤回")!.disabled).toBe(true);
+    expect(button("匯出 v1.1.0 Plugin")!.disabled).toBe(false);
+    expect(fixture.writes()).toBe(1);
+  } finally {
+    await act(async () => {
+      fixture.finishWrite();
+      fixture.finishRead();
+    });
+  }
+  await waitFor(() => button("發佈 v1.1.0")?.disabled === false);
+  expect(fixture.writes()).toBe(1);
+});
+
 for (const action of ["publish", "delist"] as const) {
   test(`Bundle ${action} declarations stay fixed until observation and retain each version draft`, async () => {
     const fixture = bundleOperationFixture(action, 200, true);
@@ -477,6 +1234,7 @@ for (const action of ["publish", "delist"] as const) {
       await waitFor(() => fixture.reads() === 2);
       await act(async () => fixture.finishRead({}, readFailure === "unavailable" ? 503 : 200));
       await waitFor(() => text().includes("暫時無法讀取Bundle 發佈概覽"));
+      expect(text()).toContain(`尚未確認${action === "publish" ? "發佈" : "撤回"}是否已完成`);
       expect(container.querySelector(".bundle-publication")).toBeNull();
       expect(text()).not.toContain("上面的狀態已重新讀取");
       await act(async () => button("再試一次")!.click());
@@ -494,78 +1252,619 @@ for (const action of ["publish", "delist"] as const) {
   }
 }
 
-test("Bundle concurrent cards follow the latest shared overview without blocking unrelated writes", async () => {
-  const other = { ...OWN_BUNDLE, bundle: "other-toolkit" };
-  const bundles = [OWN_BUNDLE, other];
-  let reads = 0;
-  const writes: string[] = [];
-  const writeResolvers = new Map<string, () => void>();
-  const readResolvers = new Map<number, () => void>();
-  const overview = { bundles: bundles.map((bundle) => bundleOverview(bundle).bundles[0]) };
+test("offline publisher and publication reads expose their paused states and resume", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: Array<{ path: string; method: string }> = [];
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const path = String(input)
       .replace(/^https?:\/\/[^/]+/, "")
-      .split("?")[0];
-    const bundle = bundles.find((item) => path === `/me/bundles/${item.bundle}/publication`);
-    if (bundle && init?.method === "POST") {
-      writes.push(bundle.bundle);
-      return new Promise<Response>((resolve) => {
-        writeResolvers.set(bundle.bundle, () =>
-          resolve(
-            new Response(JSON.stringify({ ...OWN_PUBLICATION, kind: "bundle" }), { status: 200 }),
-          ),
-        );
-      });
-    }
-    if (path === "/me/bundles/overview") {
-      reads++;
-      if (reads === 1) return json(overview);
-      return new Promise<Response>((resolve) => {
-        readResolvers.set(reads, () =>
-          resolve(new Response(JSON.stringify(overview), { status: 200 })),
-        );
-      });
-    }
-    const members = bundleMemberRead(input);
-    if (members) return members;
-    const routes: Record<string, unknown> = {
-      "/me/publisher": OWN_PUBLISHER,
-      "/me/publications": { publications: [] },
-      "/me/bundles": { bundles },
-      "/downloads": { downloads: [] },
-    };
-    return json(routes[path] ?? {}, path in routes ? 200 : 404);
+      .split("?")[0]!;
+    calls.push({ path, method: init?.method ?? "GET" });
+    const body = path === "/me/publisher" ? OWN_PUBLISHER : OWN_PUBLICATION;
+    return json(body);
   });
-  const action = (bundle: string) =>
-    container.querySelector<HTMLButtonElement>(
-      `article[aria-labelledby="bundle-${bundle}"] .bundle-version-actions button:nth-child(2)`,
-    )!;
-  await render(<PublishingWorkspace />, () =>
-    Boolean(
-      action(OWN_BUNDLE.bundle) &&
-      !action(OWN_BUNDLE.bundle).disabled &&
-      action(other.bundle) &&
-      !action(other.bundle).disabled,
-    ),
+  onlineManager.setOnline(false);
+
+  await render(
+    <PublisherSection />,
+    () => queryClient.getQueryState(queryKeys.publishing.publisher)?.fetchStatus === "paused",
   );
-  await act(async () => action(OWN_BUNDLE.bundle).click());
-  await waitFor(() => writes.length === 1);
-  await act(async () => writeResolvers.get(OWN_BUNDLE.bundle)!());
-  await waitFor(() => reads === 2);
-  expect(action(other.bundle).disabled).toBe(false);
-  await act(async () => action(other.bundle).click());
-  await waitFor(() => writes.length === 2);
-  await act(async () => writeResolvers.get(other.bundle)!());
-  await waitFor(() => reads === 3);
-  await act(async () => readResolvers.get(2)!());
-  await waitFor(() => queryClient.isMutating() === 2);
-  expect(action(OWN_BUNDLE.bundle).disabled).toBe(true);
-  expect(action(other.bundle).disabled).toBe(true);
-  await act(async () => readResolvers.get(3)!());
-  await waitFor(() => !action(OWN_BUNDLE.bundle).disabled && !action(other.bundle).disabled);
-  expect(writes).toEqual(["pdf-toolkit", "other-toolkit"]);
-  expect(reads).toBe(3);
+  const publisherWait = "等待連線以讀取發佈者名稱；恢復連線後會繼續讀取。";
+  expect(text()).toContain(publisherWait);
+  expect(container.querySelector("[data-loading] .loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.publisher)?.status === "success" &&
+      text().includes(OWN_PUBLISHER.name) &&
+      !text().includes(publisherWait),
+  );
+  expect(calls.filter((call) => call.path === "/me/publisher")).toHaveLength(1);
+  expect(text()).toContain(OWN_PUBLISHER.name);
+  expect(text()).not.toContain(publisherWait);
+
+  await act(async () => root.unmount());
+  container.replaceChildren();
+  queryClient.clear();
+  calls.length = 0;
+  onlineManager.setOnline(false);
+  const skill = skillDetail(SKILL, "PDF Summariser");
+  const version = SKILL_VERSIONS.versions[0]!;
+  await render(
+    <PublishPanel skill={skill} version={version} isLoggedIn isOwner />,
+    () => queryClient.getQueryState(queryKeys.publishing.publisher)?.fetchStatus === "paused",
+  );
+  const publisherInfoWait = "等待連線以讀取發佈者資訊；恢復連線後會繼續讀取。";
+  expect(text()).toContain(publisherInfoWait);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.publisher)?.status === "success" &&
+      text().includes(OWN_PUBLISHER.name) &&
+      !text().includes(publisherInfoWait),
+  );
+  expect(calls.filter((call) => call.path === "/me/publisher")).toHaveLength(1);
+  expect(text()).toContain(OWN_PUBLISHER.name);
+  expect(text()).not.toContain(publisherInfoWait);
+
+  await act(async () => root.unmount());
+  container.replaceChildren();
+  queryClient.clear();
+  calls.length = 0;
+  queryClient.setQueryData(queryKeys.publishing.publisher, OWN_PUBLISHER);
+  onlineManager.setOnline(false);
+  await render(
+    <PublishPanel skill={skill} version={version} isLoggedIn isOwner />,
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.ownPublication(SKILL))?.fetchStatus ===
+      "paused",
+  );
+  const publicationWait = "等待連線以讀取發佈狀態；恢復連線後會繼續讀取。";
+  expect(text()).toContain(publicationWait);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.ownPublication(SKILL))?.status === "success" &&
+      queryClient.getQueryData(queryKeys.publishing.ownPublication(SKILL)) !== undefined &&
+      !text().includes(publicationWait),
+  );
+  expect(calls.filter((call) => call.path === `/skills/${SKILL}/publication`)).toHaveLength(1);
+  expect(queryClient.getQueryData(queryKeys.publishing.ownPublication(SKILL))).toEqual(
+    OWN_PUBLICATION,
+  );
+  expect(text()).not.toContain(publicationWait);
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
 });
+
+test.each([
+  {
+    name: "PublisherSection publisher",
+    key: queryKeys.publishing.publisher,
+    path: "/me/publisher",
+    what: "發佈者名稱",
+    cached: OWN_PUBLISHER,
+    node: () => <PublisherSection />,
+    seed: (): void => undefined,
+  },
+  {
+    name: "PublishPanel publisher",
+    key: queryKeys.publishing.publisher,
+    path: "/me/publisher",
+    what: "發佈者資訊",
+    cached: OWN_PUBLISHER,
+    node: () => <PublishPanel skill={skillDetail(SKILL, "PDF Summariser")} isLoggedIn isOwner />,
+    seed: (): void => undefined,
+  },
+  {
+    name: "PublishPanel publication",
+    key: queryKeys.publishing.ownPublication(SKILL),
+    path: `/skills/${SKILL}/publication`,
+    what: "發佈狀態",
+    cached: OWN_PUBLICATION,
+    node: () => <PublishPanel skill={skillDetail(SKILL, "PDF Summariser")} isLoggedIn isOwner />,
+    seed: (): void => {
+      queryClient.setQueryData(queryKeys.publishing.publisher, OWN_PUBLISHER);
+    },
+  },
+  {
+    name: "Catalog exposure overview",
+    key: queryKeys.publishing.publications,
+    path: "/me/publications",
+    what: "Catalog 曝光狀態",
+    cached: OWN_PUBLICATIONS,
+    node: () => (
+      <VersionCatalogExposure
+        skillId={SKILL}
+        publication={OWN_PUBLICATION}
+        version={SKILL_VERSIONS.versions[0]!}
+      />
+    ),
+    seed: (): void => {
+      queryClient.setQueryData(queryKeys.publishing.publisher, OWN_PUBLISHER);
+      queryClient.setQueryData(queryKeys.publishing.ownPublication(SKILL), OWN_PUBLICATION);
+    },
+  },
+  {
+    name: "Bundle list",
+    key: queryKeys.publishing.bundles,
+    path: "/me/bundles",
+    what: "Bundle 清單",
+    cached: { bundles: [OWN_BUNDLE] },
+    node: () => <BundleSection />,
+    seed: (): void => undefined,
+  },
+  {
+    name: "Bundle overview",
+    key: queryKeys.publishing.bundleOverview,
+    path: "/me/bundles/overview",
+    what: "Bundle 發佈概覽",
+    cached: bundleOverview(OWN_BUNDLE),
+    node: () => <BundleSection />,
+    seed: (): void => {
+      queryClient.setQueryData(queryKeys.publishing.bundles, { bundles: [OWN_BUNDLE] });
+    },
+  },
+])("$name retains its read error and waits while the retry is paused", async (scenario) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: Array<{ path: string; method: string }> = [];
+  const failedPaths = new Set<string>();
+  stubPublishingReadCalls(calls, failedPaths);
+  scenario.seed();
+  await render(
+    scenario.node(),
+    () => queryClient.getQueryState(scenario.key)?.status === "success",
+  );
+  expect(queryClient.getQueryData(scenario.key)).toEqual(scenario.cached);
+
+  await failThenPauseRead(scenario.key, scenario.cached, (failed) => {
+    if (failed) failedPaths.add(scenario.path);
+    else failedPaths.delete(scenario.path);
+  });
+  const wait = `等待連線以重新讀取${scenario.what}；恢復連線後會繼續讀取。`;
+  expect(queryClient.getQueryState(scenario.key)?.status).toBe("error");
+  expect(queryClient.getQueryData(scenario.key)).toEqual(scenario.cached);
+  await waitFor(() => text().includes(wait));
+  expect(text()).toContain(wait);
+  expect(button("等待連線…")?.disabled).toBe(true);
+  if (scenario.name === "Catalog exposure overview") {
+    const waitingButtons = Array.from(container.querySelectorAll("button")).filter(
+      (element) => element.textContent === "等待連線…",
+    );
+    expect(waitingButtons).toHaveLength(1);
+    expect(waitingButtons.every((element) => element.disabled)).toBe(true);
+  }
+  expect(calls.filter((call) => call.path === scenario.path)).toHaveLength(2);
+
+  await resumeRead(scenario.key, (failed) => {
+    if (failed) failedPaths.add(scenario.path);
+    else failedPaths.delete(scenario.path);
+  });
+  await waitFor(() => !text().includes(wait));
+  expect(calls.filter((call) => call.path === scenario.path)).toHaveLength(3);
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+for (const scenario of [
+  {
+    name: "an earlier detail error stays idle while a later successful version read pauses",
+    firstKey: queryKeys.skills.embedded(OWN_BUNDLE.members[0]!.skill_id),
+    firstPath: `/api/skills/${OWN_BUNDLE.members[0]!.skill_id}`,
+    secondKey: queryKeys.skills.versions(OWN_BUNDLE.members[1]!.skill_id),
+    secondPath: `/skills/${OWN_BUNDLE.members[1]!.skill_id}/versions`,
+    secondFails: false,
+    pausedKey: queryKeys.skills.versions(OWN_BUNDLE.members[1]!.skill_id),
+    pauseFirst: false,
+  },
+  {
+    name: "an earlier idle error wins over a later paused version error",
+    firstKey: queryKeys.skills.embedded(OWN_BUNDLE.members[0]!.skill_id),
+    firstPath: `/api/skills/${OWN_BUNDLE.members[0]!.skill_id}`,
+    secondKey: queryKeys.skills.versions(OWN_BUNDLE.members[1]!.skill_id),
+    secondPath: `/skills/${OWN_BUNDLE.members[1]!.skill_id}/versions`,
+    secondFails: true,
+    pausedKey: queryKeys.skills.versions(OWN_BUNDLE.members[1]!.skill_id),
+    pauseFirst: false,
+  },
+  {
+    name: "the first failed detail reports its own paused retry",
+    firstKey: queryKeys.skills.embedded(OWN_BUNDLE.members[0]!.skill_id),
+    firstPath: `/api/skills/${OWN_BUNDLE.members[0]!.skill_id}`,
+    secondKey: queryKeys.skills.versions(OWN_BUNDLE.members[1]!.skill_id),
+    secondPath: `/skills/${OWN_BUNDLE.members[1]!.skill_id}/versions`,
+    secondFails: false,
+    pausedKey: queryKeys.skills.embedded(OWN_BUNDLE.members[0]!.skill_id),
+    pauseFirst: true,
+  },
+]) {
+  test(`Bundle member failure ordering: ${scenario.name}`, async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const calls: Array<{ path: string; method: string }> = [];
+    const failedPaths = new Set<string>();
+    stubPublishingReadCalls(calls, failedPaths);
+    await render(
+      <BundleSection />,
+      () =>
+        queryClient.getQueryState(queryKeys.publishing.bundles)?.status === "success" &&
+        queryClient.getQueryState(queryKeys.skills.ownPages(24))?.status === "success" &&
+        [scenario.firstKey, scenario.secondKey].every(
+          (key) => queryClient.getQueryState(key)?.status === "success",
+        ) &&
+        queryClient.isFetching() === 0,
+    );
+    expect(queryClient.getQueryData(scenario.firstKey)).toBeDefined();
+    expect(queryClient.getQueryData(scenario.secondKey)).toBeDefined();
+
+    failedPaths.add(scenario.firstPath);
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: scenario.firstKey, exact: true });
+    });
+    await waitFor(() => queryClient.getQueryState(scenario.firstKey)?.status === "error");
+    expect(queryClient.getQueryData(scenario.firstKey)).toBeDefined();
+
+    if (scenario.secondFails) {
+      failedPaths.add(scenario.secondPath);
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: scenario.secondKey, exact: true });
+      });
+      await waitFor(() => queryClient.getQueryState(scenario.secondKey)?.status === "error");
+      expect(queryClient.getQueryData(scenario.secondKey)).toBeDefined();
+    }
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: scenario.pausedKey, exact: true });
+    });
+    await waitFor(() => queryClient.getQueryState(scenario.pausedKey)?.fetchStatus === "paused");
+
+    const firstState = queryClient.getQueryState(scenario.firstKey);
+    const secondState = queryClient.getQueryState(scenario.secondKey);
+    expect(firstState?.status).toBe("error");
+    expect(firstState?.fetchStatus).toBe(scenario.pauseFirst ? "paused" : "idle");
+    expect(secondState?.status).toBe(scenario.secondFails ? "error" : "success");
+    expect(secondState?.fetchStatus).toBe(scenario.pauseFirst ? "idle" : "paused");
+    await waitFor(() => button("等待連線…") !== undefined);
+    await waitFor(
+      () => container.querySelector("#bundle-members-read-status [role='alert']") !== null,
+    );
+    expect(container.querySelector("#bundle-members-read-status [role='alert']")?.textContent).toBe(
+      "暫時無法讀取可加入 Bundle 的版本。",
+    );
+    const memberStatus = container.querySelector("#bundle-members-read-status [role='status']");
+    if (scenario.pauseFirst) {
+      await waitFor(
+        () =>
+          container.querySelector("#bundle-members-read-status [role='status']")?.textContent ===
+          "等待連線以重新讀取可加入 Bundle 的版本；恢復連線後會繼續讀取。",
+      );
+      expect(memberStatus?.textContent).toBe(
+        "等待連線以重新讀取可加入 Bundle 的版本；恢復連線後會繼續讀取。",
+      );
+      expect(button("等待連線…")?.disabled).toBe(true);
+    } else {
+      await waitFor(() => {
+        const retry = container.querySelector<HTMLButtonElement>(
+          "#bundle-members-read-status button",
+        );
+        return retry?.textContent === "再試一次" && retry.disabled === false;
+      });
+      expect(memberStatus).toBeNull();
+    }
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+    failedPaths.clear();
+    await act(async () => onlineManager.setOnline(true));
+    await act(async () => {
+      await Promise.all(
+        [scenario.firstKey, scenario.secondKey].map((key) =>
+          queryClient.refetchQueries({ queryKey: key, exact: true }),
+        ),
+      );
+    });
+    await waitFor(
+      () =>
+        queryClient.getQueryState(scenario.firstKey)?.status === "success" &&
+        queryClient.getQueryState(scenario.secondKey)?.status === "success" &&
+        container.querySelector("#bundle-members-read-status [role='alert']") === null,
+    );
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  });
+}
+
+const olderCatalogVersion = SKILL_VERSIONS.versions[1]!;
+const publicationWithOlderRelease = {
+  ...OWN_PUBLICATION,
+  releases: [
+    ...OWN_PUBLICATION.releases,
+    {
+      ...OWN_PUBLICATION.releases[0]!,
+      version_id: olderCatalogVersion.version_id,
+      version_number: olderCatalogVersion.version_number,
+      released_at: "2026-08-01T00:00:00Z",
+    },
+  ],
+};
+
+for (const scenario of [
+  {
+    name: "owner identity mismatch",
+    publication: OWN_PUBLICATION,
+    version: SKILL_VERSIONS.versions[0]!,
+    projection: { publications: [] },
+    visibleText: "Catalog 曝光狀態暫時無法確認：發佈資料與工作區清單目前對不上。",
+  },
+  {
+    name: "selected historical release",
+    publication: publicationWithOlderRelease,
+    version: olderCatalogVersion,
+    projection: OWN_PUBLICATIONS,
+    visibleText: "Catalog 曝光狀態只描述",
+  },
+  {
+    name: "selected latest release",
+    publication: OWN_PUBLICATION,
+    version: SKILL_VERSIONS.versions[0]!,
+    projection: OWN_PUBLICATIONS,
+    visibleText: "已列入 Catalog",
+  },
+]) {
+  test(`Catalog exposure ${scenario.name} branch disables its refresh while paused`, async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const calls: Array<{ path: string; method: string }> = [];
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      const path = String(input)
+        .replace(/^https?:\/\/[^/]+/, "")
+        .split("?")[0]!;
+      calls.push({ path, method: init?.method ?? "GET" });
+      if (path === "/me/publications") return json(scenario.projection);
+      const response = platformResponse(String(input));
+      return json(response.body, response.status);
+    });
+    await render(
+      <VersionCatalogExposure
+        skillId={SKILL}
+        publication={scenario.publication}
+        version={scenario.version}
+      />,
+      () =>
+        queryClient.getQueryState(queryKeys.publishing.publications)?.status === "success" &&
+        queryClient.getQueryState(queryKeys.publishing.publications)?.fetchStatus === "idle" &&
+        text().includes(scenario.visibleText),
+    );
+    expect(text()).toContain(scenario.visibleText);
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => {
+      void queryClient.refetchQueries({
+        queryKey: queryKeys.publishing.publications,
+        exact: true,
+      });
+    });
+    await waitFor(
+      () =>
+        queryClient.getQueryState(queryKeys.publishing.publications)?.fetchStatus === "paused" &&
+        button("等待連線…")?.disabled === true,
+    );
+    expect(text()).toContain(scenario.visibleText);
+    const waitingButtons = Array.from(container.querySelectorAll("button")).filter(
+      (element) => element.textContent === "等待連線…",
+    );
+    expect(waitingButtons).toHaveLength(1);
+    expect(waitingButtons[0]?.disabled).toBe(true);
+    expect(calls.filter((call) => call.path === "/me/publications")).toHaveLength(1);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () =>
+        queryClient.getQueryState(queryKeys.publishing.publications)?.fetchStatus === "idle" &&
+        text().includes(scenario.visibleText),
+    );
+    expect(calls.filter((call) => call.path === "/me/publications")).toHaveLength(2);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  });
+}
+
+test("offline Catalog exposure and Bundle reads show the matching waiting labels", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: Array<{ path: string; method: string }> = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input)
+      .replace(/^https?:\/\/[^/]+/, "")
+      .split("?")[0]!;
+    calls.push({ path, method: init?.method ?? "GET" });
+    if (path === "/me/publications") return json(OWN_PUBLICATIONS);
+    if (path === "/me/bundles") return json({ bundles: [] });
+    if (path === "/me/bundles/overview") return json(bundleOverview(OWN_BUNDLE));
+    return json(platformResponse(path).body);
+  });
+  queryClient.setQueryData(queryKeys.publishing.publisher, OWN_PUBLISHER);
+  queryClient.setQueryData(queryKeys.publishing.ownPublication(SKILL), OWN_PUBLICATION);
+  onlineManager.setOnline(false);
+  const publication = OWN_PUBLICATION;
+  const version = SKILL_VERSIONS.versions[0]!;
+  await render(
+    <VersionCatalogExposure skillId={SKILL} publication={publication} version={version} />,
+    () => queryClient.getQueryState(queryKeys.publishing.publications)?.fetchStatus === "paused",
+  );
+  const catalogWait = "等待連線以讀取Catalog 曝光狀態；恢復連線後會繼續讀取。";
+  expect(text()).toContain(catalogWait);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.publications)?.status === "success" &&
+      queryClient.getQueryData(queryKeys.publishing.publications) !== undefined &&
+      !text().includes(catalogWait),
+  );
+  expect(calls.filter((call) => call.path === "/me/publications")).toHaveLength(1);
+  expect(text()).not.toContain(catalogWait);
+
+  await act(async () => root.unmount());
+  container.replaceChildren();
+  queryClient.clear();
+  calls.length = 0;
+  onlineManager.setOnline(false);
+  await render(
+    <BundleSection />,
+    () => queryClient.getQueryState(queryKeys.publishing.bundles)?.fetchStatus === "paused",
+  );
+  const bundlesWait = "等待連線以讀取Bundle 清單；恢復連線後會繼續讀取。";
+  expect(text()).toContain(bundlesWait);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.bundles)?.status === "success" &&
+      queryClient.getQueryData(queryKeys.publishing.bundles) !== undefined &&
+      !text().includes(bundlesWait),
+  );
+  expect(calls.filter((call) => call.path === "/me/bundles")).toHaveLength(1);
+  expect(text()).not.toContain(bundlesWait);
+
+  await act(async () => root.unmount());
+  container.replaceChildren();
+  queryClient.clear();
+  calls.length = 0;
+  queryClient.setQueryData(queryKeys.publishing.bundles, { bundles: [OWN_BUNDLE] });
+  onlineManager.setOnline(false);
+  await render(
+    <BundleSection />,
+    () => queryClient.getQueryState(queryKeys.publishing.bundleOverview)?.fetchStatus === "paused",
+  );
+  const overviewWait = "等待連線以讀取Bundle 發佈概覽；恢復連線後會繼續讀取。";
+  expect(text()).toContain(overviewWait);
+  expect(container.querySelector(".loading-skeleton")).toBeNull();
+  expect(calls).toEqual([]);
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () =>
+      queryClient.getQueryState(queryKeys.publishing.bundleOverview)?.status === "success" &&
+      queryClient.getQueryData(queryKeys.publishing.bundleOverview) !== undefined &&
+      !text().includes(overviewWait),
+  );
+  expect(calls.filter((call) => call.path === "/me/bundles/overview")).toHaveLength(1);
+  expect(text()).not.toContain(overviewWait);
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
+});
+
+test.each(["publish", "delist"] as const)(
+  "Bundle concurrent cards follow the latest shared overview without blocking unrelated writes with first %s",
+  async (firstAction) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const other = { ...OWN_BUNDLE, bundle: "other-toolkit" };
+    const bundles = [OWN_BUNDLE, other];
+    let reads = 0;
+    const writes: string[] = [];
+    const methods: string[] = [];
+    const writeResolvers = new Map<string, () => void>();
+    const readResolvers = new Map<number, () => void>();
+    const overview = {
+      bundles: bundles.map(
+        (bundle) => bundleOverview(bundle, bundlePublicationReceipt(bundle)).bundles[0],
+      ),
+    };
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      const path = String(input)
+        .replace(/^https?:\/\/[^/]+/, "")
+        .split("?")[0];
+      const bundle = bundles.find((item) => path === `/me/bundles/${item.bundle}/publication`);
+      if (bundle && (init?.method === "POST" || init?.method === "DELETE")) {
+        writes.push(bundle.bundle);
+        methods.push(init.method);
+        return new Promise<Response>((resolve) => {
+          writeResolvers.set(bundle.bundle, () =>
+            resolve(
+              new Response(
+                JSON.stringify(
+                  bundlePublicationReceipt(
+                    bundle,
+                    init.method === "DELETE" ? "delisted" : "published",
+                  ),
+                ),
+                { status: 200 },
+              ),
+            ),
+          );
+        });
+      }
+      if (path === "/me/bundles/overview") {
+        reads++;
+        if (reads === 1) return json(overview);
+        return new Promise<Response>((resolve) => {
+          readResolvers.set(reads, () =>
+            resolve(new Response(JSON.stringify(overview), { status: 200 })),
+          );
+        });
+      }
+      const members = bundleMemberRead(input);
+      if (members) return members;
+      const routes: Record<string, unknown> = {
+        "/me/publisher": OWN_PUBLISHER,
+        "/me/publications": { publications: [] },
+        "/me/bundles": { bundles },
+        "/downloads": { downloads: [] },
+      };
+      return json(routes[path] ?? {}, path in routes ? 200 : 404);
+    });
+    const action = (bundle: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `article[aria-labelledby="bundle-${bundle}"] .bundle-version-actions button:nth-child(2)`,
+      )!;
+    await render(<PublishingWorkspace />, () =>
+      Boolean(
+        action(OWN_BUNDLE.bundle) &&
+        !action(OWN_BUNDLE.bundle).disabled &&
+        action(other.bundle) &&
+        !action(other.bundle).disabled,
+      ),
+    );
+    if (firstAction === "delist") {
+      const withdraw = () =>
+        container
+          .querySelector(`article[aria-labelledby="bundle-${OWN_BUNDLE.bundle}"]`)!
+          .querySelector<HTMLButtonElement>(".bundle-publication > button")!;
+      await act(async () => withdraw().click());
+      await act(async () =>
+        container
+          .querySelector<HTMLButtonElement>(
+            `article[aria-labelledby="bundle-${OWN_BUNDLE.bundle}"] .destructive`,
+          )!
+          .click(),
+      );
+    } else await act(async () => action(OWN_BUNDLE.bundle).click());
+    await waitFor(() => writes.length === 1);
+    await act(async () => writeResolvers.get(OWN_BUNDLE.bundle)!());
+    await waitFor(() => reads === 2);
+    await pollUntil(
+      () =>
+        queryClient.getQueryState(queryKeys.publishing.bundleOverview)?.fetchStatus === "fetching",
+      text,
+      DEFAULT_WAIT_MS,
+      { flushBeforeFirstCheck: true },
+    );
+    expect(action(other.bundle).disabled).toBe(false);
+    await act(async () => action(other.bundle).click());
+    await waitFor(() => writes.length === 2);
+    await act(async () => writeResolvers.get(other.bundle)!());
+    await waitFor(() => reads === 3);
+    await act(async () => readResolvers.get(2)!());
+    await waitFor(() => queryClient.isMutating() === 2);
+    expect(action(OWN_BUNDLE.bundle).disabled).toBe(true);
+    expect(action(other.bundle).disabled).toBe(true);
+    await act(async () => readResolvers.get(3)!());
+    await waitFor(() => !action(OWN_BUNDLE.bundle).disabled && !action(other.bundle).disabled);
+    expect(writes).toEqual(["pdf-toolkit", "other-toolkit"]);
+    expect(methods).toEqual(firstAction === "delist" ? ["DELETE", "POST"] : ["POST", "POST"]);
+    expect(reads).toBe(3);
+    expect(text()).not.toContain("尚未確認");
+  },
+);
 
 test("the publishing space brings identity, Bundles, and delivery records into one lifecycle", async () => {
   stub({
@@ -621,25 +1920,157 @@ test("an empty Bundle collection keeps creation available without making the pag
   expect(createBundle?.querySelector("form.bundle-form")).not.toBeNull();
 });
 
-test("an exact Version continuation preselects that immutable Bundle member instead of latest", async () => {
-  const olderVersion = SKILL_VERSIONS.versions[1];
-  publishingSearch = { bundleVersion: olderVersion.version_id };
-  let created: Record<string, unknown> | undefined;
-  let complete!: () => void;
-  const hold = new Promise<void>((resolve) => {
-    complete = resolve;
-  });
-  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
-    const path = String(input)
-      .replace(/^https?:\/\/[^/]+/, "")
-      .split("?")[0];
-    if (path === "/me/bundles" && init?.method === "POST") {
-      created = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return hold.then(
-        () => new Response(JSON.stringify({ ...OWN_BUNDLE, version: "1.0.0" }), { status: 201 }),
+const DELIVERY_VERSION = "ab12cd34-ef56-4789-8abc-0123456789ab";
+
+test.each([
+  { name: "lowercase", saved: DELIVERY_VERSION, linked: DELIVERY_VERSION },
+  { name: "uppercase link", saved: DELIVERY_VERSION, linked: DELIVERY_VERSION.toUpperCase() },
+  { name: "uppercase response", saved: DELIVERY_VERSION.toUpperCase(), linked: DELIVERY_VERSION },
+  {
+    name: "mixed response",
+    saved: "Ab12Cd34-Ef56-4789-8aBc-0123456789aB",
+    linked: DELIVERY_VERSION.toUpperCase(),
+  },
+])(
+  "an exact $name Version continuation keeps its immutable Bundle member instead of latest",
+  async ({ saved, linked }) => {
+    const olderVersion = { ...SKILL_VERSIONS.versions[1], version_id: saved };
+    publishingSearch = { bundleVersion: linked };
+    let created: Record<string, unknown> | undefined;
+    let complete!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      const path = String(input)
+        .replace(/^https?:\/\/[^/]+/, "")
+        .split("?")[0];
+      if (path === "/me/bundles" && init?.method === "POST") {
+        created = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return hold.then(
+          () =>
+            new Response(
+              JSON.stringify({
+                ...OWN_BUNDLE,
+                version: "1.0.0",
+                members: [
+                  {
+                    ...OWN_BUNDLE.members[0],
+                    skill_version_id: saved,
+                    version_number: olderVersion.version_number,
+                  },
+                ],
+              }),
+              { status: 201 },
+            ),
+        );
+      }
+      const routes: Record<string, { body: unknown; status?: number }> = {
+        "/me/publisher": { body: OWN_PUBLISHER },
+        "/me/publications": { body: { publications: [] } },
+        "/me/bundles": { body: { bundles: [] } },
+        "/skills": {
+          body: {
+            skills: [(platformResponse("/skills").body as { skills: unknown[] }).skills[0]],
+            total: 1,
+            limit: 100,
+            truncated: false,
+          },
+        },
+        [`/api/skills/${SKILL}`]: { body: skillDetail(SKILL, "PDF Summariser") },
+        [`/skills/${SKILL}/versions`]: {
+          body: { versions: [SKILL_VERSIONS.versions[0], olderVersion] },
+        },
+        "/downloads": { body: { downloads: [] } },
+      };
+      const hit = routes[path];
+      return json(hit?.body ?? { error: "not found" }, hit?.status ?? (hit ? 200 : 404));
+    });
+
+    await render(
+      <PublishingWorkspace />,
+      () =>
+        container.querySelector<HTMLSelectElement>(".bundle-member select")?.disabled === false &&
+        Array.from(container.querySelectorAll<HTMLOptionElement>(".bundle-member option")).some(
+          (option) => option.value === olderVersion.version_id,
+        ),
+    );
+
+    const member = container.querySelector<HTMLSelectElement>(".bundle-member select");
+    expect(member?.value).toBe(olderVersion.version_id);
+    expect(member?.getAttribute("data-bundle-version")).toBe(olderVersion.version_id);
+    expect(document.activeElement).toBe(member);
+    expect(member?.selectedOptions[0]?.textContent).toContain("v1");
+    expect(text()).toContain("從 v1 接續建立 Bundle");
+
+    const fields = container.querySelectorAll<HTMLInputElement>("form.bundle-form input");
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setInput.call(fields[0], "pdf-toolkit");
+      fields[0].dispatchEvent(new Event("input", { bubbles: true }));
+      setInput.call(fields[1], "1.0.0");
+      fields[1].dispatchEvent(new Event("input", { bubbles: true }));
+      const description = container.querySelector<HTMLTextAreaElement>(
+        "form.bundle-form textarea",
+      )!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        description,
+        "Exact versions",
       );
-    }
-    const routes: Record<string, { body: unknown; status?: number }> = {
+      description.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button("建立")?.click());
+    await waitFor(() => created !== undefined);
+    await waitFor(() => button("建立中")?.disabled === true);
+
+    expect(created).toMatchObject({ member_version_ids: [olderVersion.version_id] });
+    expect(
+      Array.from(
+        container.querySelectorAll(
+          "form.bundle-form input, form.bundle-form textarea, form.bundle-form select",
+        ),
+      ).every((field) => (field as HTMLInputElement).disabled),
+    ).toBe(true);
+
+    await act(async () => complete());
+    await waitFor(() => text().includes("已建立 pdf-toolkit v1.0.0"));
+    expect(
+      Array.from(container.querySelectorAll('form.bundle-form [role="status"]')).some((node) =>
+        node.textContent?.includes("已建立 pdf-toolkit v1.0.0"),
+      ),
+    ).toBe(true);
+    await act(async () => {
+      setInput.call(fields[0], "下一個 Bundle");
+      fields[0].dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(text()).not.toContain("已建立 pdf-toolkit v1.0.0");
+  },
+);
+
+test.each([
+  {
+    name: "case-only lowercase to uppercase",
+    initial: DELIVERY_VERSION,
+    linked: DELIVERY_VERSION.toUpperCase(),
+    missing: false,
+  },
+  {
+    name: "case-only uppercase to lowercase",
+    initial: DELIVERY_VERSION.toUpperCase(),
+    linked: DELIVERY_VERSION,
+    missing: false,
+  },
+  {
+    name: "different UUID",
+    initial: DELIVERY_VERSION,
+    linked: "ab12cd34-ef56-4789-8abc-0123456789ac",
+    missing: true,
+  },
+])(
+  "a $name Bundle continuation change keeps edited member choices and focus",
+  async ({ initial, linked, missing }) => {
+    publishingSearch = { bundleVersion: initial };
+    stub({
       "/me/publisher": { body: OWN_PUBLISHER },
       "/me/publications": { body: { publications: [] } },
       "/me/bundles": { body: { bundles: [] } },
@@ -647,70 +2078,57 @@ test("an exact Version continuation preselects that immutable Bundle member inst
         body: {
           skills: [(platformResponse("/skills").body as { skills: unknown[] }).skills[0]],
           total: 1,
-          limit: 100,
+          limit: 24,
           truncated: false,
         },
       },
       [`/api/skills/${SKILL}`]: { body: skillDetail(SKILL, "PDF Summariser") },
-      [`/skills/${SKILL}/versions`]: { body: SKILL_VERSIONS },
+      [`/skills/${SKILL}/versions`]: {
+        body: {
+          versions: [
+            SKILL_VERSIONS.versions[0],
+            { ...SKILL_VERSIONS.versions[1], version_id: DELIVERY_VERSION },
+          ],
+        },
+      },
       "/downloads": { body: { downloads: [] } },
-    };
-    const hit = routes[path];
-    return json(hit?.body ?? { error: "not found" }, hit?.status ?? (hit ? 200 : 404));
-  });
-
-  await render(
-    <PublishingWorkspace />,
-    () => document.activeElement?.getAttribute("data-bundle-version") === olderVersion.version_id,
-  );
-
-  const member = container.querySelector<HTMLSelectElement>(
-    `select[data-bundle-version="${olderVersion.version_id}"]`,
-  );
-  expect(member?.value).toBe(olderVersion.version_id);
-  expect(member?.selectedOptions[0]?.textContent).toContain("v1");
-  expect(text()).toContain("從 v1 接續建立 Bundle");
-
-  const fields = container.querySelectorAll<HTMLInputElement>("form.bundle-form input");
-  const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-  await act(async () => {
-    setInput.call(fields[0], "pdf-toolkit");
-    fields[0].dispatchEvent(new Event("input", { bubbles: true }));
-    setInput.call(fields[1], "1.0.0");
-    fields[1].dispatchEvent(new Event("input", { bubbles: true }));
-    const description = container.querySelector<HTMLTextAreaElement>("form.bundle-form textarea")!;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-      description,
-      "Exact versions",
+    });
+    const writes = watchPublishingWrites();
+    await render(
+      <PublishingWorkspace />,
+      () =>
+        container.querySelector<HTMLSelectElement>(".bundle-member select")?.value ===
+        DELIVERY_VERSION,
     );
-    description.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(async () => button("建立")?.click());
-  await waitFor(() => created !== undefined);
-  await waitFor(() => button("建立中")?.disabled === true);
-
-  expect(created).toMatchObject({ member_version_ids: [olderVersion.version_id] });
-  expect(
-    Array.from(
-      container.querySelectorAll(
-        "form.bundle-form input, form.bundle-form textarea, form.bundle-form select",
+    const member = container.querySelector<HTMLSelectElement>(".bundle-member select")!;
+    const name = container.querySelector<HTMLInputElement>("form.bundle-form input")!;
+    await act(async () => {
+      member.value = VERSION;
+      member.dispatchEvent(new Event("change", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        name,
+        "kept-bundle",
+      );
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+      name.focus();
+    });
+    publishingSearch = { bundleVersion: linked };
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <QueryClientProvider client={queryClient}>
+            <PublishingWorkspace />
+          </QueryClientProvider>
+        </StrictMode>,
       ),
-    ).every((field) => (field as HTMLInputElement).disabled),
-  ).toBe(true);
-
-  await act(async () => complete());
-  await waitFor(() => text().includes("已建立 pdf-toolkit v1.0.0"));
-  expect(
-    Array.from(container.querySelectorAll('form.bundle-form [role="status"]')).some((node) =>
-      node.textContent?.includes("已建立 pdf-toolkit v1.0.0"),
-    ),
-  ).toBe(true);
-  await act(async () => {
-    setInput.call(fields[0], "下一個 Bundle");
-    fields[0].dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(text()).not.toContain("已建立 pdf-toolkit v1.0.0");
-});
+    );
+    expect(member.value).toBe(VERSION);
+    expect(name.value).toBe("kept-bundle");
+    expect(document.activeElement).toBe(name);
+    expect(text().includes("無法確認要接續的 Version")).toBe(missing);
+    expect(writes).toEqual([]);
+  },
+);
 
 for (const status of [401, 503]) {
   test(`a Bundle member version read failure with ${status} stays unknown and explains blocked creation`, async () => {
@@ -1124,15 +2542,7 @@ test("an older Bundle row exports and first publishes the immutable version show
     }
     if (path === "/me/bundles/pdf-toolkit/publication" && init?.method === "POST") {
       published = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return json({
-        kind: "bundle",
-        publisher: PUBLISHER,
-        name: "pdf-toolkit",
-        address: `/p/${PUBLISHER}/pdf-toolkit`,
-        status: "published",
-        status_changed_at: "2026-09-22T00:00:00Z",
-        releases: [],
-      });
+      return json(bundlePublicationReceipt(bundle));
     }
     const members = bundleMemberRead(input, bundle.members);
     if (members) return members;
@@ -1181,6 +2591,10 @@ test("an older Bundle row exports and first publishes the immutable version show
     version: "1.0.0",
     rights_attested: false,
   });
+  await pollUntil(() => queryClient.isMutating() === 0, text, DEFAULT_WAIT_MS, {
+    flushBeforeFirstCheck: true,
+  });
+  expect(text()).not.toContain("尚未確認發佈是否已完成");
   expect(publicationReads).toBe(0);
 });
 
@@ -1215,7 +2629,7 @@ test("an older published Bundle row republishes the immutable version shown on t
       .split("?")[0];
     if (path === `/me/bundles/${OWN_BUNDLE.bundle}/publication` && init?.method === "POST") {
       published = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return json(publication);
+      return json(bundlePublicationReceipt(older));
     }
     const members = bundleMemberRead(input);
     if (members) return members;
@@ -1236,6 +2650,10 @@ test("an older published Bundle row republishes the immutable version shown on t
   await waitFor(() => published !== undefined);
 
   expect(published).toMatchObject({ version: "1.0.0", rights_attested: false });
+  await pollUntil(() => queryClient.isMutating() === 0, text, DEFAULT_WAIT_MS, {
+    flushBeforeFirstCheck: true,
+  });
+  expect(text()).not.toContain("尚未確認發佈是否已完成");
 });
 
 test("the publishing overview keeps public identity and the exact latest release connected", async () => {
@@ -1461,6 +2879,99 @@ test("an artifact continuation link focuses the exact package row after it loads
   expect(current?.textContent).toContain(ARTIFACT_ROW.file_name);
   expect(current?.textContent).toContain("續接位置");
   expect(document.activeElement).toBe(current);
+});
+
+const DELIVERY_ARTIFACT = "cd34ef56-ab12-4789-8abc-0123456789cd";
+
+test.each([
+  { name: "uppercase link", saved: DELIVERY_ARTIFACT, linked: DELIVERY_ARTIFACT.toUpperCase() },
+  { name: "uppercase response", saved: DELIVERY_ARTIFACT.toUpperCase(), linked: DELIVERY_ARTIFACT },
+  {
+    name: "mixed response",
+    saved: "Cd34Ef56-Ab12-4789-8aBc-0123456789cD",
+    linked: DELIVERY_ARTIFACT.toUpperCase(),
+  },
+])(
+  "a $name artifact continuation keeps the same package through focus and deletion",
+  async ({ saved, linked }) => {
+    publishingSearch = { artifact: linked };
+    let deleted = false;
+    const writes: string[] = [];
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      if (init?.method === "DELETE") {
+        writes.push(path);
+        deleted = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      const routes: Record<string, unknown> = {
+        "/me/publisher": OWN_PUBLISHER,
+        "/me/publications": { publications: [] },
+        "/me/bundles": { bundles: [] },
+        "/skills": { skills: [], total: 0, limit: 24, truncated: false },
+        "/downloads": { downloads: deleted ? [] : [{ ...ARTIFACT_ROW, artifact_id: saved }] },
+      };
+      return json(routes[path] ?? { error: "not found" }, path in routes ? 200 : 404);
+    });
+    await render(
+      <PublishingWorkspace />,
+      () => container.querySelector("#delivery-history .download-item") !== null,
+    );
+    const current = container.querySelector<HTMLElement>(
+      '#delivery-history li[aria-current="location"]',
+    );
+    expect(current).not.toBeNull();
+    expect(current?.textContent).toContain(ARTIFACT_ROW.file_name);
+    expect(document.activeElement).toBe(current);
+    expect(text()).not.toContain("這個工作區目前找不到這筆交付紀錄");
+    const refresh = container.querySelector<HTMLButtonElement>("#delivery-history button")!;
+    await act(async () => refresh.focus());
+    publishingSearch = {
+      artifact: linked === DELIVERY_ARTIFACT ? DELIVERY_ARTIFACT.toUpperCase() : DELIVERY_ARTIFACT,
+    };
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <QueryClientProvider client={queryClient}>
+            <PublishingWorkspace />
+          </QueryClientProvider>
+        </StrictMode>,
+      ),
+    );
+    expect(document.activeElement).toBe(refresh);
+    expect(container.querySelector('#delivery-history li[aria-current="location"]')).toBe(current);
+    await act(async () => revealDownloadRecord(DELIVERY_ARTIFACT.toUpperCase()));
+    expect(document.activeElement).toBe(current);
+    expect(writes).toEqual([]);
+    await act(async () => button("刪除")!.click());
+    await act(async () => button("確認刪除")!.click());
+    await waitFor(() => container.querySelector("#delivery-history .download-item") === null);
+    expect(writes).toEqual([`/downloads/${saved}`]);
+    expect(text()).toContain(`已刪除「${ARTIFACT_ROW.file_name}」`);
+    expect(text()).not.toContain("這個工作區目前找不到這筆交付紀錄");
+  },
+);
+
+test("a different artifact UUID is not treated as the continuation target", async () => {
+  publishingSearch = { artifact: "cd34ef56-ab12-4789-8abc-0123456789ce" };
+  stub({
+    "/me/publisher": { body: OWN_PUBLISHER },
+    "/me/publications": { body: { publications: [] } },
+    "/me/bundles": { body: { bundles: [] } },
+    "/skills": { body: { skills: [], total: 0, limit: 24, truncated: false } },
+    "/downloads": { body: { downloads: [{ ...ARTIFACT_ROW, artifact_id: DELIVERY_ARTIFACT }] } },
+  });
+  const writes = watchPublishingWrites();
+  await render(<PublishingWorkspace />, () =>
+    Boolean(container.querySelector("#delivery-history .download-item")),
+  );
+  expect(text()).toContain("這個工作區目前找不到這筆交付紀錄");
+  expect(container.querySelector('#delivery-history li[aria-current="location"]')).toBeNull();
+  const refresh = container.querySelector<HTMLButtonElement>("#delivery-history button")!;
+  await act(async () => refresh.focus());
+  await act(async () => revealDownloadRecord(publishingSearch.artifact!));
+  expect(document.activeElement).toBe(refresh);
+  expect(writes).toEqual([]);
 });
 
 test("a delayed continuation result does not take focus after the user starts elsewhere", async () => {
@@ -1726,6 +3237,35 @@ test.each([
   expect(reads).toBe(3);
   expect(input.value).toBe("kept-bundle");
 });
+
+test.each([
+  ["repo-license-file", "來源：repo 根目錄 LICENSE"],
+  ["future-source", "future-source"],
+  ["constructor", "constructor"],
+  ["__proto__", "__proto__"],
+])(
+  "a public License source %s preserves the page and its acquisition entry",
+  async (source, expected) => {
+    stub({
+      [PUB_ADDRESS]: {
+        body: {
+          ...PUBLIC_PUBLICATION,
+          release: {
+            ...PUBLIC_PUBLICATION.release,
+            license: { expression: "MIT", source },
+          },
+        },
+      },
+    });
+    await render(<PublicPublication />, () => text().includes("PDF Summariser"));
+    const badge = container.querySelector(".badge-license-source");
+    expect(badge?.textContent).toBe(expected);
+    expect(badge?.className).toBe("badge badge-license-source");
+    expect(container.querySelector(".license-expression")?.textContent).toBe("MIT");
+    expect(text()).toContain("可再散布");
+    expect(text()).toContain("登入後可以下載這一版的標準 Agent 小工具套件");
+  },
+);
 
 test("PACK-004 available 公開頁：每一個允收欄位都出現", async () => {
   stub({ [PUB_ADDRESS]: { body: PUBLIC_PUBLICATION } });
@@ -2207,6 +3747,47 @@ test("PACK-006 acquisition.available=false 時不顯示下載按鈕，只顯示 
   expect(button("下載")).toBeUndefined();
 });
 
+for (const kind of ["skill", "bundle"] as const) {
+  test(`a successful public ${kind} download explains the matching installation steps`, async () => {
+    const publication = kind === "skill" ? PUBLIC_PUBLICATION : PUBLIC_BUNDLE_PUBLICATION;
+    publicParams = { publisher: PUBLISHER, name: publication.name };
+    const address = `/publications/${PUBLISHER}/${publication.name}`;
+    stub({
+      [address]: { body: publication },
+      [`${address}/acquisitions`]: {
+        body: {
+          artifact_id: ARTIFACT,
+          file_name: "received-package.zip",
+          size_bytes: 100,
+          content_hash: "sha256:zz",
+          expires_at: "2099-01-01T00:00:00Z",
+          duplicate: false,
+          content_url: `/downloads/${ARTIFACT}/content`,
+        },
+      },
+    });
+    await render(<PublicPublication />, () => button("下載") !== undefined);
+    expect(container.querySelector(".publication-acquire")?.textContent).not.toContain(
+      "INSTALL.md",
+    );
+    await act(async () => button("下載")!.click());
+    await waitFor(() => text().includes("received-package.zip"));
+    const result = container.querySelector(".publication-acquire")!;
+    expect(result.textContent).toContain("下載後先解壓縮");
+    expect(result.textContent).toContain(
+      kind === "skill" ? "單一小工具：依套件內的 INSTALL.md 安裝" : "沒有整包的 INSTALL.md",
+    );
+    expect(result.textContent).not.toContain(
+      kind === "skill" ? "沒有整包的 INSTALL.md" : "單一小工具：依套件內的 INSTALL.md 安裝",
+    );
+    expect(result.querySelector("strong")).toBeNull();
+    const signature = container.querySelector(".publication-trust strong")!;
+    expect(signature.textContent).toContain("平台不為套件加上數位簽章，也不驗簽。");
+    expect(signature.closest("details")).toBeNull();
+    expect(text().split("平台不為套件加上數位簽章，也不驗簽。")).toHaveLength(2);
+  });
+}
+
 test("PACK-006 acquisition.available=true 時顯示下載按鈕，按下後用 content_url 觸發下載", async () => {
   stubAcquire(() => ({
     body: {
@@ -2393,6 +3974,7 @@ for (const owner of ["workspace", "version"] as const) {
       } else {
         if (outcome === "read-error") {
           await waitFor(() => text().includes("暫時無法讀取發佈者"));
+          expect(text()).toContain("尚未確認註冊是否已完成");
           expect(container.querySelector("form.publisher-form")).toBeNull();
           expect(text()).not.toContain("還沒有註冊發佈者名稱");
           await act(async () => button("再試一次")!.click());
@@ -2403,8 +3985,8 @@ for (const owner of ["workspace", "version"] as const) {
         );
         expect(container.querySelector('[role="alert"]')?.textContent).toBe(
           outcome === "refused"
-            ? "這個名稱已經被別人取走了，換一個名稱再試一次。"
-            : "尚未確認註冊是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。",
+            ? "註冊「kept-namespace」：這個名稱已經被別人取走了，換一個名稱再試一次。"
+            : "註冊「kept-namespace」：尚未確認註冊是否已完成；請先確認最新狀態，再決定是否重送。",
         );
       }
       expect(posts).toEqual([{ name: "kept-namespace" }]);
@@ -2468,12 +4050,121 @@ for (const owner of ["workspace", "version"] as const) {
           status === 409
             ? container.querySelector('[role="alert"]') === null
             : container.querySelector('[role="alert"]')?.textContent ===
-              "尚未確認註冊是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。",
+              "註冊「submitted-name」：尚未確認註冊是否已完成；請先確認最新狀態，再決定是否重送。",
         text,
         DEFAULT_WAIT_MS,
         { flushBeforeFirstCheck: true },
       );
       expect(resumed.value).toBe("new-name");
+      expect(posts).toEqual([{ name: "submitted-name" }]);
+    });
+  }
+}
+
+for (const owner of ["workspace", "version"] as const) {
+  for (const outcome of [
+    "confirmed",
+    "invalid",
+    "wrong-name",
+    "missing",
+    "paused",
+    "refused",
+    "login",
+  ] as const) {
+    test(`publisher registration ${owner} retains its ${outcome} result while identity is unconfirmed`, async () => {
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+      if (outcome === "paused")
+        queryClient.setQueryData(queryKeys.publishing.publisher, OWN_PUBLISHER);
+      let reads = 0;
+      const posts: unknown[] = [];
+      const registered = { ...OWN_PUBLISHER, name: "submitted-name" };
+      const receipt =
+        outcome === "invalid"
+          ? { name: "submitted-name", created_at: "not-a-date" }
+          : outcome === "wrong-name"
+            ? { ...registered, name: "other-name" }
+            : registered;
+      vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+        if (!String(input).endsWith("/me/publisher")) return json({ error: "not found" }, 404);
+        if (init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          if (outcome === "paused") onlineManager.setOnline(false);
+          return outcome === "paused"
+            ? json({ error: "unavailable" }, 503)
+            : outcome === "refused"
+              ? json({ error: "publisher name is taken", reason: "name_taken" }, 409)
+              : outcome === "login"
+                ? json({ error: "not authenticated" }, 401)
+                : json(receipt, 201);
+        }
+        reads++;
+        return reads === 1 || outcome === "missing"
+          ? json({ error: "not found" }, 404)
+          : outcome === "login"
+            ? json({ error: "not authenticated" }, 401)
+            : reads === 2
+              ? json({ error: "unavailable" }, 503)
+              : json(registered);
+      });
+      await render(
+        owner === "workspace" ? (
+          <PublisherSection />
+        ) : (
+          <PublishPanel skill={detail()} isLoggedIn={true} isOwner={true} />
+        ),
+        () => container.querySelector("form.publisher-form") !== null,
+      );
+      const input = container.querySelector<HTMLInputElement>("form.publisher-form input")!;
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      await act(async () => {
+        setValue.call(input, "submitted-name");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => button("註冊")!.click());
+      try {
+        if (!["missing", "paused", "login"].includes(outcome))
+          await waitFor(() => text().includes("暫時無法讀取發佈者"));
+        if (outcome === "login") {
+          await waitFor(() => text().includes("需要登入"));
+          expect(text().match(/需要登入/g)).toHaveLength(1);
+        } else {
+          const expected =
+            outcome === "confirmed" || outcome === "missing"
+              ? "已註冊「submitted-name」"
+              : outcome === "refused"
+                ? "註冊「submitted-name」：這個名稱已經被別人取走了"
+                : "註冊「submitted-name」：尚未確認註冊是否已完成";
+          await waitFor(() => text().includes(expected));
+          expect(text()).not.toContain("上面的狀態已重新讀取");
+          if (outcome === "paused") {
+            await waitFor(
+              () => text().includes("等待連線") && text().includes("正在核對發佈者名稱"),
+            );
+            expect(text()).toContain("等待連線");
+            expect(text()).toContain("正在核對發佈者名稱");
+            expect(reads).toBe(1);
+          } else {
+            expect(reads).toBe(2);
+          }
+        }
+        expect(container.querySelector("form.publisher-form")).toBeNull();
+        expect(posts).toEqual([{ name: "submitted-name" }]);
+      } finally {
+        await act(async () => onlineManager.setOnline(true));
+      }
+      if (outcome === "login" || outcome === "paused") return;
+      if (outcome === "missing") {
+        expect(button("重新確認發佈者名稱")?.disabled).toBe(false);
+        await act(async () => button("重新確認發佈者名稱")!.click());
+        await waitFor(() => reads === 3);
+        expect(text()).toContain("已註冊「submitted-name」");
+      } else {
+        await act(async () => button("再試一次")!.click());
+        await waitFor(() => !text().includes("暫時無法讀取發佈者"));
+        expect(text()).not.toContain("尚未確認註冊");
+        expect(text()).not.toContain("已註冊「submitted-name」");
+        expect(reads).toBe(3);
+      }
       expect(posts).toEqual([{ name: "submitted-name" }]);
     });
   }
@@ -2538,7 +4229,7 @@ test("PublisherSection: a registration whose answer was lost is not called a fai
   await waitFor(() => container.querySelector('[role="alert"]') !== null);
 
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-    "尚未確認註冊是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。",
+    `註冊「${PUBLISHER}」：尚未確認註冊是否已完成；請先確認最新狀態，再決定是否重送。`,
   );
 });
 
@@ -2619,6 +4310,185 @@ test("PublishPanel：尚未發佈時，名稱欄預設為小工具名稱", async
 
   const input = container.querySelector("input") as HTMLInputElement;
   expect(input.value).toBe("PDF Summariser");
+});
+
+const PUBLICATION_IDENTITY_SKILL = "ab12cd34-ef56-4789-8abc-000000000001";
+const PUBLICATION_IDENTITY_VERSION = "cd12ab34-ef56-4789-8abc-000000000002";
+
+async function startPublicationIdentity({
+  selected = PUBLICATION_IDENTITY_VERSION,
+  released = PUBLICATION_IDENTITY_VERSION,
+  latest = PUBLICATION_IDENTITY_VERSION,
+  ownerSkill = PUBLICATION_IDENTITY_SKILL,
+  publisher = PUBLISHER,
+  name = OWN_PUBLICATION.name,
+  latestNumber = 2,
+  releasedNumber = 2,
+  readFailure = false,
+}: {
+  selected?: string;
+  released?: string;
+  latest?: string;
+  ownerSkill?: string;
+  publisher?: string;
+  name?: string;
+  latestNumber?: number;
+  releasedNumber?: number;
+  readFailure?: boolean;
+} = {}) {
+  const version = { ...SKILL_VERSIONS.versions[0], version_id: selected };
+  const publication = {
+    ...OWN_PUBLICATION,
+    releases: [
+      { ...OWN_PUBLICATION.releases[0], version_id: released, version_number: releasedNumber },
+    ],
+  };
+  const projection = {
+    publications: [
+      {
+        ...OWN_PUBLICATIONS.publications[0],
+        skill_id: ownerSkill,
+        publisher,
+        name,
+        latest_release: {
+          ...OWN_PUBLICATIONS.publications[0].latest_release!,
+          version_id: latest,
+          version_number: latestNumber,
+        },
+      },
+    ],
+  };
+  let overviewReads = 0;
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (init?.method && init.method !== "GET") writes.push(init.method);
+    if (input === "/me/publisher") return json(OWN_PUBLISHER);
+    if (input === `/skills/${PUBLICATION_IDENTITY_SKILL}/publication`) return json(publication);
+    if (input === "/me/publications") {
+      overviewReads++;
+      return readFailure ? json({ error: "unavailable" }, 503) : json(projection);
+    }
+    return json({ error: "not found" }, 404);
+  });
+  await render(
+    <PublishPanel
+      skill={detail({ skill_id: PUBLICATION_IDENTITY_SKILL })}
+      version={version}
+      isLoggedIn
+      isOwner
+    />,
+    () => text().includes("狀態：已發佈") || text().includes("版本序號與發佈資料對不上"),
+  );
+  await pollUntil(() => queryClient.isFetching() === 0, text, DEFAULT_WAIT_MS, {
+    flushBeforeFirstCheck: true,
+  });
+  return {
+    overviewReads: () => overviewReads,
+    writes,
+    recover: async () => {
+      readFailure = false;
+      await act(async () => button("重新整理 Catalog 曝光狀態")!.click());
+      await waitFor(() => text().includes("已列入 Catalog"));
+    },
+  };
+}
+
+test.each([
+  { releasedNumber: 1, upper: false },
+  { releasedNumber: 3, upper: false },
+  { releasedNumber: 1, upper: true },
+  { releasedNumber: 3, upper: true },
+])(
+  "publication release coherence number=$releasedNumber upper=$upper stays unknown without actions",
+  async ({ releasedNumber, upper }) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const result = await startPublicationIdentity({
+      releasedNumber,
+      released: upper ? PUBLICATION_IDENTITY_VERSION.toUpperCase() : PUBLICATION_IDENTITY_VERSION,
+    });
+    expect(text()).toContain("版本序號與發佈資料對不上");
+    expect(text()).not.toContain("已有 Release");
+    expect(text()).not.toContain("還沒有 Release");
+    expect(text()).not.toContain("已列入 Catalog");
+    expect(text()).not.toContain("不適用");
+    expect(button("發佈 v2")).toBeUndefined();
+    expect(button("撤回")).toBeUndefined();
+    expect(button("重新讀取版本與發佈資料")?.disabled).toBe(false);
+    expect(result.overviewReads()).toBe(0);
+    expect(result.writes).toEqual([]);
+  },
+);
+
+test.each(
+  Array.from({ length: 16 }, (_, bits) => ({
+    bits,
+    selectedUpper: Boolean(bits & 1),
+    releasedUpper: Boolean(bits & 2),
+    latestUpper: Boolean(bits & 4),
+    ownerUpper: Boolean(bits & 8),
+  })),
+)(
+  "publication UUID identity case $bits remains released and listed",
+  async ({ selectedUpper, releasedUpper, latestUpper, ownerUpper }) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const result = await startPublicationIdentity({
+      selected: selectedUpper
+        ? PUBLICATION_IDENTITY_VERSION.toUpperCase()
+        : PUBLICATION_IDENTITY_VERSION,
+      released: releasedUpper
+        ? PUBLICATION_IDENTITY_VERSION.toUpperCase()
+        : PUBLICATION_IDENTITY_VERSION,
+      latest: latestUpper
+        ? PUBLICATION_IDENTITY_VERSION.toUpperCase()
+        : PUBLICATION_IDENTITY_VERSION,
+      ownerSkill: ownerUpper
+        ? PUBLICATION_IDENTITY_SKILL.toUpperCase()
+        : PUBLICATION_IDENTITY_SKILL,
+    });
+    expect(text()).toContain("已有 Release");
+    expect(text()).toContain("已列入 Catalog");
+    expect(text()).not.toContain("還沒有 Release");
+    expect(text()).not.toContain("不適用");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(result.overviewReads()).toBe(1);
+    expect(result.writes).toEqual([]);
+  },
+);
+
+test.each([
+  { name: "different Skill UUID", options: { ownerSkill: "ab12cd34-ef56-4789-8abc-000000000003" } },
+  { name: "different publisher case", options: { publisher: PUBLISHER.toUpperCase() } },
+  {
+    name: "different publication name case",
+    options: { name: OWN_PUBLICATION.name.toUpperCase() },
+  },
+  {
+    name: "missing latest Release identity",
+    options: { latest: "cd12ab34-ef56-4789-8abc-000000000004" },
+  },
+  { name: "different latest version number", options: { latestNumber: 3 } },
+])("publication UUID identity keeps $name unconfirmed", async ({ options }) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const result = await startPublicationIdentity(options);
+  expect(text()).toContain("發佈資料與工作區清單目前對不上");
+  expect(text()).not.toContain("已列入 Catalog");
+  expect(text()).not.toContain("不適用");
+  expect(result.overviewReads()).toBe(1);
+  expect(result.writes).toEqual([]);
+});
+
+test("publication UUID identity keeps an unavailable overview unknown and retries without writing", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const result = await startPublicationIdentity({
+    selected: PUBLICATION_IDENTITY_VERSION.toUpperCase(),
+    readFailure: true,
+  });
+  expect(text()).toContain("暫時無法讀取Catalog 曝光狀態");
+  expect(text()).not.toContain("還沒有 Release");
+  expect(text()).not.toContain("不適用");
+  await result.recover();
+  expect(result.overviewReads()).toBe(2);
+  expect(result.writes).toEqual([]);
 });
 
 test("PublishPanel：已發佈時顯示公開位址、狀態與最新 Release", async () => {
@@ -2826,7 +4696,7 @@ test("PublishPanel: a publish whose answer was lost re-reads the publication and
   await waitFor(() => rereads() > 0);
 
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-    "尚未確認發佈是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。",
+    "發佈「PDF Summariser」：尚未確認發佈是否已完成；請先確認最新狀態，再決定是否重送。",
   );
 });
 
@@ -2933,6 +4803,252 @@ for (const reason of ["__proto__", "constructor", "toString", "valueOf"]) {
   });
 }
 
+async function startPublicationReceipt(
+  kind: "skill" | "bundle",
+  action: "publish" | "delist",
+  reply: (publication: Publication) => unknown,
+  {
+    readFailure,
+    first = false,
+    versionId = VERSION,
+  }: { readFailure: boolean; first?: boolean; versionId?: string },
+) {
+  const publication: Publication = {
+    ...OWN_PUBLICATION,
+    kind,
+    name: kind === "skill" ? OWN_PUBLICATION.name : OWN_BUNDLE.bundle,
+    address: `/p/${PUBLISHER}/${kind === "skill" ? OWN_PUBLICATION.name : OWN_BUNDLE.bundle}`,
+    status: action === "publish" ? "published" : "delisted",
+    releases:
+      kind === "skill"
+        ? OWN_PUBLICATION.releases.map((release) => ({
+            ...release,
+            version_id: versionId.toLowerCase(),
+          }))
+        : [
+            {
+              bundle_version: OWN_BUNDLE.version,
+              content_hash: OWN_BUNDLE.content_hash,
+              released_at: OWN_BUNDLE.created_at,
+              rights_attested: false,
+              findings: { errors: [], warnings: [], infos: [] },
+            },
+          ],
+  };
+  const endpoint =
+    kind === "skill"
+      ? `/skills/${SKILL}/publication`
+      : `/me/bundles/${OWN_BUNDLE.bundle}/publication`;
+  const ownerPath = kind === "skill" ? endpoint : "/me/bundles/overview";
+  let written = false;
+  let reads = 0;
+  const writes: { method: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input).split("?")[0];
+    if (path === endpoint && init?.method) {
+      written = true;
+      writes.push({ method: init.method, body: init.body ? JSON.parse(String(init.body)) : null });
+      return json(reply(publication));
+    }
+    if (path === ownerPath) {
+      reads++;
+      if (written && readFailure) return json({ error: "unavailable" }, 503);
+      const current = written ? publication : { ...publication, status: "published" as const };
+      return kind === "skill"
+        ? first && !written
+          ? json({ error: "not found" }, 404)
+          : json(current)
+        : json(bundleOverview(OWN_BUNDLE, first && !written ? undefined : current));
+    }
+    if (path === "/me/publisher") return json(OWN_PUBLISHER);
+    if (path === "/me/bundles") return json({ bundles: [OWN_BUNDLE] });
+    if (path === "/me/publications") return json(OWN_PUBLICATIONS);
+    const members = bundleMemberRead(input);
+    if (members) return members;
+    const response = platformResponse(input);
+    return json(response.body, response.status);
+  });
+  const selectedSkill = detail({
+    name: OWN_PUBLICATION.name,
+    redistribution: { value: "allowed", label: "可散布", note: "" },
+    version: { ...detail().version!, version_id: versionId },
+  });
+  const label = kind === "skill" ? "發佈 v2" : `${first ? "首次" : ""}發佈 v1.1.0`;
+  await render(
+    kind === "skill" ? (
+      <PublishPanel skill={selectedSkill} isLoggedIn isOwner />
+    ) : (
+      <PublishingWorkspace />
+    ),
+    () => button(label)?.disabled === false,
+  );
+  if (action === "delist") await act(async () => button("撤回")!.click());
+  await act(async () => button(action === "delist" ? "確認撤回" : label)!.click());
+  await pollUntil(() => reads >= 2 && queryClient.isMutating() === 0, text, DEFAULT_WAIT_MS, {
+    flushBeforeFirstCheck: true,
+  });
+  return {
+    writes,
+    recover: async () => {
+      readFailure = false;
+      await act(async () => {
+        await queryClient.refetchQueries({
+          queryKey:
+            kind === "skill"
+              ? queryKeys.publishing.ownPublication(SKILL)
+              : queryKeys.publishing.bundleOverview,
+          exact: true,
+        });
+      });
+      await waitFor(() => button(kind === "bundle" ? "發佈 v1.1.0" : label)?.disabled === false);
+    },
+  };
+}
+
+for (const kind of ["skill", "bundle"] as const) {
+  for (const action of ["publish", "delist"] as const) {
+    for (const readFailure of [false, true]) {
+      test.each([
+        { name: "null", reply: () => null },
+        {
+          name: "invalid date",
+          reply: (p: Publication) => ({ ...p, status_changed_at: "not-a-date" }),
+        },
+        {
+          name: "wrong kind",
+          reply: (p: Publication) => ({
+            ...p,
+            kind: kind === "skill" ? "bundle" : "skill",
+            releases: p.releases.map((release) => ({
+              ...release,
+              version_id: VERSION,
+              version_number: 2,
+              bundle_version: OWN_BUNDLE.version,
+            })),
+          }),
+        },
+        {
+          name: "wrong status",
+          reply: (p: Publication) => ({
+            ...p,
+            status: action === "publish" ? "delisted" : "published",
+          }),
+        },
+        { name: "wrong address", reply: (p: Publication) => ({ ...p, address: "/p/other/wrong" }) },
+        ...(action === "publish"
+          ? [
+              { name: "missing release", reply: (p: Publication) => ({ ...p, releases: [] }) },
+              {
+                name: "wrong version",
+                reply: (p: Publication) => ({
+                  ...p,
+                  releases: p.releases.map((r) => ({
+                    ...r,
+                    version_id: SKILL,
+                    bundle_version: "9.9.9",
+                  })),
+                }),
+              },
+              {
+                name: "requested version only in history",
+                reply: (p: Publication) => ({
+                  ...p,
+                  releases: [
+                    { ...p.releases[0], version_id: SKILL, bundle_version: "9.9.9" },
+                    ...p.releases,
+                  ],
+                }),
+              },
+            ]
+          : []),
+      ])(
+        `${kind} ${action} with $name receipt stays uncertain when reconciliation ${readFailure ? "fails" : "succeeds"}`,
+        async ({ reply }) => {
+          vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+          const result = await startPublicationReceipt(kind, action, reply, { readFailure });
+          const phrase = `尚未確認${action === "publish" ? "發佈" : "撤回"}是否已完成`;
+          expect(text()).toContain(phrase);
+          expect(text()).not.toContain("上面的狀態已重新讀取");
+          expect(result.writes).toEqual([
+            {
+              method: action === "publish" ? "POST" : "DELETE",
+              body:
+                action === "delist"
+                  ? null
+                  : kind === "skill"
+                    ? { version_id: VERSION, rights_attested: false }
+                    : { version: "1.1.0", rights_attested: false },
+            },
+          ]);
+          if (readFailure) await result.recover();
+          expect(text()).toContain(phrase);
+          expect(result.writes).toHaveLength(1);
+        },
+      );
+      test(`${kind} ${action} accepts its readable receipt when reconciliation ${readFailure ? "fails" : "succeeds"}`, async () => {
+        vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+        const result = await startPublicationReceipt(kind, action, (p) => p, { readFailure });
+        expect(text()).not.toContain(`尚未確認${action === "publish" ? "發佈" : "撤回"}是否已完成`);
+        if (readFailure) await result.recover();
+        expect(result.writes).toHaveLength(1);
+      });
+    }
+  }
+  test.each([false, true])(
+    `${kind} first publication refuses a different receipt name with failed read=%s`,
+    async (readFailure) => {
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+      const result = await startPublicationReceipt(
+        kind,
+        "publish",
+        (p) => ({ ...p, name: "other-name", address: `/p/${PUBLISHER}/other-name` }),
+        { readFailure, first: true },
+      );
+      expect(text()).toContain("尚未確認發佈是否已完成");
+      if (readFailure) await result.recover();
+      expect(result.writes).toHaveLength(1);
+    },
+  );
+  test(`${kind} withdrawal accepts a readable receipt with no releases`, async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const result = await startPublicationReceipt(kind, "delist", (p) => ({ ...p, releases: [] }), {
+      readFailure: true,
+    });
+    expect(text()).not.toContain("尚未確認撤回是否已完成");
+    await result.recover();
+    expect(result.writes).toEqual([{ method: "DELETE", body: null }]);
+  });
+}
+
+test("a Skill publication accepts the requested UUID case in its receipt", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const result = await startPublicationReceipt("skill", "publish", (p) => p, {
+    readFailure: false,
+    versionId: "AB12CD34-EF56-4789-8ABC-0123456789AB",
+  });
+  expect(text()).not.toContain("尚未確認發佈是否已完成");
+  expect(result.writes).toEqual([
+    {
+      method: "POST",
+      body: { version_id: "AB12CD34-EF56-4789-8ABC-0123456789AB", rights_attested: false },
+    },
+  ]);
+});
+
+test("Bundle receipts preserve the exact version label", () => {
+  const receipt = bundlePublicationReceipt({ ...OWN_BUNDLE, version: "1.1.0+builda" });
+  expect(
+    readPublicationWrite(receipt, { kind: "bundle", status: "published", version: "1.1.0+builda" }),
+  ).toBe(receipt);
+});
+
+test("Bundle receipts reject a differently cased version label", () => {
+  const receipt = bundlePublicationReceipt({ ...OWN_BUNDLE, version: "1.1.0+builda" });
+  expect(() =>
+    readPublicationWrite(receipt, { kind: "bundle", status: "published", version: "1.1.0+BuildA" }),
+  ).toThrow("無法確認發佈操作回應的內容。");
+});
+
 async function startPublicationAction(
   action: "publish" | "delist",
   held: "own" | "overview",
@@ -3033,7 +5149,7 @@ for (const action of ["publish", "delist"] as const) {
             node.textContent?.includes(action === "delist" ? "狀態：已撤回" : "狀態：已發佈"),
           ),
         ).toBe(true);
-        if (status === 503) expect(text()).toContain("上面的狀態已重新讀取");
+        if (status === 503) expect(text()).toContain("請先確認最新狀態");
         else expect(container.querySelector('[role="alert"]')).toBeNull();
         expect(request.writes).toEqual([action === "delist" ? "DELETE" : "POST"]);
       });
@@ -3049,9 +5165,11 @@ for (const action of ["publish", "delist"] as const) {
       await act(async () => request.release());
     }
     await waitFor(() => text().includes("暫時無法讀取發佈狀態"));
+    expect(text()).toContain(`尚未確認${action === "publish" ? "發佈" : "撤回"}是否已完成`);
     expect(button("發佈 v2")).toBeUndefined();
     await act(async () => button("再試一次")!.click());
-    await waitFor(() => text().includes("上面的狀態已重新讀取"));
+    await waitFor(() => button("發佈 v2")?.disabled === false);
+    expect(text()).toContain("請先確認最新狀態");
     expect(document.activeElement).toBe(container.querySelector("h2"));
     expect(request.writes).toEqual([action === "delist" ? "DELETE" : "POST"]);
   });
@@ -3085,9 +5203,14 @@ for (const status of [201, 503]) {
     const input = container.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
     try {
       const description = document.getElementById(input.getAttribute("aria-describedby") ?? "");
-      expect(description?.textContent).toBe("首次發佈後，這個小工具的發佈名稱就不能更改。");
+      expect(description?.textContent).toBe(
+        "首次發佈後，這個小工具的發佈名稱就不能更改。 名稱規則：1～64 字元，只能是小寫英文字母、數字與連字號（-），開頭與結尾必須是英數字，不能有連續兩個連字號。",
+      );
       expect(description?.closest("details")).toBeNull();
       await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "chosen-name");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
         container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
         const select = container.querySelector("select")!;
         select.value = "MIT";
@@ -3113,7 +5236,7 @@ for (const status of [201, 503]) {
     expect(document.activeElement).toBe(container.querySelector("h2"));
     expect(writes).toEqual([
       {
-        name: "PDF Summariser",
+        name: "chosen-name",
         version_id: VERSION,
         rights_attested: true,
         declared_license: "MIT",
@@ -3173,6 +5296,18 @@ for (const [label, value] of [
   ["missing findings", ownerPublicationWithRelease({ findings: undefined })],
   ["invalid findings", ownerPublicationWithRelease({ findings: { errors: [], warnings: [] } })],
   ["invalid version ID", ownerPublicationWithRelease({ version_id: "not-a-uuid" })],
+  ["missing Skill release ID", ownerPublicationWithRelease({ version_id: undefined })],
+  ["missing Skill release number", ownerPublicationWithRelease({ version_number: undefined })],
+  [
+    "missing Bundle release label",
+    {
+      ...OWN_PUBLICATION,
+      kind: "bundle",
+      releases: [
+        { ...OWN_PUBLICATION.releases[0], version_id: undefined, version_number: undefined },
+      ],
+    },
+  ],
   ["null version ID", ownerPublicationWithRelease({ version_id: null })],
   ["fractional version number", ownerPublicationWithRelease({ version_number: 1.5 })],
   ["null version number", ownerPublicationWithRelease({ version_number: null })],
@@ -3270,40 +5405,74 @@ for (const owner of ["workspace", "version"] as const) {
   });
 }
 
-test("owner detail hides a cached publication after an invalid refresh", async () => {
-  let payload: unknown = OWN_PUBLICATION;
-  let reads = 0;
-  vi.stubGlobal("fetch", (input: string) => {
-    if (String(input).endsWith("/me/publisher")) return json(OWN_PUBLISHER);
-    if (String(input).endsWith(`/skills/${SKILL}/publication`)) {
-      reads += 1;
-      return json(payload);
-    }
-    return json(OWN_PUBLICATIONS);
-  });
-  await render(<PublishPanel skill={detail()} isLoggedIn isOwner />, () =>
-    text().includes("狀態：已發佈"),
-  );
-  const key = queryKeys.publishing.ownPublication(SKILL);
-  const previous = queryClient.getQueryData(key);
-  payload = { ...OWN_PUBLICATION, status: "future" };
-  await act(async () => {
-    await queryClient.invalidateQueries({ queryKey: key });
-  });
-  expect(queryClient.getQueryData(key)).toEqual(previous);
-  await waitFor(() => text().includes("暫時無法讀取發佈狀態"));
-  expect(text()).not.toContain("狀態：已發佈");
-  expect(text()).not.toContain("已撤回");
-  expect(button("發佈 v2")).toBeUndefined();
-  payload = OWN_PUBLICATION;
-  await act(async () => {
-    button("再試一次")!.focus();
-    button("再試一次")!.click();
-  });
-  await waitFor(() => text().includes("狀態：已發佈"));
-  expect(document.activeElement).toBe(container.querySelector("h2"));
-  expect(reads).toBe(3);
-});
+const invalidPublicationIdentities = [
+  [
+    "Bundle resource",
+    {
+      ...OWN_PUBLICATION,
+      kind: "bundle",
+      releases: [
+        {
+          ...OWN_PUBLICATION.releases[0],
+          version_id: undefined,
+          version_number: undefined,
+          bundle_version: "1.0.0",
+        },
+      ],
+    },
+  ],
+  [
+    "Bundle resource with Skill identities",
+    {
+      ...OWN_PUBLICATION,
+      kind: "bundle",
+      releases: [{ ...OWN_PUBLICATION.releases[0], bundle_version: "1.0.0" }],
+    },
+  ],
+  ["missing Skill release ID", ownerPublicationWithRelease({ version_id: undefined })],
+  ["missing Skill release number", ownerPublicationWithRelease({ version_number: undefined })],
+] as const;
+
+test.each([
+  ["unknown status", { ...OWN_PUBLICATION, status: "future" }],
+  ...invalidPublicationIdentities,
+] as const)(
+  "owner detail hides a cached publication after an invalid refresh (%s)",
+  async (_, invalid) => {
+    let payload: unknown = OWN_PUBLICATION;
+    let reads = 0;
+    vi.stubGlobal("fetch", (input: string) => {
+      if (String(input).endsWith("/me/publisher")) return json(OWN_PUBLISHER);
+      if (String(input).endsWith(`/skills/${SKILL}/publication`)) {
+        reads += 1;
+        return json(payload);
+      }
+      return json(OWN_PUBLICATIONS);
+    });
+    await render(<PublishPanel skill={detail()} isLoggedIn isOwner />, () =>
+      text().includes("狀態：已發佈"),
+    );
+    const key = queryKeys.publishing.ownPublication(SKILL);
+    const previous = queryClient.getQueryData(key);
+    payload = invalid;
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: key });
+    });
+    expect(queryClient.getQueryData(key)).toEqual(previous);
+    await waitFor(() => text().includes("暫時無法讀取發佈狀態"));
+    expect(text()).not.toContain("狀態：已發佈");
+    expect(text()).not.toContain("已撤回");
+    expect(button("發佈 v2")).toBeUndefined();
+    payload = OWN_PUBLICATION;
+    await act(async () => {
+      button("再試一次")!.focus();
+      button("再試一次")!.click();
+    });
+    await waitFor(() => text().includes("狀態：已發佈"));
+    expect(document.activeElement).toBe(container.querySelector("h2"));
+    expect(reads).toBe(3);
+  },
+);
 
 for (const owner of ["workspace", "version"] as const) {
   for (const [label, invalid] of [
@@ -3349,6 +5518,7 @@ for (const owner of ["workspace", "version"] as const) {
 for (const [label, invalid] of [
   ["null", null],
   ["unknown status", { ...OWN_PUBLICATION, status: "future" }],
+  ...invalidPublicationIdentities,
 ] as const) {
   test(`owner detail rejects a ${label} publication read without claiming withdrawal`, async () => {
     let payload: unknown = invalid;
@@ -3433,8 +5603,8 @@ for (const owner of ["workspace", "version"] as const) {
       );
       expect(container.querySelector('[role="alert"]')?.textContent).toBe(
         status === 409
-          ? "這個名稱已經被別人取走了，換一個名稱再試一次。"
-          : "尚未確認註冊是否已完成；上面的狀態已重新讀取，請先看過再決定要不要重送。",
+          ? "註冊「kept-after-invalid-read」：這個名稱已經被別人取走了，換一個名稱再試一次。"
+          : "註冊「kept-after-invalid-read」：尚未確認註冊是否已完成；請先確認最新狀態，再決定是否重送。",
       );
       expect(document.activeElement).toBe(container.querySelector("h2"));
       expect(posts).toEqual([{ name: "kept-after-invalid-read" }]);

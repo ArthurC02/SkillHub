@@ -4,24 +4,26 @@ import type { DataRetentionPolicy } from "../../../../core/api/types";
 
 export function AnalyticsEventsSection({
   isPending,
+  paused,
   error,
   data,
 }: {
   isPending: boolean;
+  paused: boolean;
   error: Error | null;
   data: DataRetentionPolicy | undefined;
 }) {
   return (
     <>
-      {isPending && <Loading what="分析事件政策" />}
-      <ReadFailure error={error} what="分析事件政策">
+      {(isPending || paused) && !error && <Loading what="分析事件政策" paused={paused} />}
+      <ReadFailure error={error} what="分析事件政策" paused={paused}>
         <p role="alert">
           暫時無法讀取分析事件政策。請重新整理，或稍後再試。讀不到不等於沒有收集，
           這一頁不會替伺服器回答這個問題。
         </p>
       </ReadFailure>
 
-      {data && (
+      {data && !error && !paused && (
         <>
           {data.collecting ? (
             <p>

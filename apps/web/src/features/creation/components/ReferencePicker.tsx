@@ -102,15 +102,19 @@ function ReferenceSearchResults({
       <h3 id="reference-search-heading" tabIndex={-1}>
         搜尋結果
       </h3>
+      {search.fetchStatus === "paused" && !search.error && (
+        <p role="status">等待連線以讀取參考小工具的搜尋結果；恢復連線後會繼續讀取。</p>
+      )}
       {search.isFetching && <p role="status">搜尋中…</p>}
       <ReadFailure
         error={search.error}
         what="參考小工具的搜尋結果"
         retry={() => void search.refetch()}
         retrying={search.isFetching}
+        paused={search.fetchStatus === "paused"}
         focusTarget="reference-search-heading"
       />
-      {!search.isFetching && !search.error && search.data?.results.length === 0 && (
+      {search.fetchStatus === "idle" && !search.error && search.data?.results.length === 0 && (
         <p role="status">目錄裡沒有符合的小工具。</p>
       )}
       <ul className="search-results">
@@ -154,21 +158,12 @@ function OwnedReferenceResults({
       <h3 id="reference-assets-heading" tabIndex={-1}>
         資產庫中的小工具
       </h3>
-      {ownSkills.isPending && <p role="status">載入資產庫中的小工具…</p>}
-      <ReadFailure
-        error={ownSkills.error}
-        what="資產庫中的小工具"
-        retry={() => void (nextPageFailure ? ownSkills.fetchNextPage() : ownSkills.refetch())}
-        retrying={ownSkills.isFetching}
-        focusTarget="reference-assets-heading"
+      <OwnedReferenceReadState
+        ownSkills={ownSkills}
+        own={own}
+        ownMatches={ownMatches}
+        nextPageFailure={nextPageFailure}
       />
-      {!ownSkills.isPending && !ownSkills.error && own && ownMatches.length === 0 && (
-        <p role="status">
-          {ownSkills.hasNextPage
-            ? "已載入的小工具中沒有符合項目；還有其他小工具尚未載入。"
-            : "資產庫裡沒有符合項目。"}
-        </p>
-      )}
       <ul className="search-results">
         {ownMatches.map((s) => (
           <ReferenceRow
@@ -191,11 +186,56 @@ function OwnedReferenceResults({
       {ownSkills.hasNextPage && !ownSkills.error && (
         <button
           type="button"
-          disabled={disabled || ownSkills.isFetchingNextPage}
+          disabled={disabled || ownSkills.isFetchingNextPage || ownSkills.fetchStatus === "paused"}
           onClick={() => void ownSkills.fetchNextPage()}
         >
-          {ownSkills.isFetchingNextPage ? "載入中…" : "載入更多小工具"}
+          {ownSkills.fetchStatus === "paused"
+            ? "等待連線…"
+            : ownSkills.isFetchingNextPage
+              ? "載入中…"
+              : "載入更多小工具"}
         </button>
+      )}
+    </>
+  );
+}
+
+type OwnSkillPagesResult = ReturnType<typeof useOwnSkillPages>;
+type OwnSkillList = NonNullable<ReturnType<typeof ownSkillsFromPages>>;
+
+function OwnedReferenceReadState({
+  ownSkills,
+  own,
+  ownMatches,
+  nextPageFailure,
+}: {
+  ownSkills: OwnSkillPagesResult;
+  own: OwnSkillList | undefined;
+  ownMatches: OwnSkillList["skills"];
+  nextPageFailure: boolean;
+}) {
+  return (
+    <>
+      {ownSkills.fetchStatus === "paused" && !ownSkills.error && (
+        <p role="status">等待連線以讀取資產庫中的小工具；恢復連線後會繼續讀取。</p>
+      )}
+      {ownSkills.isPending && ownSkills.fetchStatus !== "paused" && (
+        <p role="status">載入資產庫中的小工具…</p>
+      )}
+      <ReadFailure
+        error={ownSkills.error}
+        what="資產庫中的小工具"
+        retry={() => void (nextPageFailure ? ownSkills.fetchNextPage() : ownSkills.refetch())}
+        retrying={ownSkills.isFetching}
+        paused={ownSkills.fetchStatus === "paused"}
+        focusTarget="reference-assets-heading"
+      />
+      {ownSkills.fetchStatus === "idle" && !ownSkills.error && own && ownMatches.length === 0 && (
+        <p role="status">
+          {ownSkills.hasNextPage
+            ? "已載入的小工具中沒有符合項目；還有其他小工具尚未載入。"
+            : "資產庫裡沒有符合項目。"}
+        </p>
       )}
     </>
   );

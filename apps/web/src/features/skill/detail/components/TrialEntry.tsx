@@ -26,25 +26,36 @@ export function TrialEntry({ skillId, isLoggedIn }: { skillId: string; isLoggedI
     return (
       <section>
         <h2>試跑</h2>
-        <Loading what="這個小工具在你工作區的版本" />
+        <Loading what="這個小工具在你工作區的版本" paused={versions.fetchStatus === "paused"} />
       </section>
     );
   if (versions.error)
     return (
       <section>
         <h2>試跑</h2>
-        <ReadFailure error={versions.error} what="這個小工具的版本" />
+        <ReadFailure
+          error={versions.error}
+          what="這個小工具的版本"
+          paused={versions.fetchStatus === "paused"}
+        />
       </section>
     );
 
   const versionId = versions.data?.versions[0]?.version_id;
+  if (!versionId && versions.fetchStatus === "paused")
+    return (
+      <section>
+        <h2>試跑</h2>
+        <Loading what="這個小工具在你工作區的版本" paused />
+      </section>
+    );
   if (!versionId && copies.length > 0)
     return (
       <section>
         <h2>試跑</h2>
         <p>
           這個小工具不在你的工作區，但你已經有一份複本：
-          <Link to="/skills/$skillId" params={{ skillId: copies[0].skill_id }}>
+          <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: copies[0].skill_id }}>
             {copies[0].name}
           </Link>
           ，到它的頁面寫測試題並試跑。
@@ -58,7 +69,7 @@ export function TrialEntry({ skillId, isLoggedIn }: { skillId: string; isLoggedI
       {versionId ? (
         <>
           <p>
-            <Link to="/lab/test-cases" search={{ skill: skillId, version: versionId }}>
+            <Link tabIndex={0} to="/lab/test-cases" search={{ skill: skillId, version: versionId }}>
               此小工具的測試題
             </Link>
           </p>

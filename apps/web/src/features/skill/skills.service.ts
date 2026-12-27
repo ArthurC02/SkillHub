@@ -201,10 +201,11 @@ async function fetchCatalogTotal(filters: SearchFilters) {
   return total;
 }
 
-export function useCatalogTotal(filters: SearchFilters) {
+export function useCatalogTotal(filters: SearchFilters, enabled = true) {
   return useQuery({
     queryKey: queryKeys.skills.catalogTotal(filters),
     queryFn: () => fetchCatalogTotal(filters),
+    enabled,
   });
 }
 

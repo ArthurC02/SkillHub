@@ -26,17 +26,21 @@ export function CreateHub({
         <h2 id="create-heading">新增到資產庫</h2>
         <ul className="create-links">
           <li>
-            <Link to="/workspace/import">匯入套件</Link>
+            <Link to="/workspace/import" tabIndex={0}>
+              匯入套件
+            </Link>
           </li>
           <li>
-            <Link to="/" search={{}}>
+            <Link to="/" search={{}} tabIndex={0}>
               從 Catalog 複製一份
             </Link>
             {uninvited && <span className="note">平台目前只讓有封測邀請的帳號複製一份。</span>}
           </li>
           {generateExposed && (
             <li>
-              <Link to="/workspace/creations">開始描述</Link>
+              <Link to="/workspace/creations" tabIndex={0}>
+                開始描述
+              </Link>
             </li>
           )}
         </ul>
@@ -60,7 +64,7 @@ export function CreateHub({
             </p>
           )}
           <p>
-            <Link className="action-secondary" to="/workspace/import">
+            <Link className="action-secondary" to="/workspace/import" tabIndex={0}>
               匯入小工具
             </Link>
           </p>
@@ -80,7 +84,7 @@ export function CreateHub({
             </p>
           )}
           <p>
-            <Link className="action-secondary" to="/" search={{}}>
+            <Link className="action-secondary" to="/" search={{}} tabIndex={0}>
               到目錄挑一個
             </Link>
           </p>
@@ -98,7 +102,7 @@ export function CreateHub({
               </p>
             )}
             <p>
-              <Link className="action-secondary" to="/workspace/creations">
+              <Link className="action-secondary" to="/workspace/creations" tabIndex={0}>
                 開始描述
               </Link>
             </p>

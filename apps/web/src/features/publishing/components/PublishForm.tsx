@@ -1,8 +1,7 @@
 import { useId } from "react";
 import type { DeclarableLicense } from "@skillhub/api-client-ts";
 import type { usePublish } from "../publishing.service";
-import { DECLARABLE_LICENSES, writeFailureSentence } from "../publishing.model";
-import { ReadFailure } from "../../../shared/ui/LoginRequired";
+import { DECLARABLE_LICENSES, PUBLISHER_NAME_RULE } from "../publishing.model";
 
 export type Declarations = {
   disabled: boolean;
@@ -93,6 +92,7 @@ export function PublishForm({
   publish,
   versionId,
   versionNumber,
+  checking,
 }: {
   focusTarget: string;
   nameInputId: string;
@@ -104,7 +104,9 @@ export function PublishForm({
   publish: ReturnType<typeof usePublish>;
   versionId: string;
   versionNumber: number;
+  checking: boolean;
 }) {
+  const checkingId = `${nameInputId}-checking`;
   return (
     <form
       onSubmit={(event) => {
@@ -124,32 +126,37 @@ export function PublishForm({
         <input
           id={nameInputId}
           value={name}
-          disabled={publish.isPending}
+          disabled={publish.isPending || checking}
           aria-describedby={`${nameInputId}-permanent`}
           onChange={(event) => onNameChange(event.target.value)}
           maxLength={64}
+          pattern="\s*[a-z0-9]+(-[a-z0-9]+)*\s*"
           required
         />
       </p>
       <p className="note" id={`${nameInputId}-permanent`}>
-        首次發佈後，這個小工具的發佈名稱就不能更改。
+        首次發佈後，這個小工具的發佈名稱就不能更改。 {PUBLISHER_NAME_RULE}
       </p>
       <PublishDeclarations declarations={declarations} />
       <button
         type="submit"
-        disabled={publish.isPending || cannotSubmit}
-        aria-describedby={disabledReason ? "publish-disabled-reason" : undefined}
+        disabled={publish.isPending || checking || cannotSubmit}
+        aria-describedby={
+          checking ? checkingId : disabledReason ? "publish-disabled-reason" : undefined
+        }
       >
         {publish.isPending ? "送出中…" : `發佈 v${versionNumber}`}
       </button>
+      {checking && (
+        <p id={checkingId} role="status">
+          正在確認發佈狀態，完成前先暫停發佈。
+        </p>
+      )}
       {disabledReason && (
         <p className="note" id="publish-disabled-reason">
           {disabledReason}
         </p>
       )}
-      <ReadFailure error={publish.error} what="發佈">
-        <p role="alert">{writeFailureSentence(publish.error, "發佈")}</p>
-      </ReadFailure>
     </form>
   );
 }

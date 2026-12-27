@@ -178,6 +178,142 @@ test("a URL outside the allowed hosts is not sent and the page says why", async 
   expect(posts).toEqual([]);
 });
 
+test("an upload-only deployment explains the unavailable URL path and still completes a zip import", async () => {
+  const posts: { path: string; body: BodyInit | null | undefined }[] = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const path = String(input);
+    if (path.endsWith("/me")) return json(ME);
+    if (path.endsWith("/skills/import/limits"))
+      return json({ ...IMPORT_LIMITS, allowed_hosts: [] });
+    if (init?.method === "POST") {
+      posts.push({ path, body: init.body });
+      return json(PLUGIN_IMPORT, 201);
+    }
+    return json({ error: "not found" }, 404);
+  });
+  await render(
+    <ImportSkill />,
+    () =>
+      text().includes("zip 最大") && queryClient.getQueryState(queryKeys.me)?.status === "success",
+  );
+  expect(container.querySelector(".import-rules")?.textContent).toContain(
+    "這個部署不接受網址匯入，請改用上傳 zip。",
+  );
+  expect(container.querySelector("#import-refusal")?.textContent ?? "").toContain(
+    "這個部署不接受網址匯入，請改用上傳 zip。",
+  );
+  expect(text()).not.toContain("來源限 ，");
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  await act(async () => {
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(posts).toEqual([]);
+
+  await act(async () =>
+    container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click(),
+  );
+  const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(["zip bytes"], "skill.zip", { type: "application/zip" });
+  await act(async () => {
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [file] });
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(container.querySelector("#import-refusal")).toBeNull();
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+  await act(async () => {
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await waitFor(() => text().includes("匯入完成"));
+  expect(posts).toEqual([{ path: "/skills/import/upload", body: file }]);
+});
+
+test.each([
+  ["credentials", "https://reader:sample-pass@github.com/example/skill", "請移除網址中的帳號密碼"],
+  ["query", "https://github.com/example/skill?token=private-token", "請移除網址中 ? 後的查詢字串"],
+  ["fragment", "https://github.com/example/skill#private-anchor", "請移除網址中 # 後的錨點"],
+])(
+  "an import URL with %s stays editable and describes its correction",
+  async (_, badURL, reason) => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      const path = String(input);
+      if (path.endsWith("/me")) return json(ME);
+      if (path.endsWith("/skills/import/limits")) return json(IMPORT_LIMITS);
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)).url);
+        return json(PLUGIN_IMPORT, 201);
+      }
+      return json({ error: "not found" }, 404);
+    });
+    await submitURL(badURL);
+    const input = container.querySelector<HTMLInputElement>('input[type="url"]')!;
+    expect(input.value).toBe(badURL);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe("import-refusal");
+    expect(container.querySelector("#import-refusal")?.textContent).toContain(reason);
+    expect(container.querySelector("#import-refusal")?.textContent).not.toMatch(
+      /sample-pass|private-token|private-anchor/,
+    );
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    expect(posts).toEqual([]);
+    const corrected = "https://github.com/example/corrected";
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        corrected,
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toBeNull();
+    expect(container.querySelector("#import-refusal")).toBeNull();
+    expect(document.activeElement).toBe(input);
+    await act(async () => {
+      container
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => text().includes("匯入完成"));
+    expect(posts).toEqual([corrected]);
+  },
+);
+
+test("an oversized import zip describes the correction on its file input", async () => {
+  vi.stubGlobal("fetch", (input: string) => {
+    if (String(input).endsWith("/me")) return json(ME);
+    if (String(input).endsWith("/skills/import/limits")) return json(IMPORT_LIMITS);
+    return json({ error: "not found" }, 404);
+  });
+  await render(
+    <ImportSkill />,
+    () => container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled === false,
+  );
+  await act(async () =>
+    container
+      .querySelector<HTMLInputElement>(
+        'input[type="radio"][name="skill-import-source"]:not(:checked)',
+      )!
+      .click(),
+  );
+  const file = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  await act(async () => {
+    Object.defineProperty(file, "files", {
+      configurable: true,
+      value: [new File([new Uint8Array(IMPORT_LIMITS.max_zip_bytes + 1)], "oversized.zip")],
+    });
+    file.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(file.getAttribute("aria-invalid")).toBe("true");
+  expect(file.getAttribute("aria-describedby")).toBe("import-refusal");
+  expect(container.querySelector("#import-refusal")?.textContent).toContain("超過 zip 上限");
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+});
+
 test("04 丙-150(a): a session that expired mid-import says 需要登入, not the raw server string", async () => {
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const path = typeof input === "string" ? input : String(input);
@@ -266,6 +402,10 @@ test("a zip source without a file does not start an import attempt", async () =>
   await act(async () =>
     container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click(),
   );
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  expect(container.querySelector("#import-refusal")?.textContent).toBe(
+    "請先選擇要匯入的 zip 套件。",
+  );
   await act(async () => {
     container
       .querySelector("form")!
@@ -273,6 +413,44 @@ test("a zip source without a file does not start an import attempt", async () =>
   });
   expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
   expect(container.querySelector('[aria-label="匯入結果"]')).toBeNull();
+});
+
+test("an empty import zip is explained locally without starting an import attempt", async () => {
+  const writes = vi.fn();
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    if (String(input).endsWith("/me")) return json(ME);
+    if (init?.method === "POST") writes();
+    return json(IMPORT_LIMITS);
+  });
+  await render(
+    <ImportSkill />,
+    () => container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled === false,
+  );
+  await act(async () =>
+    container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click(),
+  );
+  const file = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  await act(async () => {
+    Object.defineProperty(file, "files", {
+      configurable: true,
+      value: [new File([], "empty.zip")],
+    });
+    file.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(container.querySelector("#import-refusal")?.textContent).toBe(
+    "empty.zip 是空檔案，請重新選擇有內容的 zip 套件。沒有送出。",
+  );
+  expect(file.getAttribute("aria-invalid")).toBe("true");
+  expect(file.getAttribute("aria-describedby")).toBe("import-refusal");
+  expect(file.disabled).toBe(false);
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  await act(async () =>
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(writes).not.toHaveBeenCalled();
+  expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
 });
 
 test("04 丙-152: a 422 renders every refused folder's real Chinese finding messages and codes", async () => {
@@ -378,6 +556,59 @@ function stubImport(body: unknown) {
     return json({ error: "not found" }, 404);
   });
 }
+
+test.each([
+  [201, "匯入結果尚未確認"],
+  [422, "這次匯入未被接受，但無法讀取完整檢查細節。請檢查來源後再送出。"],
+])(
+  "a contradictory single-skill %i reply keeps the source and avoids a false conclusion",
+  async (status, message) => {
+    const posts = vi.fn();
+    const body = {
+      ...PLUGIN_IMPORT,
+      shape: "skill",
+      plugin: undefined,
+      ...(status === 422
+        ? {
+            skills: [],
+            refused: ["first", "second"].map((path) => ({
+              path,
+              findings: {
+                errors: [
+                  {
+                    severity: "error",
+                    code: "skill-md-missing",
+                    message: "套件根目錄找不到 SKILL.md",
+                  },
+                ],
+                warnings: [],
+                infos: [],
+              },
+            })),
+          }
+        : {}),
+    };
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      if (String(input).endsWith("/me")) return json(ME);
+      if (String(input).endsWith("/skills/import/limits")) return json(IMPORT_LIMITS);
+      if (init?.method === "POST") {
+        posts();
+        return json(body, status);
+      }
+      return json({ error: "not found" }, 404);
+    });
+    await submitURL();
+    await waitFor(() => text().includes(message));
+    expect(container.querySelector<HTMLInputElement>('input[type="url"]')?.value).toBe(
+      "https://github.com/example/skill",
+    );
+    expect(container.querySelector('[aria-label="匯入結果"]')).toBe(document.activeElement);
+    expect(text()).not.toContain("匯入完成");
+    expect(text()).not.toContain("這個工作區沒有新增任何小工具");
+    expect(text()).not.toContain("套件根目錄找不到 SKILL.md");
+    expect(posts).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("a Plugin import hands every imported 小工具 to its exact immutable version", async () => {
   stubImport(PLUGIN_IMPORT);

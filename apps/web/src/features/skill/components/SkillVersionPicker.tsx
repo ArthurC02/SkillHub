@@ -7,15 +7,19 @@ export function SkillVersionPicker({
   skillId,
   value,
   onPick,
+  disabledReason,
 }: {
   skillId: string;
   value: string;
   onPick: (versionId: string) => void;
+  disabledReason?: string;
 }) {
   const versions = useSkillVersions(skillId);
   const list = versions.error ? [] : (versions.data?.versions ?? []);
   const unreadable = versions.isPending || Boolean(versions.error);
-  const unknown = value !== "" && !list.some((v) => v.version_id === value);
+  const paused = versions.fetchStatus === "paused";
+  const selected = list.find((version) => version.version_id.toLowerCase() === value.toLowerCase());
+  const unknown = value !== "" && !selected;
   const id = `skill-version-${skillId}`;
   const groupId = `${id}-group`;
   const statusId = `${id}-read-status`;
@@ -26,10 +30,10 @@ export function SkillVersionPicker({
       <label htmlFor={id}>小工具 Version</label>{" "}
       <select
         id={id}
-        value={value}
+        value={selected?.version_id ?? value}
         onChange={(e) => onPick(e.target.value)}
-        disabled={unreadable}
-        aria-describedby={unreadable ? statusId : undefined}
+        disabled={unreadable || Boolean(disabledReason)}
+        aria-describedby={unreadable || paused || disabledReason ? statusId : undefined}
       >
         {value === "" && <option value="">請選擇版本…</option>}
         {unknown && (
@@ -40,26 +44,63 @@ export function SkillVersionPicker({
         {list.map((v, i) => (
           <option key={v.version_id} value={v.version_id}>
             v{v.version_number}
-            {i === 0 ? "（最新）" : ""}・{formatAt(v.created_at)}
+            {i === 0 ? (versions.fetchStatus === "idle" ? "（最新）" : "（上次讀取時最新）") : ""}・
+            {formatAt(v.created_at)}
           </option>
         ))}
       </select>{" "}
+      <VersionReadState
+        versions={versions}
+        statusId={statusId}
+        focusTarget={groupId}
+        disabledReason={disabledReason}
+      />
+    </div>
+  );
+}
+
+function VersionReadState({
+  versions,
+  statusId,
+  focusTarget,
+  disabledReason,
+}: {
+  versions: ReturnType<typeof useSkillVersions>;
+  statusId: string;
+  focusTarget: string;
+  disabledReason: string | undefined;
+}) {
+  const paused = versions.fetchStatus === "paused";
+  return (
+    <>
       <div id={statusId}>
-        {versions.isPending && <Loading what="版本清單" className="note" />}
+        {disabledReason && <p className="note">{disabledReason}</p>}
+        {versions.isPending && (
+          <Loading what="版本清單" className="note" paused={versions.fetchStatus === "paused"} />
+        )}
         <ReadFailure
           error={versions.error}
           what="版本清單"
+          paused={paused}
           retry={() => void versions.refetch()}
           retrying={versions.isFetching}
-          focusTarget={groupId}
+          focusTarget={focusTarget}
         />
+        {!versions.isPending && !versions.error && paused && (
+          <p className="note" role="status">
+            等待連線以確認版本清單；目前無法確認最新版本。
+          </p>
+        )}
       </div>
-      {!versions.isPending && !versions.error && list.length === 0 && (
-        <span className="note">
-          這個工作區沒有這個小工具的任何版本可選——不代表這個小工具沒有版本，複製一份
-          之後才會有屬於你的版本。
-        </span>
-      )}
-    </div>
+      {!versions.isPending &&
+        !versions.error &&
+        versions.fetchStatus === "idle" &&
+        versions.data?.versions.length === 0 && (
+          <span className="note">
+            這個工作區沒有這個小工具的任何版本可選——不代表這個小工具沒有版本，複製一份
+            之後才會有屬於你的版本。
+          </span>
+        )}
+    </>
   );
 }

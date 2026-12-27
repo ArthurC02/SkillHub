@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMe } from "../../../../core/session/me.service";
 import { SessionNotReadyError } from "../../../../core/api/client";
@@ -9,6 +9,8 @@ import { importRefusal, useSkillImportLimits } from "../../../creation";
 import { useSkillVersions } from "../../skills.service";
 import { isVersionUploadResultUnknown, useSaveSkillVersion } from "../../versions.service";
 import { VersionUploadFailure } from "./VersionUploadFailure";
+import { useContinuationFocus } from "../../../../shared/ui/useContinuationFocus";
+import { useFieldFeedback } from "../../../../shared/ui/useFieldFeedback";
 import "./VersionUpload.css";
 
 type UploadFailure = { error: unknown; fileName?: string; blockedError?: SessionNotReadyError };
@@ -36,12 +38,18 @@ export function VersionUpload({
   const readStatusId = `version-upload-${skillId}-read-status`;
   const titleId = `version-upload-${skillId}-title`;
   const oversizeId = `version-upload-${skillId}-oversize`;
-  const oversize = file && limits.data ? importRefusal("upload", "", file, limits.data) : null;
+  const oversize =
+    file && limits.isSuccess && limits.fetchStatus === "idle"
+      ? importRefusal("upload", "", file, limits.data)
+      : null;
+  const field = useFieldFeedback<HTMLFormElement>(oversize);
 
   if (
     !versions.data?.versions.length ||
-    (!versions.data.versions.some((version) => version.version_id === versionId) &&
-      save.data?.version_id !== versionId)
+    (!versions.data.versions.some(
+      (version) => version.version_id.toLowerCase() === versionId.toLowerCase(),
+    ) &&
+      save.data?.version_id.toLowerCase() !== versionId.toLowerCase())
   )
     return null;
 
@@ -55,6 +63,7 @@ export function VersionUpload({
       </p>
       <VersionUploadRules limits={limits} titleId={titleId} />
       <form
+        ref={field}
         className="version-upload"
         onSubmit={(event) => {
           event.preventDefault();
@@ -71,11 +80,18 @@ export function VersionUpload({
         }}
       >
         <label htmlFor="skill-version-file">小工具 zip</label>
+        {oversize && (
+          <p id={oversizeId} role="alert" className="version-upload-refusal">
+            {oversize}
+          </p>
+        )}
         <input
           id="skill-version-file"
           type="file"
           required
           accept=".zip,application/zip"
+          aria-invalid={oversize ? true : undefined}
+          aria-describedby={oversize ? oversizeId : undefined}
           onChange={(event) => setFile(event.target.files?.[0])}
         />
         <button
@@ -86,29 +102,61 @@ export function VersionUpload({
           {uploadButtonLabel(save.isPending, save.isError, failedUpload.error)}
         </button>
       </form>
-      {oversize && (
-        <p id={oversizeId} role="alert">
-          {oversize}
-        </p>
-      )}
       {!confirmed && (
         <p id={readStatusId} role="status">
           {whyUploadWaits(identityConfirmed, limits.isSuccess && limits.fetchStatus === "idle")}
         </p>
       )}
+      <VersionUploadOutcome
+        save={save}
+        failure={failedUpload}
+        skillId={skillId}
+        versionId={versionId}
+      />
+    </section>
+  );
+}
+
+function VersionUploadOutcome({
+  save,
+  failure,
+  skillId,
+  versionId,
+}: {
+  save: ReturnType<typeof useSaveSkillVersion>;
+  failure: UploadFailure;
+  skillId: string;
+  versionId: string;
+}) {
+  const resultTarget = useRef<HTMLElement>(null);
+  useContinuationFocus(
+    String(save.submittedAt),
+    Boolean(save.data || save.error) && !failure.blockedError,
+    resultTarget,
+  );
+  const bindResultTarget = (element: HTMLElement | null) => {
+    resultTarget.current = element;
+  };
+  return (
+    <>
       {save.isError && (
         <VersionUploadFailure
-          error={failedUpload.error}
-          fileName={failedUpload.fileName}
+          resultRef={bindResultTarget}
+          error={failure.error}
+          fileName={failure.fileName}
           skillId={skillId}
           versionId={versionId}
-          blockedError={failedUpload.blockedError}
+          blockedError={failure.blockedError}
         />
       )}
       {save.isSuccess && (
-        <VersionUploadSuccess result={save.data} fileName={save.variables?.name} />
+        <VersionUploadSuccess
+          resultRef={bindResultTarget}
+          result={save.data}
+          fileName={save.variables?.name}
+        />
       )}
-    </section>
+    </>
   );
 }
 
@@ -155,8 +203,8 @@ function VersionUploadRules({
         )}
         <li>
           zip 的最上層（或單一頂層資料夾）要有 <code>SKILL.md</code>，而且它的 frontmatter 要有{" "}
-          <code>name</code> 與 <code>description</code>——名稱、描述與 License 都從那裡讀，
-          不必在這一頁手打。
+          <code>name</code> 與 <code>description</code>；<code>name</code> 必須與原小工具相同。
+          名稱、描述與 License 由套件讀取，不必在這一頁手打。
         </li>
       </ul>
     </>
@@ -172,12 +220,15 @@ function readUploadFailure(
     : { error: save.error, fileName: save.variables?.name };
 }
 
-function VersionUploadSuccess({ result, fileName }: { result: UploadResult; fileName?: string }) {
-  const link = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    link.current?.focus();
-    link.current?.scrollIntoView({ block: "center" });
-  }, [result]);
+function VersionUploadSuccess({
+  result,
+  fileName,
+  resultRef,
+}: {
+  result: UploadResult;
+  fileName?: string;
+  resultRef: (element: HTMLElement | null) => void;
+}) {
   return (
     <div role="status">
       <p className="note version-upload-result">這次上傳的檔案：{fileName}</p>
@@ -187,7 +238,8 @@ function VersionUploadSuccess({ result, fileName }: { result: UploadResult; file
           : `已存成 v${result.version_number}。`}
       </p>
       <Link
-        ref={link}
+        ref={resultRef}
+        tabIndex={0}
         to="/skills/$skillId/versions/$versionId"
         params={{ skillId: result.skill_id, versionId: result.version_id }}
       >

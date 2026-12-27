@@ -20,6 +20,7 @@ import {
   RoundTimeline,
 } from "./SessionCards";
 import { DraftCard } from "./DraftCard";
+import { CreationTrace } from "./CreationTrace";
 
 type DiagramAnswers = Record<string, string>;
 
@@ -104,6 +105,7 @@ export function SessionFeed({
           perform={perform}
         />
       )}
+      <CreationTrace key={session.id} id={session.id} revision={session.revision} />
     </>
   );
 }

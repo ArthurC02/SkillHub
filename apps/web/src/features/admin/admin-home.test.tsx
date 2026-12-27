@@ -1,5 +1,8 @@
 import { act } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
+import { queryClient } from "../../core/api/queryClient";
+import { queryKeys } from "../../core/api/queryKeys";
 import { platformResponse } from "../../testing/fixtures/platform";
 import {
   container,
@@ -199,6 +202,42 @@ test("the admin home can refresh operational state without leaving the page", as
   expect(dispatchReads).toBe(2);
 });
 
+test("the admin home keeps cached priorities but withdraws its conclusion while offline", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  stub(true);
+  await mountAt("/admin");
+  await waitFor(has("已取得 4/4 項狀態"));
+  const summary = field<HTMLElement>(".admin-home-summary");
+  expect(summary.textContent).toBe("目前有 4 類狀態需留意。");
+  await act(async () => onlineManager.setOnline(false));
+  try {
+    await click(button("重新整理狀態"));
+    await waitFor(() =>
+      [
+        queryKeys.admin.dispatch,
+        queryKeys.admin.agentProposalPage("proposed", 0),
+        queryKeys.admin.agentFindingList("live"),
+        queryKeys.admin.exposureQueue,
+      ].every((key) => queryClient.getQueryState(key)?.fetchStatus === "paused"),
+    );
+    await waitFor(() => summary.textContent === "等待連線以確認後台狀態；恢復連線後會繼續讀取。");
+    expect(summary.getAttribute("aria-busy")).toBe("false");
+    expect(summary.textContent).not.toContain("目前有 4 類狀態需留意");
+    expect(button("等待連線…").disabled).toBe(true);
+    expect(has("1 件待核准")()).toBe(true);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(has("目前有 4 類狀態需留意。"));
+    expect(button("重新整理狀態").disabled).toBe(false);
+    expect(
+      calls.filter((call) => call.method === "GET" && call.url.startsWith("/admin/")).length,
+    ).toBe(8);
+    expect(calls.some((call) => call.method !== "GET")).toBe(false);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
 test.each([
   "/admin/dispatch",
   "/admin/agents/proposals",
@@ -261,7 +300,7 @@ test.each([
 test("OPS-001: the admin page stays loading while the operator check is pending", async () => {
   vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
   await mountAt("/admin");
-  expect(field<HTMLElement>("main [data-loading]").textContent).toBe("載入中…");
+  expect(field<HTMLElement>("main [data-loading]").textContent).toBe("載入後台權限中…");
   expect(container.querySelector("main h1")).toBeNull();
 });
 
@@ -309,12 +348,17 @@ test("OPS-001: an address nobody mounted renders the same missing page", async (
   await waitFor(has("這一頁現在不存在"));
 });
 
-test("OPS-001: clean mode adds the operator sentence on /admin pages only", async () => {
+test("clean mode qualifies the operator sentence with development sign-in on admin pages only", async () => {
   window.__SKILLHUB_CLEAN_MODE__ = true;
   stub(true);
   await mountAt("/workspace/account");
   await waitFor(has("淨測試模式"));
-  expect(has("任何人都能以 operator 登入")()).toBe(false);
+  expect(has("淨測試模式若啟用開發登入，任何人都能以 operator 身分登入並操作這個後台。")()).toBe(
+    false,
+  );
   await go("/admin");
-  await waitFor(has("任何人都能以 operator 登入"));
+  await waitFor(() => container.querySelector("h1")?.textContent === "營運後台");
+  expect(has("淨測試模式若啟用開發登入，任何人都能以 operator 身分登入並操作這個後台。")()).toBe(
+    true,
+  );
 });

@@ -5,7 +5,7 @@ import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { ListFreshness } from "../../../shared/ui/ListFreshness";
 import { Timestamp } from "../../../shared/ui/Timestamp";
 import { AdminPage } from "../components/AdminPage";
-import { ACTION_LABEL } from "../admin.model";
+import { ACTION_LABEL, labelFor } from "../admin.model";
 import type { OperatorAuditEvent } from "../admin.service";
 import { MetadataCell } from "./components/MetadataCell";
 import { usePaginationFocus } from "../../../shared/ui/usePaginationFocus";
@@ -23,11 +23,11 @@ function ActorCell({ event }: { event: OperatorAuditEvent }) {
   if (event.actor_kind === "agent") {
     return (
       <div>
-        平台 Agent <code>{event.actor_agent_id}</code>
+        平台 Agent <code>{event.actor_agent_id ?? "未記錄識別碼"}</code>
       </div>
     );
   }
-  if (event.actor_kind === "person") return <code>{event.actor_user_id}</code>;
+  if (event.actor_kind === "person") return <code>{event.actor_user_id ?? "未記錄識別碼"}</code>;
   return <>平台自動</>;
 }
 
@@ -112,14 +112,14 @@ export function AdminAuditLog() {
                         <Timestamp at={event.occurred_at} />
                       </td>
                       <th scope="row" data-label="動作">
-                        {ACTION_LABEL[event.action] ?? event.action}
+                        {labelFor(event.action, ACTION_LABEL)}
                       </th>
                       <td data-label="行為者">
                         <ActorCell event={event} />
                       </td>
                       <td data-label="對象">
                         <div>
-                          {RESOURCE_LABEL[event.resource_type] ?? event.resource_type}{" "}
+                          {labelFor(event.resource_type, RESOURCE_LABEL)}{" "}
                           <code>{event.resource_id ?? "不適用"}</code>
                           <p className="note">
                             工作區：

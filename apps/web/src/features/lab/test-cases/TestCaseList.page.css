@@ -47,6 +47,7 @@
 .test-case-index > h2,
 .test-case-editor > h2 {
   margin-block: 0 8px;
+  scroll-margin-top: var(--app-header-clearance, 0px);
 }
 
 .test-case-index > .page-eyebrow,

@@ -227,7 +227,7 @@ export function CompareTable({ skills }: { skills: SkillDetail[] }) {
               <th scope="col">比較項目</th>
               {skills.map((skill) => (
                 <th key={skill.skill_id} scope="col">
-                  <Link to="/skills/$skillId" params={{ skillId: skill.skill_id }}>
+                  <Link tabIndex={0} to="/skills/$skillId" params={{ skillId: skill.skill_id }}>
                     {skill.name}
                   </Link>
                 </th>
@@ -346,7 +346,9 @@ export function Compare() {
       {!reading && skills.length >= 2 && <CompareTable skills={skills} />}
 
       <p>
-        <Link to="/">回到首頁的目錄</Link>
+        <Link tabIndex={0} to="/">
+          回到首頁的目錄
+        </Link>
       </p>
     </section>
   );

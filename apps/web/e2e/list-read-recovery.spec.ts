@@ -22,7 +22,7 @@ const lists = [
     rows: RUNS.runs,
     selector: "[data-role=evidence] > li",
     heading: "workspace-runs-heading",
-    empty: "還沒有做過任何試跑",
+    empty: "目前沒有可顯示的試跑紀錄",
     pageSize: 50,
     loadMore: "載入更多",
   },
@@ -175,7 +175,7 @@ for (const list of lists) {
       await expect(page.locator(list.selector)).toHaveCount(list.pageSize);
       if (list.name === "test cases") {
         await page.getByLabel("名稱", { exact: true }).fill("未送出的測試題");
-        await page.getByLabel("User Prompt", { exact: true }).fill("保留草稿內容");
+        await page.getByLabel("任務提示（User Prompt）", { exact: true }).fill("保留草稿內容");
       }
       await page.getByRole("button", { name: list.loadMore, exact: true }).click();
       if (status === 401) {
@@ -201,7 +201,9 @@ for (const list of lists) {
       await expect(page.getByRole("button", { name: list.loadMore, exact: true })).toHaveCount(0);
       if (list.name === "test cases") {
         await expect(page.getByLabel("名稱", { exact: true })).toHaveValue("未送出的測試題");
-        await expect(page.getByLabel("User Prompt", { exact: true })).toHaveValue("保留草稿內容");
+        await expect(page.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue(
+          "保留草稿內容",
+        );
       }
     });
   }
@@ -238,14 +240,16 @@ for (const cached of [false, true]) {
     await expect(page.getByText("這個小工具不在你的工作區。", { exact: false })).toHaveCount(0);
     await expect(page.locator("#create-skills-why")).toContainText("目前無法確認可用的小工具");
     await page.getByLabel("名稱", { exact: true }).fill("未送出的測試題");
-    await page.getByLabel("User Prompt", { exact: true }).fill("保留草稿內容");
+    await page.getByLabel("任務提示（User Prompt）", { exact: true }).fill("保留草稿內容");
     await expect(page.getByRole("button", { name: "建立", exact: true })).toBeDisabled();
     await page.locator("#tc-name").press("Enter");
     expect(writes).toBe(0);
     await page.getByRole("button", { name: "再試一次", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByLabel("名稱", { exact: true })).toHaveValue("未送出的測試題");
-    await expect(page.getByLabel("User Prompt", { exact: true })).toHaveValue("保留草稿內容");
+    await expect(page.getByLabel("任務提示（User Prompt）", { exact: true })).toHaveValue(
+      "保留草稿內容",
+    );
     await expect(page.getByLabel("小工具", { exact: true })).toHaveValue(SKILL);
     await expect(page.getByRole("button", { name: "建立", exact: true })).toBeEnabled();
     await expect(page.locator("#create-test-case-heading")).toBeFocused();

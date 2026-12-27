@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { CreationSession } from "./create/components/CreationSession";
+import { ConversationLog } from "./create/components/ConversationLog";
 import { CreateHub } from "./components/CreateHub";
 import type { CreationSession as Session, CreationSnapshot } from "./creation.service";
 import {
@@ -16,6 +17,7 @@ import {
 import { pollUntil } from "../../testing/poll";
 import { ME, RUNS } from "../../testing/fixtures/platform";
 import { queryKeys } from "../../core/api/queryKeys";
+import { formatAt } from "../../shared/ui/Timestamp.model";
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
     children,
@@ -288,7 +290,7 @@ test("a persisted message shows its timestamp without inventing one for a legacy
 const START = "開始創作";
 function routeGet(url: string, list: unknown, single: unknown) {
   if (url.endsWith("/creation-sessions/limits")) return response(LIMITS);
-  if (url.endsWith("/me/credits")) return response({ error: "not found" }, 404);
+  if (url.endsWith("/me/credits")) return response(creditsResponse());
   const id = url.match(/\/creation-sessions\/([^/?]+)$/)?.[1];
   const detail =
     id &&
@@ -301,6 +303,7 @@ function routeGet(url: string, list: unknown, single: unknown) {
   return response(url.endsWith("/creation-sessions") ? list : detail);
 }
 beforeEach(() => {
+  onlineManager.setOnline(true);
   startedSessionIDs.clear();
   box = document.createElement("div");
   document.body.appendChild(box);
@@ -314,6 +317,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
+  await act(async () => onlineManager.setOnline(true));
   q.clear();
   box.remove();
   vi.unstubAllGlobals();
@@ -492,6 +496,110 @@ const creditsResponse = (patch: Record<string, unknown> = {}) => ({
   can_start: true,
   ...patch,
 });
+test.each([503, 200])(
+  "unreadable credit standing with status %s prevents a new creation until a read-only retry",
+  async (status) => {
+    let recovered = false;
+    const writes: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === "POST") writes.push(url);
+        if (url.endsWith("/me/credits"))
+          return response(recovered ? creditsResponse() : {}, recovered ? 200 : status);
+        return routeGet(url, [], sample());
+      }),
+    );
+    await render();
+    await pickBudget();
+    await waitFor(() => q.getQueryState(queryKeys.credits)?.fetchStatus === "idle");
+    expect(button(START).disabled).toBe(true);
+    expect(box.textContent).toContain("暫時無法讀取點數餘額。");
+    expect(box.textContent).not.toContain("餘額不足");
+    expect(box.querySelector(".creation-fact")).toBeNull();
+    await click(START);
+    expect(writes).toEqual([]);
+    recovered = true;
+    await click("再試一次");
+    await waitFor(() => !button(START).disabled);
+    expect(box.textContent).toContain("餘額 100 點");
+    expect(box.textContent).not.toContain("暫時無法讀取點數餘額。");
+    expect(
+      box.querySelector<HTMLInputElement>('input[name="creation-budget"]:checked')?.value,
+    ).toBe("500");
+    expect(writes).toEqual([]);
+  },
+);
+
+test("pending and paused credit standing preserves the draft without authorizing a new creation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let hold: ((value: Response) => void) | undefined;
+  let pending = false;
+  const writes: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") writes.push(url);
+      if (url.endsWith("/me/credits"))
+        return pending
+          ? new Promise<Response>((resolve) => {
+              hold = resolve;
+            })
+          : response(creditsResponse());
+      return routeGet(url, [], sample());
+    }),
+  );
+  await render();
+  await pickBudget();
+  await input("想完成的任務", "保留尚未送出的任務");
+  pending = true;
+  await click("重新確認點數");
+  expect(hold).toBeTypeOf("function");
+  expect(document.activeElement?.id).toBe("creation-credit-read-state");
+  await pollUntil(
+    () => box.textContent!.includes("載入點數餘額中…"),
+    () => box.textContent,
+    2500,
+    { flushBeforeFirstCheck: true },
+  );
+  expect(button(START).disabled).toBe(true);
+  expect(box.querySelector(".creation-fact")).toBeNull();
+  expect(box.textContent).toContain("載入點數餘額中…");
+  await act(async () => {
+    hold!(await response(creditsResponse()));
+  });
+  await waitFor(() => !button(START).disabled);
+  onlineManager.setOnline(false);
+  await click("重新確認點數");
+  await waitFor(() => button(START).disabled);
+  expect(box.textContent).toContain("等待連線以讀取點數餘額");
+  expect(box.querySelector(".creation-fact")).toBeNull();
+  expect(box.querySelector<HTMLTextAreaElement>("#creation-message")?.value).toBe(
+    "保留尚未送出的任務",
+  );
+  pending = false;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => !button(START).disabled);
+  expect(box.querySelector<HTMLTextAreaElement>("#creation-message")?.value).toBe(
+    "保留尚未送出的任務",
+  );
+  expect(writes).toEqual([]);
+});
+
+test("unreadable credit standing does not block an existing creation", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      url.endsWith("/me/credits") ? response({}, 503) : routeGet(url, [sample()], sample()),
+    ),
+  );
+  await render(<CreationSession sessionId="s1" />);
+  await waitFor(() => q.getQueryState(queryKeys.credits)?.status === "error");
+  await input("想完成的任務", "繼續目前的創作");
+  expect(button("送出").disabled).toBe(false);
+  expect(box.textContent).not.toContain("暫時無法讀取點數餘額。");
+});
+
 test("a balance at or above the threshold leaves the start button enabled and shows the estimate", async () => {
   vi.stubGlobal(
     "fetch",
@@ -534,6 +642,26 @@ test("a balance below the threshold disables the start button and names the defi
   );
   expect(box.querySelector("textarea")!.placeholder).not.toContain("餘額");
 });
+test.each([undefined, "   "])(
+  "a blocked credit standing without a readable reason %s still explains the next step",
+  async (reason) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.endsWith("/me/credits")
+          ? response(creditsResponse({ can_start: false, block_reason: reason }))
+          : routeGet(url, [], sample()),
+      ),
+    );
+    await render();
+    await pickBudget();
+    expect(button(START).disabled).toBe(true);
+    expect(box.querySelector("#composer-why")?.textContent).toBe(
+      "目前無法開始新的創作會話。請聯絡管理者確認可用點數。",
+    );
+  },
+);
+
 test("a blocked balance keeps the budget choices but drops the balance-and-estimate line", async () => {
   vi.stubGlobal(
     "fetch",
@@ -738,6 +866,207 @@ const DRAFT = {
     files: [],
   },
 };
+
+test.each(["constructor", "toString", "__proto__", "future_fetch"])(
+  "an unfamiliar fetch status %s remains readable across creation views",
+  async (status) => {
+    const v = sample();
+    v.snapshot.fetches = [{ url: "https://example.com/spec", status, bytes: 0 }];
+    v.snapshot.messages = [
+      {
+        role: "tool",
+        content: JSON.stringify({ fetch: { url: "https://example.com/spec", status, bytes: 0 } }),
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => routeGet(url, [v], v)),
+    );
+    await render();
+    await resume();
+    expect(box.querySelector('.creation-log > li[data-role="tool"]')?.textContent).toContain(
+      `讀取網頁 https://example.com/spec：${status}`,
+    );
+    expect(box.querySelector(".round-timeline")?.textContent).toContain(
+      `讀取網頁：https://example.com/spec（${status}）`,
+    );
+    const fetched = Array.from(box.querySelectorAll("section")).find(
+      (section) => section.querySelector("h4")?.textContent === "網頁讀取紀錄",
+    );
+    expect(fetched?.textContent ?? "").toContain(`https://example.com/spec：${status}`);
+    expect(box.textContent).not.toContain("function ");
+  },
+);
+
+test.each([
+  {
+    name: "an unknown overall",
+    evaluation: {
+      evaluation_available: true,
+      status: "completed",
+      overall: "constructor",
+      criterion_results: [],
+    },
+    expected: "constructor",
+  },
+  {
+    name: "an in-progress evaluation",
+    evaluation: {
+      evaluation_available: true,
+      status: "pending",
+      overall: "undetermined",
+      criterion_results: [],
+    },
+    expected: "評估中",
+  },
+  {
+    name: "a failed evaluation",
+    evaluation: {
+      evaluation_available: true,
+      status: "failed",
+      overall: "undetermined",
+      criterion_results: [],
+    },
+    expected: "評估失敗",
+  },
+  {
+    name: "complete evidence with no omissions",
+    evaluation: {
+      evaluation_available: true,
+      status: "completed",
+      overall: "met",
+      criterion_results: [],
+      evidence_complete: true,
+      truncated: false,
+      omitted_criteria: 0,
+      omitted_findings: 0,
+    },
+    expected: "達成",
+    review: false,
+  },
+  {
+    name: "a truncated evaluation",
+    evaluation: {
+      evaluation_available: true,
+      status: "completed",
+      overall: "met",
+      criterion_results: [],
+      truncated: true,
+    },
+    expected: "達成（回饋已截斷）",
+  },
+  {
+    name: "incomplete evidence",
+    evaluation: {
+      evaluation_available: true,
+      status: "completed",
+      overall: "met",
+      criterion_results: [],
+      evidence_complete: false,
+    },
+    expected: "達成（證據不完整）",
+  },
+  {
+    name: "omitted criteria",
+    evaluation: {
+      evaluation_available: true,
+      status: "completed",
+      overall: "met",
+      criterion_results: [],
+      omitted_criteria: 2,
+    },
+    expected: "達成（回饋已截斷）",
+  },
+  {
+    name: "omitted findings",
+    evaluation: {
+      evaluation_available: true,
+      status: "completed",
+      overall: "met",
+      criterion_results: [],
+      omitted_findings: 1,
+    },
+    expected: "達成（回饋已截斷）",
+  },
+])(
+  "$name has the same meaning in the tool result, timeline and draft",
+  async ({ evaluation, expected, review = true }) => {
+    const v = sample({ state: "candidate_ready" });
+    v.snapshot.draft = DRAFT;
+    v.snapshot.candidate = { skill_id: "sk-1", version_id: "v1", run_id: "run-1" };
+    v.snapshot.messages = [
+      {
+        role: "tool",
+        content: JSON.stringify({ run_id: "run-1", execution_status: "succeeded", evaluation }),
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => routeGet(url, [v], v)),
+    );
+    await render();
+    await resume();
+    expect(box.querySelector('.creation-log > li[data-role="tool"]')?.textContent ?? "").toContain(
+      `評估：${expected}`,
+    );
+    expect(box.querySelector(".round-timeline")?.textContent ?? "").toContain(
+      `第 1 則試跑回饋：${expected}`,
+    );
+    expect(box.querySelector("#creation-draft-decision")?.textContent ?? "").toContain(
+      `評估：${expected}`,
+    );
+    expect(box.querySelector("#creation-draft-decision")?.textContent).not.toContain("無評估");
+    expect(Boolean(box.querySelector("#creation-draft-decision .notice-warning"))).toBe(review);
+    expect(
+      box.querySelector('.creation-log > li[data-role="tool"] a[href="/runs/run-1"]')?.textContent,
+    ).toBe("查看這次試跑結果");
+  },
+);
+
+test.each([
+  { name: "invalid criterion list", evaluation: { overall: "met", criterion_results: {} } },
+  { name: "null criterion", evaluation: { overall: "met", criterion_results: [null] } },
+  { name: "non-text summary", evaluation: { overall: "met", summary: {} } },
+  { name: "non-text overall", evaluation: { overall: {} } },
+  { name: "non-boolean evidence flag", evaluation: { overall: "met", evidence_complete: "false" } },
+  { name: "negative omission count", evaluation: { overall: "met", omitted_criteria: -1 } },
+])(
+  "a latest Run observation with $name remains raw without reviving an earlier success",
+  async ({ evaluation }) => {
+    const v = sample({ state: "candidate_ready" });
+    v.snapshot.draft = DRAFT;
+    v.snapshot.candidate = { skill_id: "sk-1", version_id: "v1", run_id: "run-1" };
+    const raw = JSON.stringify({ run_id: "run-1", execution_status: "succeeded", evaluation });
+    v.snapshot.messages = [
+      {
+        role: "tool",
+        content: JSON.stringify({
+          run_id: "run-1",
+          execution_status: "succeeded",
+          evaluation: { overall: "met", criterion_results: [] },
+        }),
+      },
+      { role: "tool", content: raw },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => routeGet(url, [v], v)),
+    );
+    await render();
+    await resume();
+    const tools = box.querySelectorAll('.creation-log > li[data-role="tool"]');
+    expect(tools[1]?.textContent).toContain(raw);
+    expect(tools[1]?.querySelector('a[href="/runs/run-1"]')).not.toBeNull();
+    expect(box.querySelector(".round-timeline")?.textContent).toContain(
+      "第 2 則試跑回饋：結果尚未確認",
+    );
+    const draft = box.querySelector("#creation-draft-decision");
+    expect(draft?.textContent ?? "").toContain("試跑結果尚未確認");
+    expect(draft?.textContent).not.toContain("評估：達成");
+    expect(draft?.querySelector('a[href="/runs/run-1"]')).not.toBeNull();
+    expect(draft?.textContent).not.toContain("這份草稿尚未試跑");
+  },
+);
 test("a fetch observation reads as a sentence, and the page text is not the default view", async () => {
   const v = sample();
   const page = "這是抓回來的整頁文字，".repeat(40);
@@ -973,6 +1302,71 @@ test("the transcript is a named live region and the list keeps its own semantics
   expect(transcript.getAttribute("aria-label")).toBe("創作對話與決策");
   expect(transcript.getAttribute("tabindex")).toBe("0");
 });
+
+test("the pending log timestamp stays fixed until the session receives an update", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  try {
+    const initialAt = "2026-09-05T00:00:00Z";
+    vi.setSystemTime(new Date(initialAt));
+    const initial = sample({ updated_at: initialAt });
+    initial.snapshot.messages = [{ role: "user", content: "建立摘要小工具。" }];
+    root = createRoot(box);
+    const renderLog = async (session: Session) => {
+      await act(async () => {
+        root.render(
+          <ConversationLog
+            session={session}
+            thumbs={new Map()}
+            working
+            busy={false}
+            perform={() => Promise.resolve()}
+          />,
+        );
+      });
+    };
+
+    await renderLog(initial);
+    const log = box.querySelector('[role="log"][aria-label="與 Agent 的對話"]');
+    expect(log?.querySelector("ol.creation-log")).not.toBeNull();
+    const initialText = log?.textContent;
+    const pendingTime = log?.querySelector("[data-pending] time");
+    expect(pendingTime?.getAttribute("datetime")).toBe(initialAt);
+    expect(pendingTime?.textContent).toBe(formatAt(initialAt));
+    const initialPendingText = pendingTime?.textContent;
+
+    await act(async () => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(pendingTime?.textContent).toBe(formatAt(initialAt));
+    expect(log?.textContent).toBe(initialText);
+
+    const updatedAt = "2026-09-05T00:01:03Z";
+    const messageAt = "2026-09-05T00:01:04Z";
+    const updated: Session = {
+      ...initial,
+      updated_at: updatedAt,
+      snapshot: {
+        ...initial.snapshot,
+        messages: [
+          ...initial.snapshot.messages,
+          { role: "assistant", content: "草稿已完成。", created_at: messageAt },
+        ],
+      },
+    };
+    await renderLog(updated);
+    const updatedPendingTime = log?.querySelector("[data-pending] time");
+    expect(updatedPendingTime?.getAttribute("datetime")).toBe(updatedAt);
+    expect(updatedPendingTime?.textContent).toBe(formatAt(updatedAt));
+    expect(updatedPendingTime?.textContent).not.toBe(initialPendingText);
+    expect(log?.textContent).toContain("草稿已完成。");
+    expect(log?.querySelector("ol.creation-log")).not.toBeNull();
+    expect(log?.getAttribute("aria-label")).toBe("與 Agent 的對話");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 function recordScrolls() {
   const scrolls: { target: Element; block?: string }[] = [];
   Element.prototype.scrollIntoView = vi.fn(function (
@@ -2043,11 +2437,11 @@ test("a failed or unevaluated run warns before saving instead of claiming no run
   );
   await render();
   await resume();
-  expect(box.textContent).toContain("試跑未通過或未評估");
+  expect(box.textContent).toContain("尚未確認這份草稿達成驗收條件");
   expect(box.textContent).not.toContain("這份草稿尚未試跑");
   expect(
     Array.from(box.querySelectorAll(".notice-warning")).some((notice) =>
-      notice.textContent?.includes("試跑未通過或未評估"),
+      notice.textContent?.includes("尚未確認這份草稿達成驗收條件"),
     ),
   ).toBe(true);
 });
@@ -2105,6 +2499,71 @@ test("acceptance criteria render under the brief and the confirm button names bo
   expect(box.textContent).toContain("字數不超過 200 字");
   expect(box.textContent).toContain("確認需求摘要與驗收條件");
 });
+
+test("brief confirmation reveals both evaluation inputs and their criteria before accepting them", async () => {
+  const v = sample({ state: "waiting_confirmation" });
+  v.snapshot.brief = "依入住日期計算住宿費用，缺少日期就詢問。";
+  v.snapshot.acceptance_criteria = ["依作者提供的日期與每晚費率計算總價。"];
+  v.snapshot.pending_action = "confirm_brief";
+  v.snapshot.challenge_cases = [
+    {
+      name: "缺少入住日期",
+      prompt: "請算住宿兩晚的房價。",
+      criteria: ["詢問入住日期，因為週末加價取決於日期。", "不自行假設入住日或總價。"],
+    },
+    {
+      name: "平日資料完整",
+      prompt: "週一入住兩晚，每晚 100 元，請算總價。",
+      criteria: ["直接回答總價 200 元，不再追問。"],
+    },
+  ];
+  const writes: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        writes.push(JSON.parse(String(init.body)));
+        return creationReceipt(v, url, init);
+      }
+      return routeGet(url, [v], v);
+    }),
+  );
+  await render();
+  await resume();
+  const cases = box.querySelector('[aria-label="評估案例"]');
+  expect(cases?.textContent).toContain("確認也包含以下案例的輸入與驗收條件。");
+  expect(cases?.textContent).toContain("缺少入住日期");
+  expect(cases?.textContent).toContain("請算住宿兩晚的房價。");
+  expect(cases?.textContent).toContain("詢問入住日期，因為週末加價取決於日期。");
+  expect(cases?.textContent).toContain("不自行假設入住日或總價。");
+  expect(cases?.textContent).toContain("平日資料完整");
+  expect(cases?.textContent).toContain("週一入住兩晚，每晚 100 元，請算總價。");
+  expect(cases?.textContent).toContain("直接回答總價 200 元，不再追問。");
+  expect(cases?.querySelector("details")).toBeNull();
+  expect(writes).toEqual([]);
+  await click("確認需求摘要與驗收條件");
+  await waitFor(() => writes.length === 1);
+  expect(writes[0]).toMatchObject({ kind: "confirm_brief", expected_revision: 7 });
+  expect(writes[0]).not.toHaveProperty("challenge_cases");
+});
+
+test.each([undefined, []])(
+  "a legacy brief with cases %j does not imply a paired evaluation exists",
+  async (cases) => {
+    const v = sample({ state: "waiting_confirmation" });
+    v.snapshot.pending_action = "confirm_brief";
+    v.snapshot.challenge_cases = cases;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => routeGet(url, [v], v)),
+    );
+    await render();
+    await resume();
+    expect(box.textContent).toContain("這份會話未提供評估案例。");
+    expect(box.querySelector('[aria-label="評估案例"]')).toBeNull();
+    expect(box.textContent).toContain("確認需求摘要與驗收條件");
+  },
+);
 test("a model-overwritten brief shows both the new and the confirmed-away text (05 R-54 #4)", async () => {
   const v = sample({ state: "waiting_confirmation" });
   v.snapshot.pending_action = "confirm_brief";
@@ -2397,6 +2856,197 @@ test("no completed run at all just says a run has not come back yet", async () =
     box.textContent!.includes("試跑完成後，這裡會出現「把最新試跑結果帶回來改善」。"),
   );
   expect(() => button("把最新試跑結果帶回來改善")).toThrow();
+});
+
+test("an offline session list explains that it is waiting for a connection", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: { url: string; method: string }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET" });
+      return routeGet(url, [], sample());
+    }),
+  );
+  onlineManager.setOnline(false);
+  try {
+    await render();
+    await pollUntil(
+      () => q.getQueryState(queryKeys.creation.sessions)?.fetchStatus === "paused",
+      () => box.textContent,
+      2500,
+      { flushBeforeFirstCheck: true },
+    );
+    const loading = box.querySelector<HTMLElement>(".creation-sessions [data-loading]");
+    expect(loading?.textContent).toContain("等待連線以讀取近期創作；恢復連線後會繼續讀取。");
+    expect(loading?.querySelector(".loading-skeleton")).toBeNull();
+    expect(calls.filter((call) => call.url.endsWith("/creation-sessions"))).toHaveLength(0);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(
+      () => box.querySelector(".creation-session-empty")?.textContent === "還沒有可續作的創作。",
+    );
+    expect(box.querySelector(".creation-sessions [data-loading]")).toBeNull();
+    expect(calls.filter((call) => call.url.endsWith("/creation-sessions"))).toHaveLength(1);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("an offline candidate-run lookup explains that it is waiting for a connection", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const session = sample({ state: "candidate_ready" });
+  session.snapshot.draft = DRAFT;
+  session.snapshot.candidate = draftCandidate();
+  q.setQueryData(queryKeys.creation.session("s1"), session);
+  q.setQueryData(queryKeys.creation.sessions, []);
+  const calls: { url: string; method: string }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET" });
+      if (url.startsWith("/runs?")) return response({ runs: [] });
+      return routeGet(url, [], session);
+    }),
+  );
+  onlineManager.setOnline(false);
+  try {
+    await render(<CreationSession sessionId="s1" />);
+    const key = queryKeys.runs.list("tc-1", "v1");
+    await pollUntil(
+      () => q.getQueryState(key)?.fetchStatus === "paused",
+      () => box.textContent,
+      2500,
+      { flushBeforeFirstCheck: true },
+    );
+    const loading = box.querySelector<HTMLElement>(".creation-feed [data-loading]");
+    expect(loading?.textContent).toContain(
+      "等待連線以讀取候選版本的試跑結果；恢復連線後會繼續讀取。",
+    );
+    expect(loading?.querySelector(".loading-skeleton")).toBeNull();
+    expect(calls.filter((call) => call.url.startsWith("/runs?")).length).toBe(0);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() =>
+      box.textContent!.includes("試跑完成後，這裡會出現「把最新試跑結果帶回來改善」。"),
+    );
+    expect(box.querySelector(".creation-feed [data-loading]")).toBeNull();
+    expect(calls.filter((call) => call.url.startsWith("/runs?")).length).toBe(1);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("a cached session-list error explains its offline retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const session = sample();
+  const path = "/creation-sessions";
+  const fault = { active: false };
+  const calls: { url: string; method: string }[] = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, method });
+    if (fault.active && method === "GET" && url === path) {
+      fault.active = false;
+      return response({ error: "temporary read failure" }, 503);
+    }
+    return routeGet(url, [session], session);
+  });
+  const key = queryKeys.creation.sessions;
+  await render();
+  await waitFor(
+    () => q.getQueryState(key)?.status === "success" && box.textContent?.includes("摘要任務"),
+  );
+  const readsBeforeError = calls.filter((call) => call.url === path).length;
+  expect(readsBeforeError).toBeGreaterThan(0);
+
+  fault.active = true;
+  await act(async () => q.refetchQueries({ queryKey: key }));
+  await waitFor(() => q.getQueryState(key)?.status === "error");
+  expect(q.getQueryState(key)?.data).toBeDefined();
+  const readsAfterError = calls.filter((call) => call.url === path).length;
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => q.refetchQueries({ queryKey: key }));
+  const waiting = "等待連線以重新讀取近期創作；恢復連線後會繼續讀取。";
+  await pollUntil(
+    () =>
+      q.getQueryState(key)?.fetchStatus === "paused" && box.textContent?.includes(waiting) === true,
+    () => `${JSON.stringify(q.getQueryState(key))}; ${box.textContent}`,
+    2_500,
+  );
+  expect(box.textContent).toContain("暫時無法讀取近期創作");
+  expect(box.textContent).toContain("摘要任務");
+  expect(calls.filter((call) => call.url === path)).toHaveLength(readsAfterError);
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () => q.getQueryState(key)?.status === "success" && !box.textContent?.includes(waiting),
+  );
+  expect(box.textContent).toContain("摘要任務");
+  expect(calls.filter((call) => call.url === path).length).toBeGreaterThan(readsAfterError);
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+test("a cached candidate-run error explains its offline retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const session = sample({ state: "candidate_ready" });
+  session.snapshot.draft = DRAFT;
+  session.snapshot.candidate = draftCandidate();
+  q.setQueryData(queryKeys.creation.session("s1"), session);
+  q.setQueryData(queryKeys.creation.sessions, [session]);
+  const fault = { active: false };
+  const calls: { url: string; method: string }[] = [];
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, method });
+    if (fault.active && method === "GET" && url.startsWith("/runs?")) {
+      fault.active = false;
+      return response({ error: "temporary read failure" }, 503);
+    }
+    if (url.startsWith("/runs?")) return response({ runs: [] });
+    return routeGet(url, [session], session);
+  });
+  const key = queryKeys.runs.list("tc-1", "v1");
+  await render(<CreationSession sessionId="s1" />);
+  await waitFor(() => q.getQueryState(key)?.status === "success");
+  const readsBeforeError = calls.filter((call) => call.url.startsWith("/runs?")).length;
+  expect(readsBeforeError).toBeGreaterThan(0);
+
+  fault.active = true;
+  await act(async () => q.refetchQueries({ queryKey: key }));
+  await waitFor(() => q.getQueryState(key)?.status === "error");
+  expect(q.getQueryState(key)?.data).toBeDefined();
+  const readsAfterError = calls.filter((call) => call.url.startsWith("/runs?")).length;
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => q.refetchQueries({ queryKey: key }));
+  const waiting = "等待連線以重新讀取候選版本的試跑結果；恢復連線後會繼續讀取。";
+  await pollUntil(
+    () =>
+      q.getQueryState(key)?.fetchStatus === "paused" && box.textContent?.includes(waiting) === true,
+    () => `${JSON.stringify(q.getQueryState(key))}; ${box.textContent}`,
+    2_500,
+  );
+  expect(box.textContent).toContain("暫時無法讀取候選版本的試跑結果");
+  expect(calls.filter((call) => call.url.startsWith("/runs?"))).toHaveLength(readsAfterError);
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(
+    () => q.getQueryState(key)?.status === "success" && !box.textContent?.includes(waiting),
+  );
+  expect(calls.filter((call) => call.url.startsWith("/runs?")).length).toBeGreaterThan(
+    readsAfterError,
+  );
+  expect(calls.every((call) => call.method === "GET")).toBe(true);
 });
 test("an older finished run is not offered as the latest while a newer run is still going", async () => {
   const v = sample({ state: "candidate_ready" });

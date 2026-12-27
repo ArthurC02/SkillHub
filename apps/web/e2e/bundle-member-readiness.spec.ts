@@ -1,8 +1,116 @@
 import AxeBuilder from "./axe";
 import { expect, test } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
-import { VERSION, platformResponse } from "../src/testing/fixtures/platform";
+import {
+  VERSION,
+  SKILL,
+  OWN_BUNDLE,
+  SKILL_VERSIONS,
+  platformResponse,
+} from "../src/testing/fixtures/platform";
 import { stubPlatform } from "./stub";
+
+for (const uppercaseResponse of [false, true]) {
+  test(`Bundle UUID ${uppercaseResponse ? "response" : "link"} case selects and creates the exact older member`, async ({
+    page,
+  }, info) => {
+    await stubPlatform(page);
+    await page.setViewportSize({ width: 375, height: 900 });
+    const id = "ab12cd34-ef56-4789-8abc-0123456789ab";
+    const saved = uppercaseResponse ? id.toUpperCase() : id;
+    const linked = uppercaseResponse ? id : id.toUpperCase();
+    const older = { ...SKILL_VERSIONS.versions[1], version_id: saved };
+    const createdBundle = {
+      ...OWN_BUNDLE,
+      bundle: "case-bundle",
+      version: "1.0.0",
+      description: "Exact older member",
+      members: [
+        { ...OWN_BUNDLE.members[0], skill_version_id: saved, version_number: older.version_number },
+      ],
+    };
+    let created = false;
+    const writes: unknown[] = [];
+    await page.route("**/skills?*", (route) => {
+      const rows = (platformResponse(route.request().url()).body as { skills: unknown[] }).skills;
+      return route.fulfill({
+        json: { skills: rows.slice(0, 1), total: 1, limit: 24, truncated: false },
+      });
+    });
+    await page.route(`**/skills/${SKILL}/versions`, (route) =>
+      route.fulfill({ json: { versions: [SKILL_VERSIONS.versions[0], older] } }),
+    );
+    await page.route("**/me/bundles", (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        writes.push(body);
+        expect(body).toEqual({
+          name: "case-bundle",
+          version: "1.0.0",
+          description: "Exact older member",
+          member_version_ids: [saved],
+        });
+        created = true;
+        return route.fulfill({ status: 201, json: createdBundle });
+      }
+      return route.fulfill({ json: { bundles: created ? [createdBundle] : [] } });
+    });
+    let finishOverview!: () => void;
+    const heldOverview = new Promise<void>((resolve) => {
+      finishOverview = resolve;
+    });
+    await page.route("**/me/bundles/overview", async (route) => {
+      await heldOverview;
+      return route.fulfill({ json: { bundles: [] } });
+    });
+    await page.goto(`/workspace/downloads?bundleVersion=${linked}`);
+    const section = page.locator("#bundle-workspace");
+    const form = section.locator("form.bundle-form");
+    const member = form.locator(".bundle-member select");
+    await expect(member).toHaveValue(saved);
+    await expect(member).toBeFocused();
+    await expect(member.locator("option:checked")).toContainText("v1");
+    await expect(section).not.toContainText("無法確認要接續的 Version");
+    expect(new URL(page.url()).searchParams.get("bundleVersion")).toBe(linked);
+    expect(writes).toEqual([]);
+    await page.screenshot({ path: info.outputPath("bundle-identity-selected-phone.png") });
+    await form.locator("input").nth(0).fill("case-bundle");
+    await form.locator("input").nth(1).fill("1.0.0");
+    await form.locator("textarea").fill("Exact older member");
+    await form.getByRole("button", { name: "建立", exact: true }).click();
+    await expect(section).toContainText("已建立 case-bundle v1.0.0");
+    const createdVersion = section.locator('.bundle-version-item[tabindex="-1"]');
+    try {
+      await expect(createdVersion).toBeVisible();
+      await expect(createdVersion).not.toBeFocused();
+    } finally {
+      finishOverview();
+    }
+    await expect(createdVersion).toBeFocused();
+    await expect
+      .poll(() =>
+        createdVersion.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const header = document.querySelector(".app-header")!.getBoundingClientRect().bottom;
+          return bounds.top - header;
+        }),
+      )
+      .toBeGreaterThanOrEqual(0);
+    await expect
+      .poll(() =>
+        createdVersion.evaluate((element) => innerHeight - element.getBoundingClientRect().bottom),
+      )
+      .toBeGreaterThanOrEqual(0);
+    expect(writes).toHaveLength(1);
+    expect(
+      (await new AxeBuilder({ page }).include("#bundle-workspace").analyze()).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: info.outputPath("bundle-identity-created-phone.png") });
+  });
+}
 
 for (const width of [375, 1280]) {
   for (const state of ["paused", "fetching"]) {

@@ -8,7 +8,14 @@ import type {
 } from "../creation.service";
 import type { CommandExtra } from "./create.commands";
 import type { CategorizedFindings, ImportFinding } from "../../../core/api/types";
-import { isCategorizedFindings } from "../import.service";
+import { isCategorizedFindings } from "../../../core/api/findings";
+import {
+  readToolObservation,
+  observationEvaluationLabel,
+  fetchStatusLabel,
+  criterionCountsText,
+  type RunObservation,
+} from "./tool-observation.model";
 
 export type DraftInspection = { findings: CategorizedFindings } | { refusal: string };
 
@@ -68,15 +75,6 @@ export function readImage(file: File): Promise<{ media_type: string; data: strin
   });
 }
 
-type RunObservation = {
-  execution_status: string;
-  evaluation?: {
-    evaluation_available: boolean;
-    overall?: string;
-    criterion_results?: { result?: string }[];
-  };
-};
-
 export function findRunObservation(
   messages: CreationSnapshot["messages"],
   runID: string,
@@ -84,10 +82,12 @@ export function findRunObservation(
   let found: RunObservation | undefined;
   for (const m of messages) {
     if (m.role !== "tool") continue;
-    try {
-      const parsed = JSON.parse(m.content) as RunObservation & { run_id?: string };
-      if (parsed.run_id === runID) found = parsed;
-    } catch {}
+    const parsed = readToolObservation(m.content);
+    if (
+      (parsed.kind === "run" || parsed.kind === "raw") &&
+      parsed.run_id?.toLowerCase() === runID.toLowerCase()
+    )
+      found = parsed.kind === "run" ? parsed : undefined;
   }
   return found;
 }
@@ -237,22 +237,6 @@ export function creationJourney(session: CreationSession | undefined): CreationJ
   }));
 }
 
-export const FETCH_STATUS_LABEL: Record<string, string> = {
-  ok: "已讀取",
-  blocked: "被拒絕或被網路環境擋住（不重試）",
-  not_found: "頁面不存在",
-  unsupported: "不是文字頁面",
-  network_error: "網路錯誤（重試一次仍失敗）",
-  declined: "使用者不同意",
-};
-
-export const ROUND_OVERALL_LABEL: Record<string, string> = {
-  met: "達成",
-  partially_met: "部分達成",
-  not_met: "未達成",
-  undetermined: "無法判定",
-};
-
 function truncateForTimeline(s: string, n = 120): string {
   return s.length > n ? s.slice(0, n) + "…" : s;
 }
@@ -267,30 +251,28 @@ export function buildRoundTimeline(messages: CreationSnapshot["messages"]): Time
   messages.forEach((m, i) => {
     let setQuestion = m.role === "tool" && afterQuestion;
     let setTrialAnchor = m.role === "tool" && afterTrialAnchor;
-    if (m.role === "tool" && m.content.startsWith('{"evaluation"')) {
-      try {
-        const parsed = JSON.parse(m.content) as RunObservation;
+    if (m.role === "tool") {
+      const parsed = readToolObservation(m.content);
+      if (parsed.kind === "run" || parsed.kind === "evaluation") {
         if (parsed.evaluation) {
           round += 1;
-          const overall = parsed.evaluation.overall ?? "";
-          const results = parsed.evaluation.criterion_results ?? [];
-          const count = (r: string) => results.filter((x) => x.result === r).length;
+          const results = parsed.evaluation.criterion_results;
           items.push({
             key: `t-${i}`,
-            text: `第 ${round} 次試跑：${ROUND_OVERALL_LABEL[overall] ?? overall}（通過 ${count("passed")}／不通過 ${count("failed")}／無法判定 ${count("undetermined")}）`,
+            text: `第 ${round} 則試跑回饋：${observationEvaluationLabel(parsed.evaluation)}${results ? `（${criterionCountsText(results)}）` : ""}`,
           });
           setQuestion = false;
           setTrialAnchor = true;
         }
-      } catch {}
-    } else if (m.role === "tool" && m.content.startsWith('{"fetch"')) {
-      try {
-        const parsed = JSON.parse(m.content) as { fetch: { url: string; status: string } };
+      } else if (parsed.kind === "raw" && parsed.run_id) {
+        round += 1;
+        items.push({ key: `t-${i}`, text: `第 ${round} 則試跑回饋：結果尚未確認` });
+      } else if (parsed.kind === "fetch") {
         items.push({
           key: `t-${i}`,
-          text: `讀取網頁：${parsed.fetch.url}（${FETCH_STATUS_LABEL[parsed.fetch.status] ?? parsed.fetch.status}）`,
+          text: `讀取網頁：${parsed.fetch.url}（${fetchStatusLabel(parsed.fetch.status)}）`,
         });
-      } catch {}
+      }
     } else if (m.role === "assistant" && m.content.startsWith("這次試跑有條件沒過")) {
       items.push({ key: `t-${i}`, text: `系統問你：${m.content}` });
       setQuestion = true;
@@ -354,7 +336,7 @@ export function startGate(
     creditsBlocked,
     choices: limits ? budgetChoices(limits.min_budget_credits, limits.max_budget_credits) : [],
     budgetCredits,
-    frozen: !hasSession && (budgetCredits === undefined || creditsBlocked),
+    frozen: !hasSession && (!credits || budgetCredits === undefined || creditsBlocked),
   };
 }
 
