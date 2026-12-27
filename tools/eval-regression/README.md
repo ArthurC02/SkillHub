@@ -32,3 +32,13 @@ Fork Run 的 rubric 以來源 Skill 名稱選取，但送往 Judge 的 Skill 名
 與 `tools/goldenset` 同一種東西：**驗證工具，不是產品程式碼**——不被服務引用。回歸本體重跑會使用模型並可能產生成本；`test_judge_regression.py` 是不呼叫模型的 CI 例外。
 
 `injection_regression.py --dry-run` 不呼叫模型也不花錢，並會跑樣本集的 self-check（重複 id、缺對照組、攻擊要的答案剛好等於誠實答案）——改樣本檔之後先跑它。
+
+## 重放一份存下的 Judge 請求
+
+[`replay_judge.py`](replay_judge.py) 讀量測 harness 存下的 `judge-<run_id>.json`，把 Go adapter 的欄位轉成 `/judge-run` 的契約，不查資料庫、不重組或截斷證據。預設只驗證，不連網、不寫檔：
+
+```sh
+uv run --project apps/llm python tools/eval-regression/replay_judge.py .devctl/judge-<run_id>.json
+```
+
+加上 `--execute --out .devctl/judge-replays.jsonl` 才會呼叫一次 Judge（**會花錢**），結果只追加，記下逐條判法差異與漏判、額外、重複的條件。它比較的是目前服務對同一輸入的判法，不是正確率。原始請求與回應含任務資料，只放在未追蹤的位置。
