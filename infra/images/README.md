@@ -533,13 +533,9 @@ Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。
 
 ### 模型閘道
 
-[`gateway/`](gateway/) 從釘定的 LiteLLM 穩定映像修補既有 `filelock`、`oauthlib` 與同族 glibc 套件，保留上游核心版本、入口、設定、使用者及資料路徑。Python 修補只安裝具 checksum 的 wheel，不解析其他 runtime 相依；原版既有的管理 MCP 相依衝突仍列印並保留，新增或改變的衝突會拒絕建置。安全更新依[依賴治理](../../docs/adr/README.md#開發自動化與依賴治理)不受一般冷卻期限制。
+[`gateway/`](gateway/) 直接採用釘定 digest 的 LiteLLM 穩定映像，不加修補層；安全更新靠換 digest。上游尚未收進修補、而掃描已阻擋時，才在這份 Dockerfile 補上修補層，上游收進後移除。安全更新依[依賴治理](../../docs/adr/README.md#開發自動化與依賴治理)不受一般冷卻期限制。
 
-建置在隔離測試層執行兩個 Python 套件的完整上游測試，使用雜湊鎖定的測試依賴並核對既有 runtime 版本。另以真正載入的 libc 驗證合法訊息目錄、fallback 與四種路徑穿越；額外 locale、測試工具、來源與報告不進出貨層。出貨層核對與測試基底相同的 Python 套件及 APK 資料，再接受測試報告；略過案例需依原始輸出獨立回報。
-
-開發 Compose 直接建置相同來源；正式 Compose 只接受同一 release 的已發佈 digest。免費協定驗證自行建置並使用不可變 ID，驗證 Go 的授權、預算、撤銷、搜尋攔截與費用紀錄；映像發佈必須等該 job 成功。每次 Image Scan 都阻擋自建映像可修的 Critical／High；不因供應商回補尚未被掃描資料庫辨認而刪除原始 finding。這些不代替正式供應商、TLS 或真實節點驗收。
-
-測試依賴的直接版本在 `test-requirements.in`，雜湊鎖檔為 `test-requirements.txt`。更新前先從同一 Dockerfile 的 `patched` stage 輸出 `importlib.metadata` 的套件版本作 constraint，再用釘定 uv 的 `pip compile --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --exclude-newer '7 days' --generate-hashes --no-header --no-annotate --only-binary :all:` 重產，避免測試安裝改動被測 runtime。
+開發 Compose 直接建置相同來源；正式 Compose 只接受同一 release 的已發佈 digest。免費協定驗證自行建置並使用不可變 ID，驗證 Go 的授權、預算、撤銷、搜尋攔截與費用紀錄；映像發佈必須等該 job 成功。每次 Image Scan 都阻擋映像可修的 Critical／High。這些不代替正式供應商、TLS 或真實節點驗收。
 
 ### PostgreSQL
 

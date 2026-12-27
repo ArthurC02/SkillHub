@@ -106,21 +106,6 @@ updates:
       prefix: chore
       include: scope
 
-  - package-ecosystem: pip
-    directory: /infra/images/gateway
-    schedule:
-      interval: weekly
-      time: "06:00"
-      timezone: Asia/Taipei
-    cooldown:
-      default-days: 7
-    groups:
-      gateway-python:
-        update-types: [minor, patch]
-    commit-message:
-      prefix: chore
-      include: scope
-
   - package-ecosystem: docker
     directories:
       - /infra/images/devtools
