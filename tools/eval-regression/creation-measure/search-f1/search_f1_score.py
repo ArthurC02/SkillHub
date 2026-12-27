@@ -202,7 +202,7 @@ def public_rule(qq, cut=0.75):
 
 
 def creation_rule_2026_09_06(qq, cut=0.55):
-    """The creation tool's rule before report §15.4 (vector within 0.55, then one
+    """The creation tool's earlier rule (vector within 0.55, then one
     covered hit) - kept so the older results files can be re-read."""
     got = [i for i, d in V[qq] if d <= cut]
     return got + [i for i in B[qq][:1] if i not in got]

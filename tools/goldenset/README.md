@@ -91,6 +91,6 @@ PYTHONIOENCODING=utf-8 python evaluate.py --lookup > results_lookup_YYYY-MM-DD.t
 
 ## v7 增強語料
 
-[`corpus_enriched_v7/`](corpus_enriched_v7/) 是同一批 31 份語料用 `enrich-skill/v7` 重做的增強（`python enrich_corpus.py --url http://127.0.0.1:8001 --out corpus_enriched_v7`，服務要帶 `LLM_SERVICE_TOKEN`）。它**不取代** `corpus_enriched/`：檢索品質基準的 recall 數字綁的是 v2，那份不動。v7 的分數由 [`creation-measure/search-f1/search_f1_score.py --docs corpus_enriched_v7`](../eval-regression/creation-measure/search-f1/search_f1_score.py) 產生（F1 定義寫在檔頭），結果在 report §15：公開規則 all F1 0.927→0.955。`evaluate.py` 仍讀 `corpus_enriched/`。試過而退回的 v7.1（all F1 0.937）見 report §15.5。
+[`corpus_enriched_v7/`](corpus_enriched_v7/) 是同一批 31 份語料用 `enrich-skill/v7` 重做的增強（`python enrich_corpus.py --url http://127.0.0.1:8001 --out corpus_enriched_v7`，服務要帶 `LLM_SERVICE_TOKEN`）。它**不取代** `corpus_enriched/`：檢索品質基準的 recall 數字綁的是 v2，那份不動。v7 的分數由 [`creation-measure/search-f1/search_f1_score.py --docs corpus_enriched_v7`](../eval-regression/creation-measure/search-f1/search_f1_score.py) 產生（F1 定義寫在檔頭）：公開規則 all F1 0.927→0.955。`evaluate.py` 仍讀 `corpus_enriched/`。試過而退回的 v7.1是 all F1 0.937。
 
 **投毒量測**不在這裡，見[創作量測](../eval-regression/creation-measure/README.md)。
