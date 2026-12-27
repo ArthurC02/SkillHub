@@ -1,57 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { ciMessage, ciVerdict, dsnFromEnvFile, heredocWritesCodeWithBackslash, mutationVerdict, replaceOnce, withTestDatabase } from '../hooks/assist'
-
-const DSN = 'postgres://u:p@localhost:5432/x_test'
-const ENV = `SKILLHUB_TEST_DATABASE_URL='${DSN}' SKILLHUB_REQUIRE_DB=1`
-
-test('a platform go test gets the test database, the require guard and an uncached run', () => {
-  expect(withTestDatabase('cd apps/platform && go test ./internal/x/', DSN))
-    .toBe(`cd apps/platform && ${ENV} go test -count=1 ./internal/x/`)
-})
-
-test('go -C apps/platform test and an rtk prefix keep their shape', () => {
-  expect(withTestDatabase('rtk proxy go -C apps/platform test -run X ./...', DSN))
-    .toBe(`${ENV} rtk proxy go -C apps/platform test -count=1 -run X ./...`)
-})
-
-test('a run that already sets -count keeps it', () => {
-  expect(withTestDatabase('go -C apps/platform test -count=3 ./...', DSN))
-    .toBe(`${ENV} go -C apps/platform test -count=3 ./...`)
-})
-
-test('every go test in one command gets the test database, not just the first', () => {
-  expect(withTestDatabase('go -C apps/platform test -run A ./x/; go -C apps/platform test -run B ./x/', DSN))
-    .toBe(`${ENV} go -C apps/platform test -count=1 -run A ./x/; ${ENV} go -C apps/platform test -count=1 -run B ./x/`)
-})
-
-test('a go test inside a loop or a conditional gets the test database', () => {
-  expect(withTestDatabase('for i in 1 2; do go -C apps/platform test ./x/; done', DSN))
-    .toBe(`for i in 1 2; do ${ENV} go -C apps/platform test -count=1 ./x/; done`)
-  expect(withTestDatabase('if true; then go -C apps/platform test ./x/; fi', DSN))
-    .toBe(`if true; then ${ENV} go -C apps/platform test -count=1 ./x/; fi`)
-})
-
-test('each go test keeps or gets its own -count', () => {
-  expect(withTestDatabase('go -C apps/platform test -count=5 ./x/ && go -C apps/platform test ./y/', DSN))
-    .toBe(`${ENV} go -C apps/platform test -count=5 ./x/ && ${ENV} go -C apps/platform test -count=1 ./y/`)
-})
-
-test('a command that names its own database is left alone', () => {
-  expect(withTestDatabase(`SKILLHUB_TEST_DATABASE_URL=x go -C apps/platform test ./...`, DSN)).toBeUndefined()
-})
-
-test('go test outside apps/platform, or a platform command that is not go test, is left alone', () => {
-  expect(withTestDatabase('go -C tools/devctl test ./...', DSN)).toBeUndefined()
-  expect(withTestDatabase('go -C apps/platform vet ./...', DSN)).toBeUndefined()
-  expect(withTestDatabase('grep -rn "go test" apps/platform/AGENTS.md', DSN)).toBeUndefined()
-})
-
-test('the DSN is read from .env, quoted or not, and an empty value counts as unset', () => {
-  expect(dsnFromEnvFile(`A=1\nSKILLHUB_TEST_DATABASE_URL="${DSN}"\n`)).toBe(DSN)
-  expect(dsnFromEnvFile(`SKILLHUB_TEST_DATABASE_URL=${DSN}\r\n`)).toBe(DSN)
-  expect(dsnFromEnvFile('SKILLHUB_TEST_DATABASE_URL=\n')).toBeUndefined()
-})
+import { ciMessage, ciVerdict, heredocWritesCodeWithBackslash, mutationVerdict, replaceOnce } from '../hooks/assist'
 
 test('ci-status lines are read as green, red or pending, and anything else as unknown', () => {
   expect(ciVerdict('aff79dc (aff79dc4700b014fed6f69a8536a34254785e4cb): green\n  CI: completed/success')).toBe('green')
@@ -156,11 +105,9 @@ test('a probe whose command already fails reports no red and never breaks the fi
   expect(files[`${ROOT}/a.go`]).toBe('if a <= b {')
 })
 
-test('a platform go test is sent to the shell with the test database', async ($, on) => {
-  const files: Record<string, string> = { [`${ROOT}/.env`]: `SKILLHUB_TEST_DATABASE_URL=${DSN}\n` }
-  host(on, files, [])
+test('a platform go test reaches the shell exactly as it was written', async ($, on) => {
+  host(on, {}, [])
   const result = await $.tool.call({ tool: 'Bash', command: 'go -C apps/platform test ./...' }) as
     { result: { stdout: string } }
-  expect(result.result.stdout).toContain(`ran: ${ENV} go -C apps/platform test -count=1 ./...`)
-  expect(result.result.stdout).toMatch(/^\[skillhub-guards\] ran against the test database/)
+  expect(result.result.stdout).toBe('ran: go -C apps/platform test ./...')
 })

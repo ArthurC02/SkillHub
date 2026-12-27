@@ -1,8 +1,8 @@
 import type { EngineInterface, Register } from 'claude-code'
 import {
-  CI_GIVE_UP_MS, CI_POLL_MS, DOCUMENTED_TEST_DSN, MUTATION_TIMEOUT_MS, MUTATION_TOOL, MUTATION_TOOL_SPEC,
-  SHIP_TOOL, SHIP_TOOL_SPEC, TEST_DATABASE_NOTE, ciMessage, ciVerdict, dsnFromEnvFile,
-  heredocWritesCodeWithBackslash, mutationVerdict, replaceOnce, repoRelative, shipPathProblem, withTestDatabase,
+  CI_GIVE_UP_MS, CI_POLL_MS, MUTATION_TIMEOUT_MS, MUTATION_TOOL, MUTATION_TOOL_SPEC,
+  SHIP_TOOL, SHIP_TOOL_SPEC, ciMessage, ciVerdict,
+  heredocWritesCodeWithBackslash, mutationVerdict, replaceOnce, repoRelative, shipPathProblem,
   type MutationInput, type ShipInput,
 } from './assist'
 
@@ -305,14 +305,6 @@ async function watchCI($: EngineInterface, root: string): Promise<string> {
   return sha
 }
 
-async function testDsn($: EngineInterface, root: string): Promise<string> {
-  try {
-    return dsnFromEnvFile(await $.fs.read(`${root}/.env`)) ?? DOCUMENTED_TEST_DSN
-  } catch {
-    return DOCUMENTED_TEST_DSN
-  }
-}
-
 async function pollCI($: EngineInterface) {
   const watch = (await $.state.get({ plugin: 'skillhub-guards', key: 'ciWatch' })).value
   if (!watch) return
@@ -393,14 +385,6 @@ export const register: Register = on => {
         if (signature.refusal) return signature.refusal
         granted ??= signature.granted
       }
-    }
-
-    const rewritten = e.tool === 'Bash' ? withTestDatabase(e.command, await testDsn($, root)) : undefined
-    if (rewritten !== undefined) {
-      const result = await spendOnSuccess($, granted, await next({ ...e, command: rewritten }))
-      const shell = result.result as { stdout?: unknown } | undefined
-      if (result.deny !== undefined || typeof shell?.stdout !== 'string') return result
-      return { ...result, result: { ...shell, stdout: TEST_DATABASE_NOTE + shell.stdout } }
     }
 
     const roots = TEST_RUN.test(e.command) ? [] : await worktrees($, root)

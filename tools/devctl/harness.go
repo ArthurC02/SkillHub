@@ -40,6 +40,7 @@ func harnessProblems(root string) []string {
 	problems = append(problems, harnessAgentsDocProblems(root)...)
 	problems = append(problems, harnessWorkflowProblems(root)...)
 	problems = append(problems, harnessDenyShellPairProblems(root)...)
+	problems = append(problems, harnessTestEnvironmentProblems(root)...)
 	return problems
 }
 
@@ -293,5 +294,29 @@ func harnessDenyShellPairProblems(root string) []string {
 		}
 	}
 	sort.Strings(problems)
+	return problems
+}
+
+var harnessTestEnvironment = []string{"GOFLAGS", requireDBName, dbURLLiteral}
+
+func harnessTestEnvironmentProblems(root string) []string {
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(harnessSettingsFile)))
+	if err != nil {
+		return nil
+	}
+	var settings struct {
+		Env map[string]string `json:"env"`
+	}
+	if json.Unmarshal(data, &settings) != nil {
+		return nil
+	}
+	var problems []string
+	for _, name := range harnessTestEnvironment {
+		if settings.Env[name] == "" {
+			problems = append(problems, fmt.Sprintf(
+				"harness: %s sets no env %s; a bare `go test` would skip the database tests or replay a cached "+
+					"result and still say ok (docs/development/automation.md Harness)", harnessSettingsFile, name))
+		}
+	}
 	return problems
 }

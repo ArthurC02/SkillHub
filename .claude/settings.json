@@ -1,4 +1,9 @@
 {
+  "env": {
+    "GOFLAGS": "-count=1",
+    "SKILLHUB_REQUIRE_DB": "1",
+    "SKILLHUB_TEST_DATABASE_URL": "postgres://skillhub:skillhub@localhost:5432/skillhub_test?sslmode=disable"
+  },
   "permissions": {
     "deny": [
       "Bash(*git stash*)",
