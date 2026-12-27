@@ -1,6 +1,8 @@
 # Run 的公開資料搜尋
 
-`02:GEN-014`／`03:GEN-025` 要求 Skill 宣告、試跑前確認、經模型閘道搜尋，以及查詢、來源、費用進入私人 Trace。目前已接通宣告、確認、Run 政策、runtime 能力讀取與閘道授權，並有免費協定驗證；runtime 搜尋工具與 Trace 尚待交付，不能將這份局部證據當作功能完成。
+`02:GEN-014`／`03:GEN-025` 要求 Skill 宣告、試跑前確認、經模型閘道搜尋，以及查詢、來源、費用進入私人 Trace。目前已接通宣告、確認、Run 政策、runtime 能力讀取、閘道授權與私人 Trace 的搜尋證據，並有免費協定驗證；runtime 搜尋工具尚待交付，不能將這份局部證據當作功能完成。
+
+`tool_call.search` 記錄查詢、來源網址、閘道回報的費用（未知為 `null`，與零元不同）與截短標記，和可能被截短的一般結果摘要分開。只有平台的 `mcp__skillhub__web_search` 可以帶這個欄位，寫入前經既有遮罩；費用只作證據，結算以閘道的 attempt 費用紀錄為準。
 
 ## 宣告與確認
 
@@ -48,4 +50,4 @@ go -C tools/devctl run . gateway-search-proof
 
 原生探針依各入口的合法格式：Responses 測 `web_search` 與 `web_search_preview`，Chat 測 `web_search_options`，Messages 測其搜尋工具；空的 guardrails 清單也不能擴大權限。[Chat API 契約](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) 的 `tools` 只接受 function／custom，不把送錯入口的無效工具當成成功搜尋或授權證據。
 
-這些是協定與授權證據。宣告／確認流程另有真實 PostgreSQL 測試，涵蓋不支援的 runtime、知道雜湊卻未確認、錯誤雜湊、政策保存與派工授權，以及未宣告和不載入 Skill 的拒授權案例。Driver 測試另涵蓋能力漂移、版本隔離、未知證據、重送、映像 ID、runner 輸出邊界與金鑰隔離；仍不替代搜尋工具、私人 Trace、真實搜尋品質、部署出口控制及模型品質驗收。
+這些是協定與授權證據。宣告／確認流程另有真實 PostgreSQL 測試，涵蓋不支援的 runtime、知道雜湊卻未確認、錯誤雜湊、政策保存與派工授權，以及未宣告和不載入 Skill 的拒授權案例。Driver 測試另涵蓋能力漂移、版本隔離、未知證據、重送、映像 ID、runner 輸出邊界與金鑰隔離；仍不替代搜尋工具、真實搜尋品質、部署出口控制及模型品質驗收。

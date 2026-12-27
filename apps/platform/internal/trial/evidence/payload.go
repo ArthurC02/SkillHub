@@ -56,6 +56,7 @@ var payloadRules = map[string]payloadRule{
 		"invocation_id":  {kinds: []string{kindNull, kindString}},
 		"outcome":        {required: true, kinds: []string{kindString}, enum: []string{"denied", "failed", "succeeded", outcomeTimedOut}},
 		"result_summary": {kinds: []string{kindNull, kindString}},
+		"search":         {kinds: []string{kindObject}},
 		"tool_name":      {required: true, kinds: []string{kindString}},
 		payloadTruncated: {kinds: []string{kindBoolean}},
 	}},
@@ -234,6 +235,9 @@ func validatePayload(eventType string, raw json.RawMessage) error {
 		if spec.required && fields[name] == nil {
 			return fmt.Errorf("%w: %s requires %q", ErrInvalid, eventType, name)
 		}
+	}
+	if eventType == TypeToolCall && fields["search"] != nil {
+		return validateSearchEvidence(fields["tool_name"], fields["search"])
 	}
 	return nil
 }
