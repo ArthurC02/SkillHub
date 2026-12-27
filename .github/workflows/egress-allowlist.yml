@@ -62,5 +62,5 @@ jobs:
           fi
           CHANGED=$(git diff --name-only "$RANGE")
           echo "$CHANGED" | grep -q '^infra/egress/allowlist\.yaml$' || exit 0
-          echo "$CHANGED" | grep -q '^docs/plans/mvp/m0/threat-model-and-sandbox-baseline.md$' \
-            || { echo "::error::changing infra/egress/allowlist.yaml requires updating docs/plans/mvp/m0/threat-model-and-sandbox-baseline.md in the same change (egress allow-list change process; threat model §3)"; exit 1; }
+          echo "$CHANGED" | grep -q '^docs/security/threat-model-and-sandbox-baseline.md$' \
+            || { echo "::error::changing infra/egress/allowlist.yaml requires updating docs/security/threat-model-and-sandbox-baseline.md in the same change (egress allow-list change process; threat model §3)"; exit 1; }
