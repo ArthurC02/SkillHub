@@ -7,10 +7,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
-	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 )
 
 func TestCancelCallsCreditSessionEndedExactlyOnce(t *testing.T) {
@@ -22,7 +25,7 @@ func TestCancelCallsCreditSessionEndedExactlyOnce(t *testing.T) {
 	var calls atomic.Int32
 	service.Billing = creation.BillingHooks{SessionEndedFunc: func(_ context.Context, _ pgx.Tx, got pgtype.UUID) error {
 		if got != sessionID {
-			t.Errorf("credit summary session = %s, want %s", creation.UUID(got), view.ID)
+			t.Errorf("credit summary session = %s, want %s", pgconv.UUIDString(got), view.ID)
 		}
 		calls.Add(1)
 		return nil
@@ -48,7 +51,7 @@ func TestCancelCommitsWhenCreditSessionEndedFails(t *testing.T) {
 	var calls atomic.Int32
 	service.Billing = creation.BillingHooks{SessionEndedFunc: func(_ context.Context, _ pgx.Tx, got pgtype.UUID) error {
 		if got != sessionID {
-			t.Errorf("credit summary session = %s, want %s", creation.UUID(got), view.ID)
+			t.Errorf("credit summary session = %s, want %s", pgconv.UUIDString(got), view.ID)
 		}
 		calls.Add(1)
 		return callbackErr

@@ -5,18 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation/webfetch"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
 	limits "github.com/ArthurC02/skillhub/apps/platform/internal/shared/contractlimits/gen"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"log/slog"
-	"math"
-	"time"
 )
 
 var (
@@ -325,9 +327,6 @@ func digest(v any) string {
 	b, _ := json.Marshal(v)
 	return textx.SHA256Hex(b)
 }
-func UUID(id pgtype.UUID) string {
-	return pgconv.UUIDString(id)
-}
 func ParseID(v string) (pgtype.UUID, error) {
 	var id pgtype.UUID
 	err := id.Scan(v)
@@ -344,7 +343,7 @@ func decode(row gen.CreationSession) (envelope, error) {
 }
 func view(row gen.CreationSession) (View, error) {
 	e, err := decode(row)
-	return View{UUID(row.ID), row.Revision, row.State, e.Snapshot, row.CreatedAt.Time, row.UpdatedAt.Time, row.ExpiresAt.Time, e.Deadline}, err
+	return View{pgconv.UUIDString(row.ID), row.Revision, row.State, e.Snapshot, row.CreatedAt.Time, row.UpdatedAt.Time, row.ExpiresAt.Time, e.Deadline}, err
 }
 func expired(at pgtype.Timestamptz) bool { return !at.Time.After(time.Now()) }
 func live(row gen.CreationSession) bool  { return !expired(row.ExpiresAt) }
@@ -381,7 +380,7 @@ func (s *Service) List(ctx context.Context, ws identity.Workspace) ([]View, erro
 func (s *Service) ListForVersion(ctx context.Context, ws identity.Workspace, versionID pgtype.UUID) ([]View, error) {
 	rows, err := gen.New(s.Pool).ListCreationSessionsForVersion(ctx, gen.ListCreationSessionsForVersionParams{
 		WorkspaceID: ws.ID,
-		VersionID:   UUID(versionID),
+		VersionID:   pgconv.UUIDString(versionID),
 		PageSize:    versionSessionPageSize,
 	})
 	if err != nil {

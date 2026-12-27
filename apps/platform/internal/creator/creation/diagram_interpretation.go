@@ -3,6 +3,8 @@ package creation
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 )
 
 const (
@@ -65,7 +67,7 @@ func newDiagramInterpretation(value *DiagramDecomposition) *DiagramInterpretatio
 		Uncertainties: []DiagramUncertainty{},
 	}
 	for _, question := range value.Uncertainties {
-		result.Uncertainties = append(result.Uncertainties, DiagramUncertainty{ID: UUID(newID()), Question: question})
+		result.Uncertainties = append(result.Uncertainties, DiagramUncertainty{ID: pgconv.UUIDString(newID()), Question: question})
 	}
 	return result
 }

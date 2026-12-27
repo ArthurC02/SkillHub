@@ -8,11 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
-	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 )
 
 type jobRecorder struct {
@@ -27,7 +30,7 @@ func (r *jobRecorder) insert(_ context.Context, _ pgx.Tx, a creation.JobArgs) er
 func newCreationWorkspace(t *testing.T, pool *pgxpool.Pool) identity.Workspace {
 	t.Helper()
 	ctx := context.Background()
-	email := "creation-start-" + creation.UUID(creationID(t)) + "@example.test"
+	email := "creation-start-" + pgconv.UUIDString(creationID(t)) + "@example.test"
 	var userID pgtype.UUID
 	if err := pool.QueryRow(ctx, `INSERT INTO users (email, display_name) VALUES ($1,$1) RETURNING id`, email).Scan(&userID); err != nil {
 		t.Fatal(err)
@@ -302,7 +305,7 @@ func TestCreateWithTheSameIDInAnotherWorkspaceCreatesAnIndependentSession(t *tes
 		t.Fatal(err)
 	}
 	if rows != 2 {
-		t.Fatalf("sessions sharing id %s = %d, want 2 independent rows", creation.UUID(id), rows)
+		t.Fatalf("sessions sharing id %s = %d, want 2 independent rows", pgconv.UUIDString(id), rows)
 	}
 }
 

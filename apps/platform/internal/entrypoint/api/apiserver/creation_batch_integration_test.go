@@ -3,11 +3,13 @@ package apiserver_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
-	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 )
 
 func TestCreationBatchCandidateSurvivesAMessage(t *testing.T) {
@@ -153,7 +155,7 @@ func TestCreationBatchForeignSessionIDIsNotAnOracle(t *testing.T) {
 	bob := a.login(t, "creation-batch-oracle-bob")
 	aliceID := creationID(t)
 	creationPost(t, alice, "/creation-sessions", map[string]any{"id": aliceID, "message": "", "budget_credits": 650}, 200)
-	if bob.status(t, "GET", "/creation-sessions/"+creation.UUID(aliceID)) != 404 {
+	if bob.status(t, "GET", "/creation-sessions/"+pgconv.UUIDString(aliceID)) != 404 {
 		t.Fatal("bob could see alice's session before reusing its id")
 	}
 	reused, reusedBody := creationPostStatus(t, bob, "/creation-sessions", map[string]any{"id": aliceID, "message": "", "budget_credits": 650})

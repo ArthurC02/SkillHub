@@ -4,13 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
-	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/entrypoint/api/apiserver"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/entrypoint/worker"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/integration/llmclient"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +12,16 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/entrypoint/api/apiserver"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/entrypoint/worker"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/integration/llmclient"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 )
 
 func creationLimits() creation.Limits {
@@ -279,7 +282,7 @@ func TestCreationSessionsCanBeFoundFromTheirCandidateVersion(t *testing.T) {
 	session := creationPost(t, alice, "/creation-sessions", map[string]any{
 		"id": creationID(t), "message": "建立一個摘要 Skill", "budget_credits": 650,
 	}, 200)
-	versionID := creation.UUID(creationID(t))
+	versionID := pgconv.UUIDString(creationID(t))
 	if _, err := testPool.Exec(context.Background(), `UPDATE creation_sessions
 		SET snapshot = jsonb_set(snapshot, '{snapshot,candidate}', jsonb_build_object(
 			'skill_id', gen_random_uuid()::text, 'version_id', $2::text))
@@ -302,7 +305,7 @@ func TestCreationSessionsCanBeFoundFromTheirCandidateVersion(t *testing.T) {
 	if status != http.StatusOK || len(foreign) != 0 {
 		t.Fatalf("foreign lookup = status %d sessions %+v, want a scoped empty list", status, foreign)
 	}
-	missing, status := read(t, alice, creation.UUID(creationID(t)))
+	missing, status := read(t, alice, pgconv.UUIDString(creationID(t)))
 	if status != http.StatusOK || len(missing) != 0 {
 		t.Fatalf("unknown version lookup = status %d sessions %+v, want an empty list", status, missing)
 	}
@@ -452,7 +455,7 @@ func TestCreationCommandReplayCASAndQueuedCancellation(t *testing.T) {
 }
 func TestCreationExposureAndAnonymousAuth(t *testing.T) {
 	a, _, _ := creationFixture(t)
-	for _, path := range []string{"/creation-sessions", "/creation-sessions/" + creation.UUID(creationID(t))} {
+	for _, path := range []string{"/creation-sessions", "/creation-sessions/" + pgconv.UUIDString(creationID(t))} {
 		res, err := http.Get(a.URL + path)
 		if err != nil {
 			t.Fatal(err)

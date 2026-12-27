@@ -20,11 +20,19 @@ func TestAHeldTestCaseOfAnotherSkillIsNotFound(t *testing.T) {
 		draft:   testlab.Draft{TestCaseID: testCaseID, SkillID: otherSkill},
 	}
 
-	_, err := (&Service{}).permissionSummaryFor(context.Background(), ws, preflightTarget{
+	_, err := (&Service{}).permissionsFor(context.Background(), ws, preflightTarget{
 		skillID: skill, versionID: versionID, testCaseID: testCaseID,
 	}, held)
 
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestARunIsNotConfirmedOnADeploymentWithNoCreditConversion(t *testing.T) {
+	err := (&Service{}).requirePermissionConfirmation(context.Background(), nil, CreateParams{}, heldInputs{})
+
+	if !errors.Is(err, errNoCreditConversion) {
+		t.Fatalf("err = %v, want errNoCreditConversion", err)
 	}
 }

@@ -4,16 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation/webfetch"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/metrics"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/shared/platformbudget"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"log/slog"
-	"math"
-	"time"
 )
 
 type JobArgs struct {
@@ -174,7 +177,7 @@ func (s *Service) settle(a JobArgs, call stepCall) error {
 		}
 		lastErr = err
 		slog.Warn("creation: a finished model call could not be settled yet; trying again",
-			"receipt_id", UUID(a.ReceiptID), "error", err)
+			"receipt_id", pgconv.UUIDString(a.ReceiptID), "error", err)
 		select {
 		case <-ctx.Done():
 			return err
@@ -186,9 +189,9 @@ func (s *Service) settle(a JobArgs, call stepCall) error {
 func (s *Service) revokeAttemptKey(receipt pgtype.UUID) {
 	ctx, cancel := context.WithTimeout(context.Background(), keyRevokeTimeout)
 	defer cancel()
-	if err := s.RevokeKey(ctx, UUID(receipt)); err != nil {
+	if err := s.RevokeKey(ctx, pgconv.UUIDString(receipt)); err != nil {
 		metrics.GatewayRevokeFailed.Inc()
-		slog.Warn("creation: the attempt's gateway key stays usable until it expires", "receipt_id", UUID(receipt), "error", err)
+		slog.Warn("creation: the attempt's gateway key stays usable until it expires", "receipt_id", pgconv.UUIDString(receipt), "error", err)
 	}
 }
 
@@ -397,7 +400,7 @@ func sessionMoved(current gen.GetCreationSessionLivenessRow, err error) bool {
 
 func (s *Service) stepRequest(a JobArgs, revision int64, e envelope, diagram *Diagram) StepRequest {
 	p := e.Snapshot
-	req := StepRequest{SessionID: UUID(a.SessionID), Revision: revision, Messages: p.Messages, Brief: p.Brief, AcceptanceCriteria: p.AcceptanceCriteria, SampleInput: p.SampleInput, ChallengeCases: p.ChallengeCases, BriefConfirmed: p.BriefConfirmed, DiagramUnderstanding: p.DiagramUnderstanding, DiagramDescription: p.DiagramDescription, DiagramDescriptionConfirmed: p.DiagramDescriptionConfirmed, DiagramInterpretation: p.DiagramInterpretation, DiagramConfirmed: p.DiagramConfirmed, Diagram: diagram, References: []ReferenceSkill{}, AllowedTools: offeredTools(s, e), MaxOutputTokens: e.Limits.MaxOutputTokens}
+	req := StepRequest{SessionID: pgconv.UUIDString(a.SessionID), Revision: revision, Messages: p.Messages, Brief: p.Brief, AcceptanceCriteria: p.AcceptanceCriteria, SampleInput: p.SampleInput, ChallengeCases: p.ChallengeCases, BriefConfirmed: p.BriefConfirmed, DiagramUnderstanding: p.DiagramUnderstanding, DiagramDescription: p.DiagramDescription, DiagramDescriptionConfirmed: p.DiagramDescriptionConfirmed, DiagramInterpretation: p.DiagramInterpretation, DiagramConfirmed: p.DiagramConfirmed, Diagram: diagram, References: []ReferenceSkill{}, AllowedTools: offeredTools(s, e), MaxOutputTokens: e.Limits.MaxOutputTokens}
 	req.Draft, req.DraftValidation = draftForModel(p.Draft, e.PreviousDraft)
 	return req
 }
@@ -432,7 +435,7 @@ func (s *Service) callModel(ctx context.Context, a JobArgs, e envelope, req Step
 	if err = s.reserveCall(ctx, a.WorkspaceID, e.Limits.MaxCallCostUSD); err != nil {
 		return nil, knownZero, err
 	}
-	if req.GatewayKey, err = s.IssueKey(ctx, UUID(a.SessionID), UUID(a.ReceiptID), e.Limits.MaxCallCostUSD, e.Limits.activeStep()); err != nil {
+	if req.GatewayKey, err = s.IssueKey(ctx, pgconv.UUIDString(a.SessionID), pgconv.UUIDString(a.ReceiptID), e.Limits.MaxCallCostUSD, e.Limits.activeStep()); err != nil {
 		return nil, knownZero, err
 	}
 	if req.TimeoutSeconds, err = callTimeoutSeconds(time.Until(deadline)); err != nil {
@@ -661,7 +664,7 @@ func (s *Service) logStepFailure(a JobArgs, callErr error) {
 	if callErr == nil {
 		return
 	}
-	slog.Warn("creation: step failed", "session", UUID(a.SessionID), "revision", a.Revision, "error", s.masked(callErr.Error()))
+	slog.Warn("creation: step failed", "session", pgconv.UUIDString(a.SessionID), "revision", a.Revision, "error", s.masked(callErr.Error()))
 }
 
 func (s *Service) queueNextStep(ctx context.Context, tx pgx.Tx, row gen.CreationSession, e *envelope) (State, error) {
