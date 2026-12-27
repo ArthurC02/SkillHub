@@ -137,7 +137,7 @@
 >
 > **這一欄沒有機器**（§6：`ia.test.ts` 只比對位址那一欄）。
 
-**沒有位址的區塊一個**：[`EvaluationPanel.tsx`](../../apps/web/src/features/runs/evaluation/EvaluationPanel.tsx)（全 app 最大的幾個檔案之一）。它長在 `/runs/$runId` 裡；沒有位址就不是頁面，所以它不是 `*.page.tsx`，而是 runs 這個 feature 裡的元件（[前端架構與樣式分層](../adr/README.md#前端架構與樣式分層)）。它原本兼供的 `RUN_STATUS_LABEL` 搬到了 `features/runs/runs.model.ts`。詳見 §5 IA-3。
+**沒有位址的區塊一個**：[`EvaluationPanel.tsx`](../../apps/web/src/features/runs/evaluation/EvaluationPanel.tsx)（全 app 最大的幾個檔案之一）。它長在 `/runs/$runId` 裡；沒有位址就不是頁面，所以它不是 `*.page.tsx`，而是 runs 這個 feature 裡的元件（[前端架構與樣式分層](../adr/README.md#前端架構與樣式分層)）。詳見 §5 IA-3。
 
 **最深的工作脈絡是** `/skills/$skillId/test-cases/$testCaseId/runs/new`：它把這次建立 Run 所屬的 Skill 與 Test Case 固定在路徑，最多仍只記住兩個 id；可替換的 Version 留在 query，不把三個識別都塞進 search params。
 
@@ -251,7 +251,7 @@ AdminSettings ──► /admin/agents
 
 > **「導覽列不算一條入邊」不是計數細節，是這張表的用途。** 外部審查要求刪掉 `features/workspace/skills/WorkspaceSkills.page.tsx` 頁尾的「這個工作區的其他清單」，理由是那四條連結與導覽列 100% 重複——**那是事實**。擋下它的正是這條計數規則：整塊刪掉會讓 `/workspace/runs`、`/workspace/account`、`/policy` 各從 2 掉到 1 條頁內入邊，一次生出三個只從導覽列進得去的頁。
 >
-> **其餘各列會無聲過期。** 機器只雙向比對 0 與 1；`/workspace/downloads` 與 `/workspace/runs` 都曾經在這張表上多掛一條，過期了好一陣子沒有人發現。改了連結就要回來重數這張表。
+> **其餘各列會無聲過期。** 機器只雙向比對 0 與 1。改了連結就要回來重數這張表。
 
 **0 與 1 這兩列由測試雙向比對**：多一個孤兒會 FAIL，把孤兒修好了而沒改這張表也會 FAIL。其餘各列是同一次計算的輸出，改了程式就會在這裡看到差異。
 
@@ -272,7 +272,7 @@ AdminSettings ──► /admin/agents
 | 試跑情境 | 試跑情境設計 | `Test Case` | ✅ 保留術語 |
 | 資料集 | — | `<Test Case 名稱> 的 Dataset`（`/lab/test-cases/$testCaseId/datasets` 的 h1） | ✅ **IA-8 已修正**；標題同時說出物件與所屬脈絡 |
 
-**R5 的現行違規只剩一項**。`/compare` 與 `/skills/$skillId/package` 原本也是動詞當標題，已改為名詞（`Skill 比較`、`Skill 套件`）：
+**R5 的現行違規只剩一項**。標題用名詞（`Skill 比較`、`Skill 套件`），還有一個例外：
 
 | 位址 | `<h1>` | 承載檔 | 處置 |
 | --- | --- | --- | --- |
@@ -294,7 +294,7 @@ Catalog landing `/` 的 `<h1>` 是名詞化的產品承諾 `探索能直接採�
 
 | 位址 | search param | 進網址的理由（取自 `router.tsx`） |
 | --- | --- | --- |
-| `/` | `q`、`correction`、`script`、`validation`、`agent`、`tier`、`category`、`compare` | 搜尋條件即所看之物。`correction` 保存使用者確認的五欄意圖與關鍵詞 JSON，篩選仍由既有參數承載；重載與分享時直接使用修正版，不重新分析。修正版無效時明確報錯，不偷偷退回原句；不在列舉內的值直接丟掉，讓手改的網址落在未篩選清單而不是錯誤頁。<br>**`compare` 是後來加入的**，逗號分隔，與 `/compare?ids=` 同一個形狀。**它不是一條新規則，是既有那條規則的另一半**：`/compare?ids=` 把選擇放在網址上，讓一次比較可以被連結、撐得過重新整理（DISC-009），而產生那份選擇的上一步把它放在 `useState` 裡——同一份東西，晚一步撐得過重新整理，早一步撐不過，於是 DISC-009 自己的工作流「比較 → 上一頁 → 換掉一筆 → 再比較」每走一次都要重新勾兩個。<br>**原本提的是把 `q` 放到 `/compare` 上，那個修法被 R4 擋掉並且沒有做**：`q` 對 `/compare` 既不是「你在看哪一份東西」也不是偏好，是「你從哪來」，而 §0.2 只收「R 的推導前提在這裡不成立」。**而且它的前提本來就不成立**——`submitSearch` 是 `replace: true`，瀏覽器上一頁本來就回得到 `/?q=…`；遺失的一直是勾選。<br>**`category`**（PDM-001 的三個架位，自 migration 0053 起是平台欄位）。**進網址的理由是 R4 的「你在看哪一份東西」那一邊**：一個類別是目錄的一段——「文件類的 Skill 有哪些」是一個回答得完的問題，把網址貼給別人，他看到的就是那一段——而不是一種看法；反面同時成立，換一個類別換掉的是清單的內容，不是它的呈現方式。<br>**同一個參數由兩個控制項寫**：搜尋框下方那一列分類 chip（快捷，帶伺服器數出來的筆數）與篩選列裡的「類別」select（與其他五個維度並列）。**它們不是兩個狀態**——`?category=` 只有一份；兩個控制項對同一件事講不同的話，是這一頁已經出過事的形狀（「清除所有篩選」曾經漏掉 `agent`）。<br>**不收 `unassigned`**：那是一列在沒有人給它類別時的回答（畫面上是型別化的缺席詞，`02:DISC-004`），不是一個架位。`05` R-19 決定使用者自行匯入的 Skill 如何取得類別之前，那個狀態會一直在 |
+| `/` | `q`、`correction`、`script`、`validation`、`agent`、`tier`、`category`、`compare` | 搜尋條件即所看之物。`correction` 保存使用者確認的五欄意圖與關鍵詞 JSON，篩選仍由既有參數承載；重載與分享時直接使用修正版，不重新分析。修正版無效時明確報錯，不偷偷退回原句；不在列舉內的值直接丟掉，讓手改的網址落在未篩選清單而不是錯誤頁。<br>**`compare`** 逗號分隔，與 `/compare?ids=` 同一個形狀，讓「比較 → 上一頁 → 換掉一筆 → 再比較」不必重新勾選（DISC-009）。`q` 不放到 `/compare` 上：它說的是「你從哪來」，不是「你在看哪一份東西」（R4）。<br>**`category`**（PDM-001 的三個架位，自 migration 0053 起是平台欄位）。**進網址的理由是 R4 的「你在看哪一份東西」那一邊**：一個類別是目錄的一段——「文件類的 Skill 有哪些」是一個回答得完的問題，把網址貼給別人，他看到的就是那一段——而不是一種看法；反面同時成立，換一個類別換掉的是清單的內容，不是它的呈現方式。<br>**同一個參數由兩個控制項寫**：搜尋框下方那一列分類 chip（快捷，帶伺服器數出來的筆數）與篩選列裡的「類別」select（與其他五個維度並列）。**它們不是兩個狀態**——`?category=` 只有一份；兩個控制項對同一件事講不同的話，就是錯誤。<br>**不收 `unassigned`**：那是一列在沒有人給它類別時的回答（畫面上是型別化的缺席詞，`02:DISC-004`），不是一個架位。`05` R-19 決定使用者自行匯入的 Skill 如何取得類別之前，那個狀態會一直在 |
 | `/compare` | `ids` | DISC-009：比較要能被連結、能撐過重新整理 |
 | `/skills/$skillId/evaluation-batches` | `version`、`rerun`、`reflection` | `version`：要用哪一個版本開評估批次；從版本頁或這一版的測試題清單進來時帶著它，不改變批次清單本身（清單一律是這個小工具的全部批次）。`rerun`：要照哪一個批次的題目、次數與對照開新批次；只預填表單，送出前照樣可改，開出來的批次以它為比較基準。`reflection`：`rerun` 那一批上的哪一次「找改進」；有它時題目只預填那一次沒給模型看的題目，讀不到那一次就不預填，不拿整批題目代替 |
 | `/skills/$skillId/evaluation-batches/$batchId` | `against` | EVAL-014：比較基準的批次在網址裡，逐題配對比較才能被連結、撐得過重新整理 |
@@ -308,7 +308,7 @@ Catalog landing `/` 的 `<h1>` 是名詞化的產品承諾 `探索能直接採�
 | `/lab/test-cases` | `skill`、`version`（皆須為 UUID） | 「此 Skill／Version 的 Test Case」那條連結要的東西；`version` 會跟著進單筆 Test Case 與 preflight，不改變清單本身的 owner scope |
 | `/lab/test-cases/$testCaseId` | `version`（須為 UUID） | 從精確版本進來時保留不可變版本脈絡，讓「用這一題試跑」送往同一版 preflight |
 | `/runs/$id/compare` | `against` | EVAL-003：對照的另一次 Run 在網址裡，比較才能被連結 |
-| `/runs/$id` | `evaluation`、`events` | **這一格曾經寫「無」而且從來沒有更新過。** 一般／進階模式確實不在網址上（IA-4 的裁定，R4），但那不代表這一條路由沒有 search param——它有兩個，而且兩個都是 R4 的另一半「你在看哪一份東西」：`evaluation` 指名這次 Run 的某一份不可變判定（[資料所有權與核心基礎設施](../adr/README.md#資料所有權與核心基礎設施)／[評估判定與 Judge 信任邊界](../adr/README.md#評估判定與-judge-信任邊界)；沒有它，被取代的舊判定連不出去，而重新評估過的 Run 的「目前判定」是另一個判定），`events` 是進階 Trace 的游標堆疊，讓事件流的第 7 頁貼得出去也撐得過重新整理。<br>**這一格是本節補上機器的直接原因**：文件說「無」，程式說「兩個」，而在那之前沒有任何東西會 FAIL |
+| `/runs/$id` | `evaluation`、`events` | 一般／進階模式不在網址上（IA-4，R4）；這兩個參數說的是「你在看哪一份東西」：`evaluation` 指名這次 Run 的某一份不可變判定（[資料所有權與核心基礎設施](../adr/README.md#資料所有權與核心基礎設施)／[評估判定與 Judge 信任邊界](../adr/README.md#評估判定與-judge-信任邊界)；沒有它，被取代的舊判定連不出去，而重新評估過的 Run 的「目前判定」是另一個判定），`events` 是進階 Trace 的游標堆疊，讓事件流的第 7 頁貼得出去也撐得過重新整理。 |
 | `/admin/skills` | `q` | 你在治理哪一個 Skill（`02:OPS-004`）：一個 UUID 就是那一個，其他字串是名稱片段；清單上「處理這一個」把 `q` 換成那個 UUID，所以處理中的那一個可以連結、撐得過重新整理 |
 | `/admin/exposure` | `publication` | 你在審哪一個發佈物（`02:DISC-007`）：`發佈者/名稱` 這一對就是那一筆；清單上「審這一筆」把它放進網址，所以審到一半的那一筆可以連結、撐得過重新整理；不是這個形狀的值丟掉、回到只有清單 |
 | `/admin/trends` | `days` | 你在看哪一段資料（`02:OPS-008`）：7、30 或 90 天，其他值丟掉、回到預設的 30；分享出去的連結重現同一段 |

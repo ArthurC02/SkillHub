@@ -208,7 +208,7 @@ image 裡有什麼」可以不一致——而 I-03 與 I-04 正是要求兩者�
 ## 門檻值（**已定案：見[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)第二部分**）
 
 SEC-002 的六項無值語句（威脅模型 Q18）已全部定值。屬本流水線的兩項是下面這兩個，
-[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的決策**採納了本檔原本的提案值**並補上批准者與時效；程式無需改動。
+[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的決策定值。
 
 **SBX-002 的最後一個未勾原因已由 SBX-011 解除**：I-03 的 SBOM 與 I-04 的
 `scanned_at` 現在是隨 GHCR digest 保存的 attestation，閘門 A 可用 digest 直接查詢，不再依賴
@@ -368,18 +368,9 @@ filter 裡**，所以連「只改 filter」這種編輯也會重建一次、把�
 
 **後八列的證據直接取自 registry**：每次發佈都另推一個 `sha-<commit 前 12 碼>`
 tag，逐一 `docker buildx imagetools inspect` 之後，同一個版本底下只有最後一次發佈的 digest 仍被版本
-tag 指著，其餘就是孤兒。`8b16f56` 之後共 8 次同版重推：7 次在 `2026.08-3`，1 次在 `2026.08-7`。
-**`f3f8bb0` 不在其中**（09-11 的初稿誤列）：把版本升到 `-5` 的 `d4f3662` 那次沒有推上去（registry
-沒有它的 `sha-` tag），所以 `f3f8bb0` 是 `-5` 的第一次發佈，`-5` 至今仍解析到它的 `sha256:ba2bc95e…`
-——也就是[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)四項實測跑的那一個。
+tag 指著，其餘就是孤兒。純 `.md` 的 commit 不觸發發佈。
 
-**`2026.08-3` 首次發佈後的實測複核（當時 3 筆）**：①發佈後 `2026.08-2` 仍解析到
-`sha256:61ef902f…`（tag 未被移走，故未成孤兒）；②同批的純 `.md` commit（`68abae5`）**沒有
-觸發任何 workflow run**，path filter 如文件所述生效。**`8b16f56` 後複核：4 筆**——
-`2026.08-3` 現解析到 `sha256:774ec87b…`（＝`sha-8b16f56ee138`），前一個 digest 依上表入列。
-
-**這十二筆仍待負責人刪除**（本機 token 無 `delete:packages`，見下）。它們不是新問題，而是
-每次讀到這裡都應該順手處理掉的舊帳。
+**這十二筆仍待負責人刪除**（本機 token 無 `delete:packages`，見下）。
 
 **刪除方式**（本機 git credential 的 token scope 是 `gist, repo, workflow`，**沒有
 `delete:packages` 也沒有 `read:packages`**，因此連 version id 都查不到，留給負責人）：
@@ -446,13 +437,11 @@ High 歸零，`import` SDK 的煙霧測試通過。
 | **`libexpat1`** | 2.5.0-1+deb12u2 | — | CVE-2025-59375、CVE-2026-25210、CVE-2026-41080、CVE-2026-45186 |
 | **`libsqlite3-0`** | 3.40.1-2+deb12u2 | CVE-2025-7458 | CVE-2026-11822、CVE-2026-11824 |
 
-> `2026.08-3` **未新增任何列**，亦未移除任何列；`first_exempted_at` 與複審日不因本次
-> 升版變動（重掃不推遲複審日，見上）。
+> 升版不改 `first_exempted_at` 與複審日：重掃不推遲複審日。
 
 粗體四列是 `2026.08-2` 加 python3 帶進來的（`libexpat1`／`libsqlite3-0` 是 CPython 的依賴，
-`libncursesw6` 併入既有的 ncurses 列）。**它們的 `first_exempted_at` 同為 2026-08-16**——
-與既有各列同一天，純粹因為兩件事發生在同一天，不是沿用舊日期：這幾個 CVE 是今天第一次
-進入本清單，複審日照樣是首次日 ＋ 90 天。
+`libncursesw6` 併入既有的 ncurses 列）。**它們的 `first_exempted_at` 同為 2026-08-16**，
+複審日是首次日 ＋ 90 天。
 
 **加 python3 讓豁免清單長了四列，這是這個決定的一部分成本，不是意外**。四列的緩解理由與
 下段相同（沙箱層的隔離基線），但注意 `libexpat1`／`libsqlite3-0` 的攻擊面**確實變大了**：
@@ -600,7 +589,7 @@ Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件
 自己端出 `apps/web/dist`）與 `vite preview` 下成立，但**一般容器化部署（這個 `app`
 profile）沒有任何東西讓它成立，除非有東西幫忙**——`web` 這個 nginx 容器就是那個東西。
 
-原本設想是單一 `/api/` 前綴代理，但 `contracts/openapi/public.yaml` 沒有這個前綴：
+不能用單一 `/api/` 前綴代理，因為 `contracts/openapi/public.yaml` 沒有這個前綴：
 路徑是扁平的（`/skills`、`/runs/{id}`、`/auth/...`、`/me`……），只有四條真的在 `/api/`
 下面。更根本的問題是**同一個路徑同時是頁面與 API**：`GET /skills/{id}` 是 JSON，也是
 Skill 詳情頁 `/skills/$skillId`（`apps/web/src/app/router.tsx`）的網址；`GET /runs/{id}`
