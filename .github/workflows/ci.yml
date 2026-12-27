@@ -1162,6 +1162,7 @@ jobs:
       - platform
       - platform-lint
       - platform-race
+      - gateway-search
       - sandbox
       - sandbox-escape
       - sandbox-nodocker
@@ -1175,6 +1176,7 @@ jobs:
       - deploy-config
       - images
       - images-postgres-sandboxd
+      - images-prometheus
       - devtools-image
       - images-push
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
