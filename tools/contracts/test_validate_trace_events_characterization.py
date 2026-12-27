@@ -24,7 +24,7 @@ def run_main(**patches):
 def broken_contract(folder):
     schema = json.loads(trace.SCHEMA_PATH.read_text(encoding="utf-8"))
     examples = schema["examples"]
-    dropped = examples[-1]["type"]
+    dropped = "evaluation_completed"
     schema["examples"] = [e for e in examples if e["type"] != dropped]
     del schema["examples"][0]["run_id"]
     schema_path = Path(folder) / "trace-event.schema.json"
@@ -42,7 +42,7 @@ def broken_contract(folder):
 def test_the_committed_contract_still_validates_with_the_same_report():
     code, out = run_main()
     assert code == 0
-    assert out.splitlines()[-1] == "11 examples, 3 sample file(s), 4 counterexamples, 0 failure(s)", out
+    assert out.splitlines()[-1] == "12 examples, 3 sample file(s), 4 counterexamples, 0 failure(s)", out
     assert hashlib.sha256(out.encode()).hexdigest() == EXPECTED_REAL_DIGEST, out
 
 
@@ -57,10 +57,10 @@ def test_a_missing_samples_directory_is_not_itself_a_failure():
     with tempfile.TemporaryDirectory() as folder:
         code, out = run_main(SAMPLES_DIR=Path(folder) / "absent")
     assert code == 0
-    assert out.splitlines()[-1] == "11 examples, 0 sample file(s), 4 counterexamples, 0 failure(s)", out
+    assert out.splitlines()[-1] == "12 examples, 0 sample file(s), 4 counterexamples, 0 failure(s)", out
 
 
-EXPECTED_REAL_DIGEST = "82fa1b39050610b943546459ed6b4be7ef18f2afeb67f746df0cb8c9637dd9b1"
+EXPECTED_REAL_DIGEST = "b1e995e0255d830b536972ca86d7c5266c1824d97648b9cefb8fcf231685adfe"
 MISSING = ("event_id", "run_id", "attempt", "seq", "occurred_at", "emitted_by", "type", "masked",
            "payload")
 EXPECTED_BROKEN_REPORT = "".join([
@@ -69,13 +69,13 @@ EXPECTED_BROKEN_REPORT = "".join([
     "        /: 'run_id' is a required property\n",
     *(f"ok    example {kind}\n" for kind in (
         "skill_activation", "resource_read", "tool_call", "script_log", "agent_output", "usage",
-        "error", "mcp_call", "evaluation_started")),
+        "error", "mcp_call", "evaluation_started", "tool_call")),
     "FAIL  sample a-empty.jsonl is empty\n",
     *(f"FAIL  b-mixed.jsonl:2 /: '{key}' is a required property\n" for key in MISSING),
     "ok    sample c-good.jsonl (1 events)\n",
     "FAIL  counterexample accepted: a valid event\n",
     "ok    counterexample rejected: payload does not match the declared type\n",
-    "\n10 examples, 3 sample file(s), 2 counterexamples, 5 failure(s)\n",
+    "\n11 examples, 3 sample file(s), 2 counterexamples, 5 failure(s)\n",
 ])
 
 
