@@ -58,8 +58,7 @@ Platform 的 `TestRecordedIntentAnalysisUsesProductionValidationAndLexicalSearch
   id 排序，順序固定才能重現同一個截斷點）。
 
 **兩條規則**（`--lookup`，用 `embed()` 拿向量，不連 Postgres——「覆蓋」在這裡就是查詢的每個 token
-都在該份語料 tokenize 後的 enriched 索引文本集合裡，是 pg_bigm 真實查詢的近似值，不是它本身，兩者
-的 tokens 分數不會、也不需要對上 `results-public-rule-2026-09-06.txt` 那份用真 Postgres 量出的數字）：
+都在該份語料 tokenize 後的 enriched 索引文本集合裡，是 pg_bigm 真實查詢的近似值，不是它本身）：
 
 - **公開規則**（05 R-48）：覆蓋全部 token 的文件排最前面，其次是向量距離 <= 0.75 的候選（依距離），
   名稱完全命中的文件置頂。
@@ -87,7 +86,7 @@ PYTHONIOENCODING=utf-8 python evaluate.py --lookup > results_lookup_YYYY-MM-DD.t
 | 創作 | golden Top-1 | >= 85% |
 | 創作 | names Top-1 | >= 90% |
 
-結果檔以檔名中的版本或日期識別輸入快照（例如 [`results_lookup_2026-09-06.txt`](results_lookup_2026-09-06.txt)）；`--index-mode enriched` 的結果只能與相同語料、索引模式與規則比較，不能把一次結果當成現行產品保證。六條紅線的定義與限制以上表為準。
+`--index-mode enriched` 的結果只能與相同語料、索引模式與規則比較，不能把一次結果當成現行產品保證。六條紅線的定義與限制以上表為準。
 
 ## v7 增強語料
 

@@ -38,8 +38,7 @@ var adrCitationExemptions = []struct {
 				(strings.HasSuffix(r, ".json") || strings.HasSuffix(r, ".jsonl")))
 	}},
 	{"recorded measurement results", func(r string) bool {
-		return (strings.HasPrefix(r, "tools/eval-regression/") && strings.Contains(r, "results") && strings.HasSuffix(r, ".jsonl")) ||
-			(strings.HasPrefix(r, "tools/goldenset/results") && strings.HasSuffix(r, ".txt"))
+		return strings.HasPrefix(r, "tools/goldenset/results") && strings.HasSuffix(r, ".txt")
 	}},
 }
 

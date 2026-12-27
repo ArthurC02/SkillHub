@@ -35,7 +35,7 @@ func adrCitationFixture(t *testing.T) (string, func(relative, contents string)) 
 	write("tools/sec009/acceptance/n1/probe.json", `{"adr": "`+nine+`"}`+"\n")
 	write("tools/x/R01.SKILL.md", nine+"\n")
 	write("tools/goldenset/corpus/x/SKILL.md", nine+"\n")
-	write("tools/eval-regression/results.jsonl", `{"note": "`+nine+`"}`+"\n")
+	write("tools/goldenset/results.txt", nine+"\n")
 	write(".gitignore", "local.md\n")
 	write("local.md", nine+"\n")
 	return root, write

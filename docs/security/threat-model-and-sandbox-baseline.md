@@ -496,9 +496,9 @@ Skill 套件的威脅隨生命週期階段不同，分「匯入 → 掃描 → �
 | N-05 | Sandbox 不接受來自網際網路的主動入站連線 | 啟動前 | 阻擋 | [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) |
 | N-06 | Egress 記錄目的地、協定、決策與資料量，且不記錄內容或 Secrets 明文 | 執行中 | 阻擋 | [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) |
 | N-07 | 允許清單中包含模型閘道位址，且**不包含**模型供應商網域（避免繞過閘道，鐵律 8） | 啟動前 | 阻擋 | [模型閘道與可觀測性](../adr/README.md#模型閘道與可觀測性) |
-| N-08 | **`ip6` 表維持 `policy drop` 且無任何 accept 例外**；節點解析器不得對允許清單內的名字回 AAAA | 啟動前 | 阻擋 | [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) Q3（12026-08-25 新增） |
+| N-08 | **`ip6` 表維持 `policy drop` 且無任何 accept 例外**；節點解析器不得對允許清單內的名字回 AAAA | 啟動前 | 阻擋 | [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) Q3 |
 
-N-08 註記（**2026-08-25 新增，編輯性變更，未開放任何新目的地**）：本基線的每一條控制實際上都是 IPv4 形狀。`infra/egress/allowlist.yaml` 的每個 `pinned_ip` 都是 A 記錄、都會 render 進 nftables 的 `ip` 表，而 [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) 的 T5 驗收套件八個子項（`169.254.169.254`、RFC1918 /24 掃描、`pinned_ip` 的其他 port 探測）**也全部是 IPv4 形狀**。換句話：一台 `ip` 表鎖死、`ip6` 表停在 `policy accept` 的節點，**八項全過，而沙箱照樣從 v6 走出去**——N-01 的「預設拒絕所有出站網路」在那台機器上只對一半的位址族成立。這條義務只能落在 renderer 身上，因為允許清單本身無法表達它；同日 `tools/ci/check_egress_allowlist.py` 改為以 `ipaddress` 驗證 `pinned_ip` 為**單一 IPv4 主機位址**（CIDR、主機名、loopback、v6 一律拒絕）並要求 sandbox tier 必填合法 `port`——**在這裡放一個 v6 pin 會是故意的 CI 失敗**：它讀起來像覆蓋率，而 render 出來的 ruleset 沒有那個覆蓋。ruleset 本身仍未建（`04` 甲-3）。
+N-08 註記：本基線的每一條控制實際上都是 IPv4 形狀。`infra/egress/allowlist.yaml` 的每個 `pinned_ip` 都是 A 記錄、都會 render 進 nftables 的 `ip` 表，而 [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) 的 T5 驗收套件八個子項（`169.254.169.254`、RFC1918 /24 掃描、`pinned_ip` 的其他 port 探測）**也全部是 IPv4 形狀**。換句話：一台 `ip` 表鎖死、`ip6` 表停在 `policy accept` 的節點，**八項全過，而沙箱照樣從 v6 走出去**——N-01 的「預設拒絕所有出站網路」在那台機器上只對一半的位址族成立。這條義務只能落在 renderer 身上，因為允許清單本身無法表達它；`tools/ci/check_egress_allowlist.py` 以 `ipaddress` 驗證 `pinned_ip` 為**單一 IPv4 主機位址**（CIDR、主機名、loopback、v6 一律拒絕）並要求 sandbox tier 必填合法 `port`——**在這裡放一個 v6 pin 會是故意的 CI 失敗**：它讀起來像覆蓋率，而 render 出來的 ruleset 沒有那個覆蓋。ruleset 本身仍未建（`04` 甲-3）。
 
 N-03 註記：[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) 的封鎖清單附有「除非特定受管整合明確允許」的例外條款；**本基線刻意不採用該例外**（更嚴格）。未來若需受管整合例外，須經 Q3 的允許清單流程核准並回頭更新本表。
 
@@ -537,8 +537,6 @@ N-03 註記：[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與
 X-03／X-04 等級對齊 [Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全) 原文：「遺留資源超過門檻時**告警**，必要時**暫停新 Run**」——告警是通知、暫停是阻斷，v1 的兩者等級標反。
 
 **合計：46 項檢查（阻擋 43 項、告警 3 項）。**
-
-45 是這份清單從 2026-08-15 到 2026-08-25 的數字，N-08 在後者加入時沒有跟著改，而它下面的分區表、§5 的閘門歸屬與 §5.6 的覆蓋表都還按 45 寫。**後果不是算錯一格**：[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全)決策文件第三部分的覆蓋核對按 N 區 7 項配測項，N-08 因此沒有任何測項指到它，而整體通過判準是「45 項全數 pass」——一個存在於基線、卻不會被評到的檢查。同一份決策文件 §2 的補記記錄了它的測項歸屬。
 
 | 區 | 項數 | 阻擋 | 告警 |
 | --- | --- | --- | --- |

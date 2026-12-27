@@ -139,7 +139,7 @@
 
 三個值都不是預留的。判準只有一條：**Skill Hub 有沒有在這個 Agent 上量過「Skill 被發現並啟用」**。
 
-- **`claude-agent-sdk` ＝ `verified`**：有實測。`infra/images/runtime-agent-sdk/UPGRADES.md` 的 `2026.08-3` 一節（單一真實 Run，套件掛在 `<cwd>/.claude/skills/`，`skill_activation` 事件 ＋套件內腳本真的執行），加上基準的 45/45。
+- **`claude-agent-sdk` ＝ `verified`**：有實測。（單一真實 Run，套件掛在 `<cwd>/.claude/skills/`，`skill_activation` 事件 ＋套件內腳本真的執行），加上基準的 45/45。
 - **`claude-code` ＝ `unverified`**：**沒有人把一個 Skill Hub 套件放進 `~/.claude/skills/` 跑過**。路徑取自 Claude Code 官方文件、底層發現機制與上面那次實測同源，但兩者都不等於做過——`PACK-009`「依說明安裝」的最後一哩本來就記為人的動作。做完並落檔即改為 `verified`，**在那之前不改**（`PACK-008`）。
 - **`standard` ＝ `unverified`**：它不指名任何 Agent，格式有效不等於裝得起來（[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)「不得因格式驗證通過而暗示裝得起來」的規則）。它的驗證走 `verification_steps`（重新匯入得同一個 `content_hash`），不走 Prompt。
 

@@ -70,6 +70,9 @@ tools/**/embeddings_cache.json
 # text, no keys, nothing to mask.
 !tools/goldenset/embeddings_cache.json
 
+# Paid measurement output; the finding goes into the rule it changes.
+tools/eval-regression/*results.jsonl
+
 # Clean test mode's offline dependency bundle (tools/cleanmode/bundle.mjs).
 # It is a populated npm cache, ~9 MB, rebuilt from the lockfile on demand.
 .cleanmode-bundle/

@@ -129,9 +129,8 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 | `restrict-anthropic-sa-display.sql` | `0023` | **`UPDATE 4`**（`docx`／`pdf`／`pptx`／`xlsx`，全新部署還沒有 Fork） | 那四筆的檔案可以下載、可以試跑，「授權受限展示」的處置等於沒做。單筆的設定與解除走 operator 端點；這支 SQL 用在一次涵蓋目錄項與既有 Fork |
 | `cmd/reindex` | 上面全部 | 印出 `search projection rebuilt`，且 `SELECT category, count(*) FROM search_documents GROUP BY 1` 與上面的分類分佈一致 | 列表與搜尋讀的是 `search_documents` 投影，手跑的 SQL 應用程式看不到：**分類 chip 與精選書架照舊是回填前的值** |
 
-**兩支刻意不在這一批**：
+**一支刻意不在這一批**：
 
-- `backfill-self-supplied.sql`（`0036`）：新部署**不需要跑**。它只改「使用者自行匯入、且仍是 `unknown`」的列，而新部署還沒有這種列；今天的上傳路徑在 `skill/admission` 就會寫下 `self_supplied`。它是給既有部署補歷史列的。
 - `backfill-agent-compatibility.sql`（`0022`）：**跑了會插 0 列**，因為它的 `source_run_id`／`measured_at`／`capability` 全部來自**該部署上真的存在的 Run 與 Trace**。**後果要先知道**：新部署的 `skill_runtime_compatibility` 是空的，「Agent 相容（實測）」在那台機器上每一筆都是 `unverified`——那是誠實的（沒有人在這台機器上測過），但與 dev 上看到的畫面不同，不要當成故障去查。
 
 ## 5. 可觀測性與告警

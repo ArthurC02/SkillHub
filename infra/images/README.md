@@ -351,7 +351,7 @@ digest，舊 digest 失去指向），第三列是那個情況最早的實例，
 | `sha256:4d7b24b4d4e7ec1f22f68b0e2d76977f4a2f449f9b166727e6e08096faded3ee` | `sha-b87601db3529` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `a9e27b6` 取代） |
 | `sha256:cc7a9ebf504a30ea3db6d1712a28e1855ebfb6ed626212ca40e429167db69f12` | `sha-a9e27b64e191` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `0210705` 取代） |
 | `sha256:6a99b373bf04cdbe2a08f34bc299fdfd7fd572d6729c00925a39c522d7b3abbf` | `sha-02107050e0e8` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `d0a6182` 取代；`2026.08-3` 現在解析到 `d0a6182` 的 `sha256:740f71e2…`） |
-| `sha256:9b7ae7c2aec02d580134efaae25d9c52809a38225df2ea2b7e6edaa59e127a7b` | `sha-c7a331180570` | SBOM ＋ 掃描 | `2026.08-7` 首次發佈，兩天後被 `07fae2e` 同版重推取代（`2026.08-7` 現在解析到 `sha256:3698f9ad…`）。**`UPGRADES.md` 的 `2026.08-7` 節記的就是這個 digest**；`-7` 從沒跑過四項實測、也從沒當過預設，所以沒有任何量測因此失效 |
+| `sha256:9b7ae7c2aec02d580134efaae25d9c52809a38225df2ea2b7e6edaa59e127a7b` | `sha-c7a331180570` | SBOM ＋ 掃描 | `2026.08-7` 首次發佈，兩天後被 `07fae2e` 同版重推取代（`2026.08-7` 現在解析到 `sha256:3698f9ad…`）；`-7` 從沒跑過四項實測、也從沒當過預設，所以沒有任何量測因此失效 |
 
 **第三列的成因已修，第四列的成因是刻意留著的**：path filter 已排除
 `infra/images/**/*.md`，所以純文件編輯不會再重推（第三列是那個缺口的唯一實例；第一、二列
@@ -509,10 +509,9 @@ docker run --rm node:22-bookworm-slim@sha256:<與 Dockerfile FROM 相同> bash -
   pip3 freeze'
 # 把輸出貼進 constraints.txt，保留檔頭那段方法說明與已知發現（不要整篇重寫）。
 
-# package-lock.json：在乾淨目錄（不能有殘留 node_modules——見 UPGRADES.md `2026.08-8`
-# 那節「意外發現」，殘留目錄會讓 npm 重放舊解析結果而不是真的查 registry）跑一次
-# 真正的 `npm install`（不要用 --package-lock-only，同一節記錄了它在這個 npm 版本上
-# 遺漏 `libc` 欄位的方式相同，兩者都要靠下一步手動補）：
+# package-lock.json：在乾淨目錄（不能有殘留 node_modules——殘留目錄會讓 npm 重放舊解析結果而不是真的查 registry）跑一次
+# 真正的 `npm install`（不要用 --package-lock-only，它在這個 npm 版本上
+# 同樣遺漏 `libc` 欄位，兩者都要靠下一步手動補）：
 docker run --rm -v "$(pwd)/infra/images/runtime-agent-sdk:/work" -w /work \
   node:22-bookworm-slim@sha256:<與 Dockerfile FROM 相同> npm install --no-audit --no-fund
 
@@ -524,7 +523,7 @@ docker run --rm -v "$(pwd)/infra/images/runtime-agent-sdk:/work" -w /work \
 # 多裝一個永遠用不到的 native 二進位檔，不是正確性問題，但體積與供應鏈面都是白算的帳。
 ```
 
-驗證方法見 [`UPGRADES.md`](runtime-agent-sdk/UPGRADES.md) `2026.08-8` 節：`--no-cache --pull`
+驗證方法：`--no-cache --pull`
 建置兩次，比對兩邊的 Python `dist-info` 清單與 Node `package.json` 清單（`find … -exec node -e`
 印 `name@version`），diff 必須是空的。
 
