@@ -273,12 +273,12 @@ func (s *Service) store() ObjectStore { return s.Store }
 func (s *Service) PermissionSummaryFor(
 	ctx context.Context, workspaceID, skillID, versionID, testCaseID pgtype.UUID,
 ) (PermissionSummary, error) {
-	if s.Ledger == nil {
-		return PermissionSummary{}, errNoCreditConversion
-	}
 	permissions, err := s.readPermissions(ctx, workspaceID, skillID, versionID, testCaseID)
 	if err != nil {
 		return PermissionSummary{}, err
+	}
+	if s.Ledger == nil {
+		return PermissionSummary{}, errNoCreditConversion
 	}
 	blocked, err := s.blockingReason(ctx, workspaceID, permissions.version, permissions.policy, permissions.scan)
 	if err != nil {
