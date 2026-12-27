@@ -21,7 +21,7 @@ sources:
     excerpt_sha256: "sha256:97744b9d15042311d43d8f1b245577757bcfb2cf7bbcc45b1e56844ab03e3401"
   - resource: "apps/platform/internal/skill/library/restriction.go#L24-28"
     excerpt_sha256: "sha256:ce9617d0879ca7c8567941b98c9798c634760c6f250c2346bc55bd71bb6b41b5"
-  - resource: "db/queries/skills.sql#L124-130"
+  - resource: "db/queries/skills.sql#L143-149"
     excerpt_sha256: "sha256:8ab7b9d355a9d498a9aeaf54b90c17f7321176e221bc666b3769a8cc7e2fb754"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/operator_hold_deletion_integration_test.go#L82-130"
     excerpt_sha256: "sha256:6045aad5bf1816fc475abc6f20d25662638a1caa274f36f17ba74a10d23fa4ea"

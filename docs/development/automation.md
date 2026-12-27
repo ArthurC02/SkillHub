@@ -330,10 +330,11 @@ docker run --rm --network container:skillhub-postgres-1 \
 - **依賴漏洞**（見[開發自動化與依賴治理](../adr/README.md#開發自動化與依賴治理)）：push／PR 跑 `devctl dep-audit`，只看會出貨的四個專案（`apps/web` 的 production 依賴 high 以上、`apps/platform`／`apps/sandbox` 程式呼叫得到的漏洞、`apps/llm` 的非 dev 依賴），**只擋有修補版的**，沒有修補版的印成 `NOTE`。每週排程與 `workflow_dispatch` 跑 `--full`（連 dev 依賴、npm 取 moderate 以上、Go 連沒呼叫到的模組，紅了就是那一週的報告；另把 `tools/toolchain.yaml` 裡 Dependabot 看不到的工具對照最新版，過了 7 天冷卻還沒跟上的印 `NOTE`，查不到也只印 `NOTE`）。`images-push` 等它綠了才推。本機 `task deps:audit`（全掃加 `-- --full`），同一條命令也擋出貨依賴的授權與 workflow 的 zizmor 稽核（見〈依賴的准入、更新與閘門〉）；job 帶 `GH_TOKEN`，zizmor 連網的稽核項目只在 CI 跑。
 - **`golangci-lint`** 由 [`.github/actions/golangci-lint`](../../.github/actions/golangci-lint/action.yml) 安裝：版本讀 `tools/toolchain.yaml` 的 `golangci_lint`，binary 以「版本＋OS＋Go 版本」為鍵另外快取（`setup-go` 快取的鍵只有 `go.sum` 雜湊，不會帶著它）。
 - **`sandbox` 的 filter** 只看 `infra/images/runtime-agent-sdk/**`、`infra/nodes/gvisor-baseline.txt` 與 `infra/deploy/sandbox/daemon.json`：換 gVisor 基準或 runtimeArgs 不跑 sandbox 等於沒驗新版。
+- **搜尋閘道協定**：`gateway-search` 在平台或服務映像範圍變更時執行 `go -C tools/devctl run . gateway-search-proof`。閘道與 PostgreSQL 均從與開發及部署相同的 Dockerfile 建置專屬映像、核對不可變 ID；在獨立內部網路以本機搜尋／模型替身驗證真正的 Go 金鑰簽發器、逐層授權、原生搜尋攔截、撤銷與費用紀錄；不呼叫付費供應商，結束只清除自己建立的資源。證據保留 7 天，操作與尚未完成的範圍見[執行時搜尋](runtime-web-search.md)。
 
 **Runtime Image**（`runtime-image.yml`）：發佈前先查 registry 有沒有這個版本的 tag，**有就只跑閘門、不推送、不移 tag**。版本 tag 一旦發佈就不再變：[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全)的事實來源是 digest，而 build 不是位元可重現的，同版重推會讓同一個版本字串悄悄指向另一份沒量過的映像。attestation 失敗會在同一個 run 裡自動重試一次；發佈中的 run 不會被下一次 push 取消。
 
-**Image Scan**（`image-scan.yml`）：compose 拉下來的映像與我們自己建的那幾顆各出一份 SBOM 與 grype 報告，判準見〈依賴的准入、更新與閘門〉。`runtime-agent-sdk` 不在這一支，它有自己的 `runtime-image.yml`。
+**Image Scan**（`image-scan.yml`）：Compose 引用的上游映像與自行建置的部署服務各出一份 SBOM 與 grype 報告，判準與不對稱的閘門見〈依賴的准入、更新與閘門〉。`runtime-agent-sdk` 不在這一支裡，它有自己的 `runtime-image.yml`。
 
 ## 依賴的准入、更新與閘門
 
@@ -341,17 +342,19 @@ docker run --rm --network container:skillhub-postgres-1 \
 
 **新增一個直接依賴之前**，回答五個問題，答案寫進 commit message：標準庫、平台或已裝的依賴做得到嗎（做得到就不加）；授權在允許清單上嗎；還有人維護嗎（最近一年有發佈、安全問題有回應）；會多拉進幾個傳遞依賴；需要 install script 嗎（`ignore-scripts=true` 會讓它失效，需要就寫 ADR）。`apps/web` 的執行期依賴另外要一份 ADR（理由見[設計系統、信任訊號與畫面用語](../adr/README.md#設計系統信任訊號與畫面用語)的最小依賴面，前例見[營運後台](../adr/README.md#營運後台)）。
 
+開發 PostgreSQL 使用與正式環境相同的自建來源；CI 的原版資料庫 fixture 仍須與該 Dockerfile 的上游基底 tag／digest 同步，由 `dependency-policy` 比對。
+
 **這些版本要一起動**。Dependabot 通常只改到其中一處；名冊（`tools/devctl/toolchain_versions.go`）上的工具由 `dependency-policy` 比對每個位置，不一致就 FAIL 並列出各位置的值：
 
 | 版本 | 同時要改的地方 |
 | --- | --- |
-| uv | `tools/toolchain.yaml` 的 `uv`、`tools/codegen/python/Dockerfile` 的 uv 映像、llm 與 devtools 映像的 `UV_VERSION` 與安裝腳本雜湊；`uv_build` 的上限跟著 uv 的 minor |
+| uv | `tools/toolchain.yaml` 的 `uv`、llm、gateway 與 Python codegen 的釘選 uv 映像、devtools 的 `UV_VERSION` 與兩種架構的 archive 雜湊；`uv_build` 的上限跟著 uv 的 minor |
 | Node | `.node-version`（CI 讀它）、web 映像的 node、devtools 映像的 `NODE_VERSION` |
 | Go | 每個 `go.mod` 的 `go` 行（CI 的 setup-go 讀它）、各 Dockerfile 的 golang 映像 |
 | Python | `apps/llm/.python-version`（CI 讀它）、三份 `pyproject.toml` 的 `requires-python`、llm 與 codegen 映像、devtools 映像的 `uv python install` |
 | ruff、redocly | ruff：`apps/llm/uv.lock`（Dependabot 改它）與 `ci.yml` 工具 job 的 `pip install ruff==`；redocly：toolchain.yaml 與 `ci.yml` 的 `@redocly/cli@` |
 | task、golangci-lint、docker、docker compose | toolchain.yaml 與 devtools 映像的 `ARG` |
-| compose 與 CI 共用的映像（pgvector、seaweedfs） | Dependabot 只改 `infra/compose/docker-compose.yml`；同一個 PR 要把 `ci.yml` 與 `tools/ci/stack-smoke.sh` 裡的同一個映像改成一樣，否則 `dependency-policy` 會擋 |
+| 開發與 CI 的基礎服務映像 | PostgreSQL、SeaweedFS 與模型閘道使用各自的自建 Dockerfile；Compose、CI 建置與掃描須使用同一來源。SeaweedFS 的 stack／backup 演練接收 CI 剛建出的 `SEAWEEDFS_IMAGE`；仍直接使用上游 PostgreSQL 的 CI fixture，須與 PostgreSQL Dockerfile 的基底 tag／digest 一致，否則 `dependency-policy` 會擋 |
 | datamodel-code-generator | `tools/codegen/python/pyproject.toml`、`uv.lock`、toolchain.yaml 的版本與 `python_codegen` 映像標籤，然後 `task gen:openapi` |
 | openapi-ts（`tools/codegen/ts`） | `Cargo.toml` 的 `version`、toolchain.yaml 的 `openapi_ts` 與 `ts_codegen` 映像標籤，然後 `task gen:openapi` |
 | ogen | `tools/codegen/go/go.mod`、toolchain.yaml 的 `ogen` 與 `go_codegen` 映像標籤，然後 `task gen:openapi` |
@@ -376,7 +379,7 @@ Go 全掃保留模組層級 advisory：有修補版是 `FAIL`；沒有修補版�
 
 **閘門分三層，照「誰能修」與「會不會被部署」畫**：
 
-- 標 `deployed` 的映像（`platform`、`web`、`llm`、`postgres`、`sandboxd`）出現**有修補版的** Critical／High 就紅，不分 push、PR 或排程（換基底、升依賴，或對單一套件 `--only-upgrade`）。
+- 標 `deployed` 的映像（`platform`、`web`、`llm`、`gateway`、`postgres`、`sandboxd`、`seaweedfs`，以及從釘定原始碼重建的 `caddy`、`alertmanager`、`prometheus` 與兩個 exporter）出現**有修補版的** Critical／High 就紅，不分 push、PR 或排程（換基底、升依賴，或對單一套件 `--only-upgrade`）。
 - compose 拉下來的上游映像只報，**只有排程與手動觸發那一跑設 `FAIL_ON_UPSTREAM=1` 才紅**；處置是升 pin 或換 tag，不是關閘門。
 - 開發容器 `devtools` **永不紅**：它不部署，發現多半在第三方工具的編譯產物裡。
 

@@ -8,7 +8,7 @@ sources:
     excerpt_sha256: "sha256:3487ca8b5862a4806cd468d6b17ecddc107f07505d01a962c7c977255d56dde4"
   - resource: "apps/platform/internal/creator/creation/model_adapter.go#L47-49"
     excerpt_sha256: "sha256:40a04ab23f5aed9b9dfd8652ab06d501a6430c195b096b04d0b3ef9fc10cf49e"
-  - resource: "apps/platform/internal/creator/creation/job.go#L638-643"
+  - resource: "apps/platform/internal/creator/creation/job.go#L646-651"
     excerpt_sha256: "sha256:0669a162edf1da62860f8f3f84153e74b9e4a8db97611e278c2df5833decbdf9"
   - resource: "apps/platform/internal/creator/creation/attempt_test.go#L96-96"
     excerpt_sha256: "sha256:e0ff0b608b99b32b0f8374190f33aa34ab8a15263047081b2820b36abc635e28"

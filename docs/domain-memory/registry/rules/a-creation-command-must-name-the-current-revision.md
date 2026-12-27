@@ -5,9 +5,9 @@ verified:
   - by: "human:ArthurC"
     at: "2026-10-26T03:31:47.051282Z"
 sources:
-  - resource: "apps/platform/internal/creator/creation/creation.go#L310-312"
+  - resource: "apps/platform/internal/creator/creation/creation.go#L311-313"
     excerpt_sha256: "sha256:99edc738823808d985ab780dacd6b00dd9c746d18c73e021d80bd260dcfb3f6a"
-  - resource: "apps/platform/internal/creator/creation/command_test.go#L63-70"
+  - resource: "apps/platform/internal/creator/creation/command_test.go#L64-71"
     excerpt_sha256: "sha256:5c71942845a7cfc3d5623519a6ac04a54f89488d74553cfb17de9688f9a4cdec"
 ---
 A creation command is refused as a conflict unless its expected revision equals the stored one.
