@@ -93,73 +93,75 @@ func seriesOf(body, family string) []string {
 	return series
 }
 
+var requiredMeasurements = []struct {
+	measurement string
+	family      string
+	labels      []string
+	record      func()
+}{{
+	measurement: "搜尋延遲",
+	family:      "skillhub_search_duration_seconds",
+	labels:      []string{`mode="hybrid"`},
+	record:      func() { SearchDuration.WithLabelValues("hybrid").Observe(0.2) },
+}, {
+	measurement: "Run 排隊時間",
+	family:      "skillhub_run_queue_duration_seconds",
+	record:      func() { RunQueueDuration.Observe(4) },
+}, {
+	measurement: "Sandbox 建立時間",
+	family:      "skillhub_provider_request_duration_seconds",
+	labels:      []string{`operation="create_run"`, `provider="selfhosted"`},
+	record: func() {
+		ObserveSince(ProviderRequestDuration.WithLabelValues("selfhosted", "create_run"), time.Now())
+	},
+}, {
+	measurement: "成功率",
+	family:      "skillhub_run_terminal_total",
+	labels:      []string{`failure_class="none"`, `status="succeeded"`},
+	record:      func() { RunTerminal.WithLabelValues("succeeded", "none").Inc() },
+}, {
+	measurement: "逾時率",
+	family:      "skillhub_run_terminal_total",
+	labels:      []string{`failure_class="timeout"`, `status="failed"`},
+	record:      func() { RunTerminal.WithLabelValues("failed", "timeout").Inc() },
+}, {
+	measurement: "清理失敗率",
+	family:      "skillhub_run_cleanup_total",
+	labels:      []string{`result="failed"`},
+	record:      func() { Cleanup.WithLabelValues("failed").Inc() },
+}, {
+	measurement: "Provider 可用性",
+	family:      "skillhub_provider_capability_total",
+	labels:      []string{`provider="selfhosted"`, `result="unhealthy"`},
+	record:      func() { ProviderCapability.WithLabelValues("selfhosted", "unhealthy").Inc() },
+}, {
+	measurement: "孤兒掃描結果",
+	family:      "skillhub_orphan_scan_total",
+	labels:      []string{`provider="selfhosted"`, `result="error"`},
+	record:      func() { OrphanScan.WithLabelValues("selfhosted", "error").Inc() },
+}, {
+	measurement: "孤兒掃描完成",
+	family:      "skillhub_orphan_scan_finished_total",
+	record:      func() {},
+}, {
+	measurement: "持續殘留的 Sandbox",
+	family:      "skillhub_orphan_sandbox_persistent",
+	labels:      []string{`provider="selfhosted"`},
+	record:      func() { OrphanPersistent.WithLabelValues("selfhosted").Set(2) },
+}, {
+	measurement: "Sandbox 拆除失敗",
+	family:      "skillhub_sandbox_destroy_failed_total",
+	labels:      []string{`provider="selfhosted"`},
+	record:      func() { SandboxDestroyFailed.WithLabelValues("selfhosted").Inc() },
+}, {
+	measurement: "Trace 事件結果",
+	family:      "skillhub_trace_events_total",
+	labels:      []string{`result="duplicate"`, `source="orchestrator"`},
+	record:      func() { TraceEvents.WithLabelValues("orchestrator", "duplicate").Inc() },
+}}
+
 func TestEveryMeasurementTheObservabilityRequirementNamesReachesAScrape(t *testing.T) {
-	for _, tc := range []struct {
-		measurement string
-		family      string
-		labels      []string
-		record      func()
-	}{{
-		measurement: "搜尋延遲",
-		family:      "skillhub_search_duration_seconds",
-		labels:      []string{`mode="hybrid"`},
-		record:      func() { SearchDuration.WithLabelValues("hybrid").Observe(0.2) },
-	}, {
-		measurement: "Run 排隊時間",
-		family:      "skillhub_run_queue_duration_seconds",
-		record:      func() { RunQueueDuration.Observe(4) },
-	}, {
-		measurement: "Sandbox 建立時間",
-		family:      "skillhub_provider_request_duration_seconds",
-		labels:      []string{`operation="create_run"`, `provider="selfhosted"`},
-		record: func() {
-			ObserveSince(ProviderRequestDuration.WithLabelValues("selfhosted", "create_run"), time.Now())
-		},
-	}, {
-		measurement: "成功率",
-		family:      "skillhub_run_terminal_total",
-		labels:      []string{`failure_class="none"`, `status="succeeded"`},
-		record:      func() { RunTerminal.WithLabelValues("succeeded", "none").Inc() },
-	}, {
-		measurement: "逾時率",
-		family:      "skillhub_run_terminal_total",
-		labels:      []string{`failure_class="timeout"`, `status="failed"`},
-		record:      func() { RunTerminal.WithLabelValues("failed", "timeout").Inc() },
-	}, {
-		measurement: "清理失敗率",
-		family:      "skillhub_run_cleanup_total",
-		labels:      []string{`result="failed"`},
-		record:      func() { Cleanup.WithLabelValues("failed").Inc() },
-	}, {
-		measurement: "Provider 可用性",
-		family:      "skillhub_provider_capability_total",
-		labels:      []string{`provider="selfhosted"`, `result="unhealthy"`},
-		record:      func() { ProviderCapability.WithLabelValues("selfhosted", "unhealthy").Inc() },
-	}, {
-		measurement: "孤兒掃描結果",
-		family:      "skillhub_orphan_scan_total",
-		labels:      []string{`provider="selfhosted"`, `result="error"`},
-		record:      func() { OrphanScan.WithLabelValues("selfhosted", "error").Inc() },
-	}, {
-		measurement: "孤兒掃描完成",
-		family:      "skillhub_orphan_scan_finished_total",
-		record:      func() {},
-	}, {
-		measurement: "持續殘留的 Sandbox",
-		family:      "skillhub_orphan_sandbox_persistent",
-		labels:      []string{`provider="selfhosted"`},
-		record:      func() { OrphanPersistent.WithLabelValues("selfhosted").Set(2) },
-	}, {
-		measurement: "Sandbox 拆除失敗",
-		family:      "skillhub_sandbox_destroy_failed_total",
-		labels:      []string{`provider="selfhosted"`},
-		record:      func() { SandboxDestroyFailed.WithLabelValues("selfhosted").Inc() },
-	}, {
-		measurement: "Trace 事件結果",
-		family:      "skillhub_trace_events_total",
-		labels:      []string{`result="duplicate"`, `source="orchestrator"`},
-		record:      func() { TraceEvents.WithLabelValues("orchestrator", "duplicate").Inc() },
-	}} {
+	for _, tc := range requiredMeasurements {
 		t.Run(tc.measurement, func(t *testing.T) {
 			tc.record()
 
