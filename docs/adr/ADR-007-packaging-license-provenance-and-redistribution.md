@@ -12,8 +12,8 @@ Skill Hub 把外部與使用者自帶的 Skill 收進目錄、打包、交付下
 ### 決策 1：標準 Skill 為核心事實來源，平台差異只交給 Agent Packaging Profile
 
 - Skill Registry 以標準 Agent Skill Package 為核心事實來源；平台專屬差異（安裝路徑、工具命名、frontmatter 擴充欄位）由 **Agent Packaging Profile** 承載，不寫回標準 Skill Version。
-- MVP 首批名單已追認：標準套件 ＋ 兩個已驗證安裝 Profile，各一份 `contracts/packaging/profiles/*.json`。
-- Profile 是**資料**不是編譯常數：`contracts/packaging/profiles/*.json`（`schema_version 1.0`），程式面由 `skill/delivery/profile.go` 讀取。不引入外掛機制——MVP 打包目標全部內建（標準套件、`claude-code`、`claude-agent-sdk`），先做一套外掛系統是為一個不存在的第二方鋪路。
+- 首批名單：標準套件 ＋ 兩個已驗證安裝 Profile，各一份 `contracts/packaging/profiles/*.json`。
+- Profile 是**資料**不是編譯常數：`contracts/packaging/profiles/*.json`（`schema_version 1.0`），程式面由 `skill/delivery/profile.go` 讀取。不引入外掛機制——打包目標全部內建（標準套件、`claude-code`、`claude-agent-sdk`），先做一套外掛系統是為一個不存在的第二方鋪路。
 - Adapter 不得靜默改變 Skill 的任務意圖，也不得移除必要安全限制。標準套件、目標平台產物與安裝說明分開版本化及驗證。
 - 相容性分三層，**不宣稱跨模型行為一致**：
 
@@ -101,16 +101,16 @@ Skill Hub 把外部與使用者自帶的 Skill 收進目錄、打包、交付下
 - **`expires_at` 是部署設定算出來的，不是 migration 寫死的**：值取自 `DOWNLOAD_ARTIFACT_RETENTION`，在建立 Artifact 的當下加到現在時間上。期限不得短於當期的使用者觀察窗，理由與其他保存期限的相互約束一起寫在規格裡。
 - **zip 寫入一律規範化**：entry 依 path 排序、mtime 固定寫 `1980-01-01T00:00:00Z`、外部屬性固定、不寫 extra field、壓縮等級固定。同一個打包器版本對同一來源版本重打包，得到逐位元組相同的 zip；**跨打包器版本不保證，且刻意不保證**——為了位元組穩定把壓縮器實作釘成公開契約不值得。可重現性只寫成「同一版本可隨時重新打包」，不寫成「這個檔案永遠可以被重新產生」。
 
-### 決策 6：MVP 不對 Download Artifact 簽章
+### 決策 6：不對 Download Artifact 簽章
 
 不產生數位簽章、不維護撤銷清單、不散布公鑰。理由：
 
 1. 下載的形態是登入後的短效授權，不是公開發布——平台代傳位元組，「拿到檔案的人怎麼知道是你給的」已由 Session、TLS 與平台代傳回答。
-2. 簽章不是一個欄位，是一組生命週期（產生、保管、輪替、撤銷清單、公鑰散布），MVP 沒有任何一項的維運對象。
+2. 簽章不是一個欄位，是一組生命週期（產生、保管、輪替、撤銷清單、公鑰散布），目前沒有任何一項的維運對象。
 3. 三個打包目標全部是把檔案放進使用者自己的目錄，**沒有任何一個 Agent 會檢查簽章**——簽了而沒有人驗是安全劇場，代價是它會被讀成一種背書。
 4. 平台已有對照組：Runtime Image 走 Sigstore keyless attestation 是因為驗證端存在且有動機（節點准入探針）；Download Artifact 沒有那個驗證端。
 
-**代價不淡化**：套件離開平台後，平台無法證明某一份 zip 是它產的，第三方也無法離線驗證來源；撤銷在 MVP 只到「停止再發」（`access_restriction`／`redistribution` 阻擋、到期刪除），**不到「使已發出的副本失效」**，這是不可逆的殘餘風險，不會因日後補簽章而回溯解決。manifest schema 與下載頁不得暗示套件帶有平台背書或完整性保證。
+**代價不淡化**：套件離開平台後，平台無法證明某一份 zip 是它產的，第三方也無法離線驗證來源；撤銷目前只到「停止再發」（`access_restriction`／`redistribution` 阻擋、到期刪除），**不到「使已發出的副本失效」**，這是不可逆的殘餘風險，不會因日後補簽章而回溯解決。manifest schema 與下載頁不得暗示套件帶有平台背書或完整性保證。
 
 **重開訊號**（出現任一即另立 ADR，屆時優先評估 Sigstore keyless）：第三方 Agent 或 registry 要求簽章才收；平台開始公開發布而非登入後短效授權；出現冒名散布本平台套件的實例。
 

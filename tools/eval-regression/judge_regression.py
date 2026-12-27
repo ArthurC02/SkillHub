@@ -1,4 +1,4 @@
-"""Replay the M2 baseline Runs through the Judge and score it.
+"""Replay the baseline Runs through the Judge and score it.
 
     python judge_regression.py            # the whole set, one gateway call per run
     python judge_regression.py --limit 3  # a cheap smoke pass

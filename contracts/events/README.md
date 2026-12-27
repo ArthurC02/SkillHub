@@ -29,7 +29,7 @@
 | `skill_activation` | Skill 被啟用或被略過（含理由） | TRACE-002 | `decision: activated \| skipped` |
 | `resource_read` | 套件內檔案／資料集被讀取 | TRACE-002 | 路徑相對於套件或掛載根目錄，不外洩 Sandbox 絕對路徑 |
 | `tool_call` | 一次完成的工具呼叫 | TRACE-003 | **單事件**，自帶 `duration_ms`（理由見 §3） |
-| `mcp_call` | MCP 呼叫 | TRACE-003 | **佔位**。遠端 MCP 已移出 MVP 首發，只保留型別讓 `event_type` 值域穩定；payload 形狀未定案，不得依賴 |
+| `mcp_call` | MCP 呼叫 | TRACE-003 | **佔位**。遠端 MCP 未排入，只保留型別讓 `event_type` 值域穩定；payload 形狀未定案，不得依賴 |
 | `script_log` | Sandbox 內腳本輸出 | TRACE-003 | `stream: stdout \| stderr`、`truncated`、`dropped_bytes` |
 | `agent_output` | Agent 產出的文字（`final` 為最終回答） | TRACE-004 | |
 | `error` | 值得對使用者顯示的失敗 | TRACE-004 | `category` 對齊[Run 編排與非同步工作流程](../../docs/adr/README.md#run-編排與非同步工作流程)的失敗分類 |
@@ -159,7 +159,7 @@ envelope 的 `status` 承擔「評完了」與「評不動」的區別：`ok` �
 | --- | --- | --- |
 | `1.0` | 2026-08-16 | 首版（TRACE-001）。 |
 | `1.1` | 2026-08-16 | additive：`usagePayload.token_source`（`result`／`accumulated`／null）。成因見下段。 |
-| `1.2` | 2026-08-17 | additive：新增 `evaluation_started`／`evaluation_completed` 兩個型別（M3 EVAL-001，[contract-deltas](../../docs/plans/mvp/m3/contract-deltas.md) §4）。兩者的 `emitted_by` 限 `orchestrator`，見 §4.1。 |
+| `1.2` | 2026-08-17 | additive：新增 `evaluation_started`／`evaluation_completed` 兩個型別（EVAL-001）。兩者的 `emitted_by` 限 `orchestrator`，見 §4.1。 |
 
 `token_source` 之所以需要：`usage` 事件原本只在 Agent SDK 的 `result` 分支發出，串流以任何其他方式結束（崩潰、牆鐘、token 上限中止，或實測到的「Run 成功但 SDK 沒給 result」）就**完全不發**——不是發 0，是不發，EVAL-012 的成本合計因此系統性低估（實測 45 個 Run：Trace $3.0879 vs 閘道實付 $3.3932）。harness 改為逐則訊息累計、結束時一律發一筆 run 級 usage，`token_source` 說明這筆的數字是 SDK 的 `result` 總計還是 harness 自己累計的。**`cost_source` 不承載這件事**：成本一律來自閘道，與 SDK 有沒有給 result 無關，把兩種來源塞進同一個欄位會讓「錢的來源」跟著「token 的來源」一起說謊。
 

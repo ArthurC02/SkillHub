@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	gen009SkillsRelDir  = "docs/plans/mvp/m5/gen009-round-d/skills"
+	gen009SkillsRelDir  = "tools/goldenset/generated-skills"
 	gen009ExpectedCount = 20
 
 	goldensetCorpusRelDir  = "tools/goldenset/corpus"

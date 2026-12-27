@@ -68,7 +68,7 @@ internal/
 
 `shared/skillpkg` 是共同語言的純函式庫；`foundation/*` 是機制、ACL 與技術基座；`foundation/persistence/db/gen` 是 generated persistence。`entrypoint/` 底下四件事各自分開：`api/apiserver` 是 API process 的組裝根、`api/gen` 是 generated transport、`wiring` 讀環境變數並交出設定好的相依、`worker` 是 worker process 的組裝根。這些都不是創作者直接選擇的產品領域。
 
-`cmd/` 留在 `apps/platform/cmd/`，因為它是可執行程序入口。Foundation、Shared Kernel 與 Entrypoint 仍必須留在 `internal/`，才能保有 Go 的編譯器級私有邊界；不可為了收納而移到 `apps/platform/` 直層。收斂範圍與驗證基準見 [DDD 邊界收斂報告](../../../docs/plans/mvp/m4/report-platform-ddd-boundary-convergence-2026-08-19.md)，逐條 gate 見 [Platform Bounded Context 與 Context Map](../../../docs/adr/README.md#platform-bounded-context-與-context-map)。
+`cmd/` 留在 `apps/platform/cmd/`，因為它是可執行程序入口。Foundation、Shared Kernel 與 Entrypoint 仍必須留在 `internal/`，才能保有 Go 的編譯器級私有邊界；不可為了收納而移到 `apps/platform/` 直層。逐條 gate 見 [Platform Bounded Context 與 Context Map](../../../docs/adr/README.md#platform-bounded-context-與-context-map)。
 
 ## 跨 Context 的四種關係
 

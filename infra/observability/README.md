@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | **Platform Observability** | ✅ 服務健康、延遲、錯誤率、Provider 可用性、清理積壓 | 本目錄 ＋ 兩個服務的 `/metrics` |
 | Run Trace | ❌ | `contracts/events/trace-event.schema.json`、`apps/platform/internal/trial/evidence` |
-| Evaluation | ❌ | `evaluations` 表（M3） |
+| Evaluation | ❌ | `evaluations` 表 |
 
 **告警不得依賴 Run Trace。** Trace payload 大量來自 Sandbox，是使用者可操控的輸入；讓告警讀它等於把觸發權交給不受信任的來源。`alerts.yml` 的每一條規則都只讀服務自報的指標。
 
 ## 曝露方式
 
-MVP 用 Prometheus 文字格式，各服務自己曝露，沒有 push gateway、沒有 agent：
+平台用 Prometheus 文字格式，各服務自己曝露，沒有 push gateway、沒有 agent：
 
 | 服務 | 端點 | 開關 | 認證 |
 | --- | --- | --- | --- |

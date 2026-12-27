@@ -9,15 +9,13 @@ import (
 	"strings"
 )
 
-const baselineOwner = "docs/plans/mvp/m0/threat-model-and-sandbox-baseline.md"
+const baselineOwner = "docs/security/threat-model-and-sandbox-baseline.md"
 
 var baselineQuoters = []string{
 	"docs/plans/02-specifications-and-acceptance-criteria.md",
-	tallyOwner,
+	workItemsDoc,
 	backlogDoc,
-	"docs/plans/mvp/m4/README.md",
-	"docs/plans/mvp/m4/beta-design.md",
-	"docs/plans/mvp/m4/release-checklist.md",
+	"docs/runbooks/deployment-checklist.md",
 	"tools/sec009/README.md",
 }
 

@@ -60,5 +60,5 @@ QA002_CORPUS=/tmp/corpus go test ./internal/skill/admission -run QA002 -v
 
 ### 兩條紀律
 
-1. **期望清單是審過的，不是錄下來的。** 觀測行為若弱於該失敗模式應有的強度，那一列寫 `gap` 欄如實記著，**不改期望去遷就**、也不寫成 pass。目前有三列帶 `gap`（`zip-path-traversal`／`zip-absolute-path`／`zip-symlink-escape`），逐項理由見 [`m4/README.md` §14.1](../../docs/plans/mvp/m4/README.md)。
+1. **期望清單是審過的，不是錄下來的。** 觀測行為若弱於該失敗模式應有的強度，那一列寫 `gap` 欄如實記著，**不改期望去遷就**、也不寫成 pass。目前有三列帶 `gap`（`zip-path-traversal`／`zip-absolute-path`／`zip-symlink-escape`）。
 2. **假憑證在執行時才組出來**，原始碼裡沒有任何一段完整的憑證字串——會被自己的 pre-push 掃描擋下的語料是沒人 commit 得進來的語料。`--selftest` 有一條斷言直接檢查這件事。

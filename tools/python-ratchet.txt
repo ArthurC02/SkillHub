@@ -41,6 +41,9 @@ tools/egress/render.py
 tools/egress/test_render.py
 tools/egress/test_render_characterization.py
 tools/eval-regression/check_injection_probe.py
+tools/eval-regression/creation-measure/injection/creation_injection_eval.py
+tools/eval-regression/creation-measure/injection/enrich_poison.py
+tools/eval-regression/creation-measure/search-f1/search_f1_score.py
 tools/eval-regression/creation_frozen_compare.py
 tools/eval-regression/decisions_probe.py
 tools/eval-regression/injection_regression.py

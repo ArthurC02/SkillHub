@@ -41,7 +41,7 @@ func TestDocLinkProblems(t *testing.T) {
 	write(".claude/worktrees/agent-1/docs/plans/01.md", "見 [租戶](../design/gone.md)。\n")
 	write("apps/llm/.venv/Lib/site-packages/openai/README.md", "[example](../../examples/gone.py)\n")
 
-	write("docs/plans/mvp/m5/creation-measure/run-2026-09-06-i/R10-single.SKILL.md", "- [訊息摘要](連結) — 發言者\n")
+	write("tools/goldenset/generated-skills/R10-single.SKILL.md", "- [訊息摘要](連結) — 發言者\n")
 
 	problems := docLinkProblems(root)
 	if len(problems) != 1 {

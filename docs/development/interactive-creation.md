@@ -1,6 +1,6 @@
 # 互動式 Skill 創作：開發與驗證
 
-依據[互動創作](../adr/README.md#互動創作)的決策。實作授權見 [01 §10](../plans/01-goals-and-plan.md)；啟用參數已由 [05 R-45](../plans/05-pending-rulings.md) 定值，值見〈設定與預設〉。
+依據[互動創作](../adr/README.md#互動創作)的決策。啟用參數已由 [05 R-45](../plans/05-pending-rulings.md) 定值，值見〈設定與預設〉。
 
 ## 已接通的路徑
 
@@ -86,7 +86,7 @@ Go 資料庫測試只可指定 localhost 且名稱結尾為 `_test` 的可拋棄
 
 **跨程序傳輸不得省略空值**：Go 的 `GeneratedSkill` 若把空字串與空檔案陣列 `omitempty` 掉，Python 會拒絕下一輪請求；契約要求的欄位一律照送。
 
-付費量測的跑法、逐輪結果與解讀在 [creation-measure/README](../plans/mvp/m5/creation-measure/README.md) 與[報告](../plans/mvp/m5/creation-measure/report.md)，不在這裡。
+付費量測的跑法、逐輪結果與解讀在 [creation-measure/README](../../tools/eval-regression/creation-measure/README.md)，不在這裡。
 
 ## 迴圈的護欄
 
@@ -162,4 +162,4 @@ Go 資料庫測試只可指定 localhost 且名稱結尾為 `_test` 的可拋棄
 
 ## 尚待量測與核准
 
-功能接線與代理模擬證據不等於產品完成，也不替代真人使用、模型品質、正式隔離部署或曝光驗收。真人採用率、三種輸入的完整量測、與單次生成的效果比較，仍須依各項允收收齊；不得以局部證據勾選 GEN-016～023。現行殘項以 [04](../plans/04-backlog-and-handoffs.md) 為準，功能與時序證據保留在[結案範圍與證據](../plans/mvp/m5/creation-measure/report-enrichment-closure-2026-09-25.md)、[多輪會話報告](../plans/mvp/m5/creation-measure/report-live-enrichment-2026-09-25.md)與[評估驅動重寫報告](../plans/mvp/m5/creation-measure/report-review-rewrite-2026-09-25.md)。
+功能接線與代理模擬證據不等於產品完成，也不替代模型品質、正式隔離部署或曝光驗收。真人採用率、三種輸入的完整量測、與單次生成的效果比較，仍須依各項允收收齊；不得以局部證據勾選 GEN-016～023。現行殘項以 [04](../plans/04-backlog-and-handoffs.md) 為準。

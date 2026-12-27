@@ -27,7 +27,7 @@
 ## `2026.08-1` → `2026.08-2`（2026-08-16）— 補記
 
 > **補記說明**：本節記錄的升級發生在行為重驗證規則訂立**之前**，
-> 當時證據落在 M2 基準報告而非本檔。這裡不重跑，而是把**當時實際跑過的量測**對應回四項
+> 當時證據落在 基準報告而非本檔。這裡不重跑，而是把**當時實際跑過的量測**對應回四項
 > 清單並附引用——規則禁止的是「以 changelog 代替實測」，不是禁止引用既有實測。
 > 凡當時未涵蓋的項目，下方誠實記為未涵蓋。
 
@@ -38,7 +38,7 @@
 | 基底 digest | `sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436`（未變） |
 | 映像 digest | `sha256:61ef902ffed4e1a66dcc3bc61684f4253721e96b6ea2dfa370bbe43d7da5f7fe`（GHCR tag `2026.08-2`，2026-08-16 觀測；升 `-3` 後仍指向它，未被孤立） |
 | commit | `b0c270b`（映像變更本體）；閘道預算根因修復 `3906fe5` 為其前置 |
-| 證據來源 | [content-baseline-report.md §12／§13](../../../docs/plans/mvp/m2/content-baseline-report.md) |
+| 證據來源 | 45 筆基準 Run |
 | 實測規模 | **45 個 Skill 全量**（§12 的 9 筆 ＋ §13 的 36 筆），閘道實付 $0.86 ＋ $1.85 |
 
 | # | 結果 | 關鍵輸出 |
@@ -243,7 +243,7 @@ marker 那一半仍綠，然後改回來。
 | 欄位 | 值 |
 | --- | --- |
 | 變更 | `run.mjs`:新增 `outputContract()` 與 `agentOptions()`，並把 SDK turn 的 `systemPrompt` 從**隱含的空字串**改成一段**只講產出目錄**的文字。修的是 [`04` 丙-106](../../../docs/plans/04-backlog-and-handoffs.md):兩個 driver 都只收 `<outDir>/artifacts`，而**從來沒有人告訴 agent 這件事** |
-| 為什麼是升級而不是整理 | 它改變**每一次 Run 的模型輸入**。在此之前 agent 收到的 system prompt 是空的；之後是一段文字。M2 的 45 筆基準 Run 與 M3 的評估都是在**空的**那一版下產生的，重跑同一批可能得到不同的產出位置與敘述——**那是預期中的改善，不是回歸，但它使「與基準逐字比對」不再是同一個實驗** |
+| 為什麼是升級而不是整理 | 它改變**每一次 Run 的模型輸入**。在此之前 agent 收到的 system prompt 是空的；之後是一段文字。45 筆基準 Run 與早期的評估都是在**空的**那一版下產生的，重跑同一批可能得到不同的產出位置與敘述——**那是預期中的改善，不是回歸，但它使「與基準逐字比對」不再是同一個實驗** |
 | SDK 版本 | `0.3.233`(**未變**) |
 | 基底 digest | **未變** |
 | 映像 digest | `sha256:df4f4dc1fd7b11c604497399474b1a16860b60a12a36d66a3b09f40dcfa495bd`（`ghcr.io/arthurc02/skillhub-runtime-agent-sdk:2026.08-6`，由 [runtime-image #33577170901](https://github.com/ArthurC02/SkillHub/actions/runs/33577170901) 於 2026-09-02 隨 `a450945` 發佈，同時打上 `sha-a4509456d757`）。**四項實測必須跑在這個 digest 上**，不是本機建置——`runtime-image.yml` 由 `infra/images/` 的 diff 觸發，所以推上去就會建並發佈；**四項實測必須跑在那個 digest 上**，不是本機建置(`-5` 那次的教訓逐字在上一節) |
@@ -310,7 +310,7 @@ marker 那一半仍綠，然後改回來。
 > 標的從 `-7` 變成 `-8`。
 >
 > **本次也沒有推上 GHCR**：這批只做到本機建置與驗證（`SUPPLY-RUNTIME-LOCK-001`，
-> [release-checklist §2.8](../../../docs/plans/mvp/m4/release-checklist.md)），commit／push
+> [release-checklist §2.8](../../../docs/runbooks/deployment-checklist.md)），commit／push
 > 是協調者的動作。`runtime-image.yml` 由 `infra/images/` 的 diff 觸發，所以合併後會建置並
 > 發佈；**四項實測與本節其餘欄位都必須在那個發佈出來的 digest 上重跑／重填**，不是本節
 > 記的本機 digest——這正是 `-5` 那次的教訓（見該節），這裡不重犯。

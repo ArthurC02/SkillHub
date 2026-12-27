@@ -177,10 +177,6 @@ maxDigestEntry  = 8000 // one-number: maxDigestEntry
 
 **新增一個共用數字，要同批加進名冊**：`tools/devctl/shared_number.go` 的 `sharedNumberRoster` 雙向強制，名冊上找不到標記、或有標記卻不在名冊上都 FAIL。沒有名冊時，把某個不變量的全部標記一起拿掉不會讓檢查變紅。
 
-### 一個數字只能有一個作者
-
-`milestone-tally`：**`03` §19 的 checkbox 就是事實**（機器數 `- [x] GEN-` 與 `- [ ] GEN-`）；`03` 節首必須說出那兩個數（說錯就 FAIL）；`AGENTS.md`、`01`、`mvp/README`、`m5/README` 不准出現這個數，只說「◐ 的是哪兩項、為什麼」。**只管 M5**：`01` 的 M4 那一行的 49 項集合只寫在 `m4/audit.md` 的散文裡，機器驗不了，未經驗證，不標。
-
 ### 殘項的數字必須對得上它自己的清單
 
 `backlog-tally`：根 `AGENTS.md` 指定 `04` 為殘項總數唯一來源。每個帳目格末尾帶 `<!-- open: 26,38,49,... -->`，機器對三件事：粗體數字等於清單長度；清單上每個 id 都是這份文件的一列；沒有一列被列為未結卻在自己的狀態欄寫著已結案。**不檢查反方向**：未列出不是結案證據，仍由逐列狀態與人工審查判定。
@@ -198,7 +194,7 @@ maxDigestEntry  = 8000 // one-number: maxDigestEntry
 
 ### 活文件裡的識別字必須存在
 
-`doc-identifier`：反引號名稱必須仍存在於程式樹。不存在的名稱改成一般文字；外部工具與尚未實作的名稱記在 `allowedDocWords`（存量清單，每筆寫理由，尚未實作的要寫出讓它成真的工作項目）。範圍是 `AGENTS.md`、`docs/plans/01`～`05`、`docs/design/`、`m5/README`，加上 `docs/adr/`、`docs/development/` 與 `contracts/`；凍結的里程碑報告不在內。
+`doc-identifier`：反引號名稱必須仍存在於程式樹。不存在的名稱改成一般文字；外部工具與尚未實作的名稱記在 `allowedDocWords`（存量清單，每筆寫理由，尚未實作的要寫出讓它成真的工作項目）。範圍是 `AGENTS.md`、`docs/plans/01`～`05`、`docs/design/`、加上 `docs/adr/`、`docs/development/` 與 `contracts/`。
 
 1. **死掉的名字不要穿反引號**：訂正句裡提到不存在的名字時寫成純文字。
 2. **未匯出的名字與欄位名也算**：第一個字母小寫、後面帶駝峰或底線的名字與匯出名字一樣要存在；沒有駝峰也沒有底線的小寫字仍是散文。
@@ -206,13 +202,11 @@ maxDigestEntry  = 8000 // one-number: maxDigestEntry
 
 ### 一句話掉了一個指標之後，要留著它的文法
 
-`doc-prose` 抓文件整理後留下的語法缺口：控制字元、CJK 字元之間連續兩個以上空白、收尾標點前的空白、連續的標點、開括號後面直接接標點。不看圍籬程式碼區塊、有製表符號（`─│┌└`）的行、歸位字元（CRLF 是那台機器的狀態）。範圍是**所有活文件**（任何 `.md`），只排除 `docs/plans/mvp/` 與 `tools/goldenset/corpus/`。
+`doc-prose` 抓文件整理後留下的語法缺口：控制字元、CJK 字元之間連續兩個以上空白、收尾標點前的空白、連續的標點、開括號後面直接接標點。不看圍籬程式碼區塊、有製表符號（`─│┌└`）的行、歸位字元（CRLF 是那台機器的狀態）。範圍是**所有活文件**（任何 `.md`），只排除 `tools/goldenset/` 的語料。
 
 ## 跑一次真實的端到端 Run
 
 **成本：一次約 $0.017（mini 級）。會真的花錢。**
-
-`m2/README.md` 的「跑一個 Skill 的最短路徑」是里程碑當時的證據、不回溯修正，**照它逐字做會得到一個沒有網路的 Run**（sandboxd 後來多了 fail-closed 前置）。要跑就照下面這份。
 
 ### 渲染允許清單後才可使用網路
 
@@ -291,7 +285,7 @@ docker run --rm --network container:skillhub-postgres-1 \
 
 **它不在 CI，而且刻意不排程**：排程要一把能用的閘道金鑰放在 GitHub secret，而鐵律 11 是「供應商金鑰只存在閘道」，不為一個週期檢查在閘道之外多開金鑰存放點。改為兩個**由人按、綁死在事件上**的時刻：
 
-- **(b) 發布前**：[release-checklist §2.7](../plans/mvp/m4/release-checklist.md) 有一列，勾選前必須附閘道回報的實際金額。
+- **(b) 發布前**：[release-checklist §2.7](../runbooks/deployment-checklist.md) 有一列，勾選前必須附閘道回報的實際金額。
 - **(c) 改到就跑**：`apps/sandbox`、`apps/llm`，或派送路徑（`apps/platform/internal/trial/` 的 Run 狀態機與 Worker）有改動時，用上面的配方手動跑一次。
 
 **不能像其他依賴那樣「跳過就是紅」**：`SKILLHUB_REQUIRE_DB`／`_OBJSTORE`／`_CREATION_PYTHON` 都是缺依賴即失敗，唯獨這一支會花錢。
@@ -403,10 +397,10 @@ Go 全掃保留模組層級 advisory：有修補版是 `FAIL`；沒有修補版�
 **安裝 `golangci-lint`，不能照它官網那一行裝**：
 
 ```bash
-GOTOOLCHAIN=go1.27.4 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+GOTOOLCHAIN=go1.27.5 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 ```
 
-版本 `v2.15.0` 來自 [`tools/toolchain.yaml`](../../tools/toolchain.yaml) 的 `golangci_lint`，CI 的 [`.github/actions/golangci-lint`](../../.github/actions/golangci-lint/action.yml) 讀同一個欄位、跑同一個 `go install`；模組代理與 sumdb 會驗 checksum。**`GOTOOLCHAIN=go1.27.4` 前綴是必要的**，因為 lint 設定的目標 Go 版本必須不高於建置 lint 的 Go 版本；本機工具鏈由 `GOTOOLCHAIN=auto` 取得相容版本。
+版本 `v2.15.0` 來自 [`tools/toolchain.yaml`](../../tools/toolchain.yaml) 的 `golangci_lint`，CI 的 [`.github/actions/golangci-lint`](../../.github/actions/golangci-lint/action.yml) 讀同一個欄位、跑同一個 `go install`；模組代理與 sumdb 會驗 checksum。**`GOTOOLCHAIN=go1.27.5` 前綴是必要的**，因為 lint 設定的目標 Go 版本必須不高於建置 lint 的 Go 版本；本機工具鏈由 `GOTOOLCHAIN=auto` 取得相容版本。
 
 裝完之後 `go env GOPATH`／`bin` 要在 `PATH` 上，`devctl doctor` 的 `golangci-lint` 那一列才會 PASS；格式紅燈通常是沒有人先跑 doctor（[開工守則第 1 條](../../AGENTS.md)）。
 

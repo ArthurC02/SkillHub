@@ -244,7 +244,7 @@
 
     "mcpCallPayload": {
       "type": "object",
-      "description": "PLACEHOLDER. Remote MCP is out of the MVP first release (see AGENTS.md scope note), so only the type is reserved here to keep event_type stable when MCP lands. Payload shape is deliberately unconstrained and MUST NOT be relied on until it is specified; the masking and ordering rules of this contract still apply.",
+      "description": "PLACEHOLDER. Remote MCP is not scheduled, so only the type is reserved here to keep event_type stable when MCP lands. Payload shape is deliberately unconstrained and MUST NOT be relied on until it is specified; the masking and ordering rules of this contract still apply.",
       "$comment": "sensitivity: secret_bearing (whole object) - MCP arguments and results carry server credentials. Specify the shape in the batch that implements MCP collection (TRACE-003).",
       "properties": {
         "server": { "type": "string", "maxLength": 200 },

@@ -32,8 +32,8 @@ func adrCitationFixture(t *testing.T) (string, func(relative, contents string)) 
 	write("docs/adr/"+one+"-alpha.md", "# "+one+"：甲主題\n\n見 ["+two+"](./"+two+"-beta.md)。\n")
 	write("docs/adr/"+two+"-beta.md", "# "+two+"：乙主題\n")
 	write("docs/plans/01.md", "規則本身。理由見 [甲主題](../adr/README.md#甲主題)。\n")
-	write("docs/plans/mvp/m1/probe.json", `{"adr": "`+nine+`"}`+"\n")
-	write("docs/plans/mvp/m1/R01.SKILL.md", nine+"\n")
+	write("tools/sec009/acceptance/n1/probe.json", `{"adr": "`+nine+`"}`+"\n")
+	write("tools/x/R01.SKILL.md", nine+"\n")
 	write("tools/goldenset/corpus/x/SKILL.md", nine+"\n")
 	write("tools/eval-regression/results.jsonl", `{"note": "`+nine+`"}`+"\n")
 	write(".gitignore", "local.md\n")
@@ -91,9 +91,11 @@ func TestADRCitationProblemsFlagsProseInLivingDocuments(t *testing.T) {
 			want: "apps/x/a.go:3 names " + one, count: 1,
 		},
 		{
-			name:   "a milestone record's prose is not exempt",
-			change: func(_ string, write func(string, string)) { write("docs/plans/mvp/m1/report.md", "依 "+one+"。\n") },
-			want:   "docs/plans/mvp/m1/report.md:1 names " + one, count: 1,
+			name: "a milestone record's prose is not exempt",
+			change: func(_ string, write func(string, string)) {
+				write("tools/sec009/acceptance/n1/report.md", "依 "+one+"。\n")
+			},
+			want: "tools/sec009/acceptance/n1/report.md:1 names " + one, count: 1,
 		},
 		{
 			name: "a Domain Memory draft PR's prose is not exempt",

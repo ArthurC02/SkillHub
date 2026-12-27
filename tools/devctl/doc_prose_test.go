@@ -83,7 +83,7 @@ func TestDocProseLeavesAloneWhatIsNotProse(t *testing.T) {
 		{"a fenced code block", "AGENTS.md", "說明：\n\n```text\n" + hole + "```\n"},
 		{"a fenced block inside a blockquote", "AGENTS.md", "說明：\n\n> ```text\n> " + hole + "> ```\n"},
 		{"a box-drawing diagram", "README.zh-TW.md", "│ Python LLM 能力服務       獨立節點上的 sandboxd │\n"},
-		{"a milestone record", "docs/plans/mvp/m4/README.md", hole},
+		{"a model-written Skill", "tools/goldenset/generated-skills/x/SKILL.md", hole},
 		{"a corpus fixture", "tools/goldenset/corpus/writing/humanize.md", hole},
 		{"an inline code span", "AGENTS.md", "版本比大小用 `(release 日期, patch)` tuple。\n"},
 	} {

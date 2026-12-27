@@ -27,7 +27,7 @@ func purgeScheduleProblems(root string) []string {
 	if len(subcommands) < purgeSchedFloor {
 		return []string{fmt.Sprintf(
 			"purge-schedule: only %d subcommands found in %s's switch (%v); there have been "+
-				"at least %d since M4, so the switch scan is broken rather than the jobs deleted",
+				"at least %d for a long time, so the switch scan is broken rather than the jobs deleted",
 			len(subcommands), maintenanceMain, subcommands, purgeSchedFloor)}
 	}
 

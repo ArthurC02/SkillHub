@@ -16,7 +16,7 @@ func TestDocumentCheckerRosterIsComplete(t *testing.T) {
 	t.Parallel()
 	want := []string{
 		"depguard-deny", "service-construction", "identifier-order", "one-number", "sandbox-node-facts", "gvisor-pins", "query-owner", "query-scope", "skill-line", "sql-logic",
-		"context-map", "doc-identifier", "milestone-tally", "backlog-tally",
+		"context-map", "doc-identifier", "backlog-tally",
 		"baseline-tally", "immutability-proof", "requirement-test-matrix", "retention-floor", "sdk-version", "single-data-layer",
 
 		"require-db-guard",

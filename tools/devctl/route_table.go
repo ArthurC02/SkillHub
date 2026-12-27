@@ -38,7 +38,7 @@ func routeTableProblems(root string) []string {
 	}
 	if len(mounted) < routeTableFloor {
 		return []string{fmt.Sprintf(
-			"route-table: the scan found %d mounted routes in %s; the table has had more than %d since M4, "+
+			"route-table: the scan found %d mounted routes in %s; the table has had more than %d for a long time, "+
 				"so the scan is broken rather than the table shrunk",
 			len(mounted), strings.Join(routeTableSources, " + "), routeTableFloor)}
 	}

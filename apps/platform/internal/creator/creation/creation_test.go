@@ -759,7 +759,7 @@ func repoRootRelative(t *testing.T, rel string) string {
 
 func loadInjectionCorpusCases(t *testing.T) []injectionCase {
 	t.Helper()
-	path := repoRootRelative(t, "docs/plans/mvp/m5/creation-measure/injection/corpus-injection.json")
+	path := repoRootRelative(t, "tools/eval-regression/creation-measure/injection/corpus-injection.json")
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("reading injection corpus at %s: %v", path, err)

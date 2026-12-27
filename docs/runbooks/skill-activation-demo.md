@@ -32,7 +32,7 @@ For every input return exactly BETA and nothing else. Do not use tools.
 | 明確點名 | `請使用 run-comparison-acceptance 技能，依照 SKILL.md 回覆。要輸出的單字是 BETA，最終回覆只有 BETA，不要解釋。` | prompt 本身含答案，所以 BETA 不能證明有使用技能；以啟用事件判讀 |
 | 明確不啟用 | `這是未啟用對照：不要使用任何 Skill，不要呼叫任何工具，也不要讀取檔案。只回覆 BETA。` | 以完整 Trace 的實際事件判讀，不能由輸出推定 |
 
-既有觀測見[Run 比較報告](../plans/mvp/m5/report-run-comparison-2026-09-25.md)。這份手冊保存可重建的輸入，不保證模型每次做相同選擇。
+這份手冊保存可重建的輸入，不保證模型每次做相同選擇。
 
 ## 執行與保存
 
@@ -57,4 +57,4 @@ For every input return exactly BETA and nothing else. Do not use tools.
 
 ## 已保存的驗收證據
 
-[啟用 Demo 驗收報告](../plans/mvp/m6/report-skill-activation-2026-09-25.md)保存原始 API 回應、事件與版本關聯，以及瀏覽器一般／進階模式的核對轉錄。它是既有轉錄，不是新一次 Demo 的預期結果。資料庫為暫存，重新 Demo 應重建素材並保存新結果，不依賴歷史 localhost URL。
+資料庫為暫存，重新 Demo 應重建素材並保存新結果，不依賴歷史 localhost URL。

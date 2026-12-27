@@ -95,7 +95,7 @@ const READ_SCHEMA = {
 }
 
 phase('Read')
-log(`${groups.length} page groups; creation/generate/ excluded on purpose (01 §10 ⛔ 1)`)
+log(`${groups.length} page groups; creation/generate/ excluded on purpose (01 §10.2)`)
 
 const reads = await pipeline(
   groups,

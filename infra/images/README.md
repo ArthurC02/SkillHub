@@ -30,9 +30,9 @@ Runtime Image 版本的唯一來源是 [`runtime-agent-sdk/Dockerfile`](runtime-
 
 ### Python 執行環境
 
-M2 基準試跑的 trace 原文是 `/bin/bash: line 75: python3: command not found`，而
+基準試跑的 trace 原文是 `/bin/bash: line 75: python3: command not found`，而
 `tools/content/seed-skills.json` 記錄 45 個目錄 Skill 中 **33 個 `deps_runtime = python`**
-（[content-baseline-report.md §6.3](../../docs/plans/mvp/m2/content-baseline-report.md)）。那 33 個
+。那 33 個
 Run 多數仍然「成功」，但**執行的不是 Skill 帶的腳本，而是模型對腳本的轉譯**——同一個
 Skill 在裝了 Python 的環境與這裡是兩種行為。
 
@@ -57,7 +57,7 @@ Python 依賴的相容性不是由版本推論；Runtime Image 變更後，必�
 
 規則是：**裝目錄 `deps` 欄位的聯集**，再套用本節的准入門檻；`deps` 是 Skill 宣告的需求，不是映像實際提供的清單。
 
-M2 全量基準（[content-baseline-report.md §13.4](../../docs/plans/mvp/m2/content-baseline-report.md)）
+全量基準
 發現 4 個 Skill 的腳本 import 了 `deps` 沒宣告的套件。**逐套件靜態掃描 45 個 pin commit
 套件樹後，實際短少的是 13 個 Skill、8 個套件**——§13.4 只看到 4 個，因為只有那 4 個在該批
 Dataset 上真的走到了 `ModuleNotFoundError`；其餘的沒被那組資料觸發，不代表沒有缺。
@@ -539,7 +539,7 @@ Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。
 
 | 映像 | 來源 | 內容 | 執行 |
 | --- | --- | --- | --- |
-| [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.4-bookworm`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian12:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
+| [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.5-bookworm`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian12:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
 | [`llm/`](llm/) | `apps/llm`（FastAPI＋uv，build context 是 `apps/llm` 本身，不是 repo root——`packages/api-stub-py` 那個本機路徑依賴只在 `dev` dependency group，`--no-dev` sync 用不到） | build stage 從與 Python codegen 相同的釘選映像複製 `uv`，版本由工具鏈檢查與 `tools/toolchain.yaml` 對帳，`uv sync --frozen --no-dev --no-editable` 到 `/opt/venv`——**`--no-editable` 是必要的**：預設的 editable 安裝是一個指回 build stage `/src/src` 的 `.pth` 檔，runtime stage 只複製 `/opt/venv` 的話 `import skillhub_llm` 會找不到套件（本批實測撞過這個） | `uvicorn skillhub_llm.app:app --host 0.0.0.0 --port 8000`，match `contracts/openapi/llm-internal.yaml` 的 `servers[0]`；`/healthz` 不需要 `LLM_SERVICE_TOKEN`，掛了 `HEALTHCHECK` |
 | [`web/`](web/) | `apps/web` ＋ `packages/api-client-ts`（build context 是 repo root，因為 `apps/web` 的 `file:../../packages/api-client-ts` 依賴需要兩棵樹都在） | build stage 依序 `npm ci`＋`npm run build`（先 client 套件再 web，與 `Taskfile.yml` 的 `build:web`／`build:api-client` 一致；`npm run build` 本身會跑 `check-bundle-origins.mjs`，建置失敗代表 bundle 裡出現了預期外的絕對網址）；runtime stage 是 `nginx:1.31-alpine-slim`，只放編譯好的 `dist/` 與 [`nginx.conf`](web/nginx.conf) | 見下一節 |
 
@@ -695,7 +695,7 @@ digest 由 `docker pull` 後 `docker inspect --format '{{index .RepoDigests 0}}'
 
 | 映像 | Digest 來源 |
 | --- | --- |
-| `golang:1.27.4-bookworm` | 沿用 `devtools/Dockerfile` 已經釘的那個（同一個工具鏈版本） |
+| `golang:1.27.5-bookworm` | 沿用 `devtools/Dockerfile` 已經釘的那個（同一個工具鏈版本） |
 | `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`（2026-09-04 `docker pull` 當下） |
 | `python:3.14-slim-bookworm` | `sha256:9ab8d9c8514b44f90cf0029dd42fdd7e9e211e639c8b995304cc04568dee900f`（同上） |
 | `node:24.21.0-bookworm-slim` | `sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553`（同上） |

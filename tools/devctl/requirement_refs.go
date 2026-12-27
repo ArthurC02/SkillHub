@@ -12,7 +12,7 @@ import (
 const requirementSpec = "docs/plans/02-specifications-and-acceptance-criteria.md"
 
 var requirementCiters = []string{
-	tallyOwner,
+	workItemsDoc,
 	backlogDoc,
 	"docs/plans/05-pending-rulings.md",
 }
@@ -51,7 +51,7 @@ func requirementRefProblems(root string) []string {
 	}
 	if len(headings) < requirementHeadingFloor {
 		return []string{fmt.Sprintf(
-			"requirement-refs: %s declares %d heading ids; it has had more than forty since M2, so the "+
+			"requirement-refs: %s declares %d heading ids; it has had more than forty for a long time, so the "+
 				"heading scan is broken rather than the spec emptied", requirementSpec, len(headings))}
 	}
 
@@ -84,7 +84,6 @@ func requirementRefProblems(root string) []string {
 				"the citation scan is broken rather than the citations removed",
 			strings.Join(requirementCiters, ", ")))
 	}
-	problems = append(problems, uncarriedRequirements(root, headings)...)
 	sort.Strings(problems)
 	return problems
 }
@@ -133,60 +132,6 @@ func unresolvedRequirementCitations(relative, text string, headings map[string][
 		}
 	}
 	return citations, problems
-}
-
-var requirementsWithNoWorkItem = map[string]string{
-	"NFR-004": "the performance figures the spec itself defers until the infrastructure is confirmed; " +
-		"nothing can be built against a threshold that has no value",
-}
-
-var workItemLine = regexp.MustCompile(`(?m)^- \[[ x~]\] ([A-Z][A-Z0-9]{1,7}-\d{3})`)
-
-func uncarriedRequirements(root string, headings map[string][]headingOccurrence) []string {
-	spec, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(requirementSpec)))
-	if err != nil {
-		return []string{fmt.Sprintf("requirement-refs: %v", err)}
-	}
-	work, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(requirementCiters[0])))
-	if err != nil {
-		return []string{fmt.Sprintf("requirement-refs: %v", err)}
-	}
-
-	carried := map[string]bool{}
-	for _, m := range requirementCitation.FindAllStringSubmatch(string(work), -1) {
-		carried[m[1]] = true
-	}
-	for _, m := range workItemLine.FindAllStringSubmatch(string(work), -1) {
-		carried[m[1]] = true
-	}
-
-	var required []string
-	for _, line := range strings.Split(string(spec), "\n") {
-		m := requirementHeading.FindStringSubmatch(line)
-		if m == nil || strings.Contains(line, "後 MVP") {
-			continue
-		}
-		if ids := requirementID.FindAllString(m[2], -1); len(ids) > 0 {
-			required = append(required, ids[0])
-		}
-	}
-
-	seen, problems := map[string]bool{}, []string(nil)
-	for _, id := range required {
-		if seen[id] || carried[id] || len(headings[id]) == 0 {
-			continue
-		}
-		seen[id] = true
-		if reason := requirementsWithNoWorkItem[id]; reason != "" {
-			continue
-		}
-		problems = append(problems, fmt.Sprintf(
-			"requirement-refs: %s is MVP-required in %s and no work item in %s names it. "+
-				"Cite it from the item that carries it, or add it to requirementsWithNoWorkItem with the "+
-				"reason nothing can carry it",
-			id, requirementSpec, requirementCiters[0]))
-	}
-	return problems
 }
 
 func specHeadingIDs(path string) (map[string][]headingOccurrence, []string) {

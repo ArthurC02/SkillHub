@@ -15,7 +15,7 @@ const (
 )
 
 var matrixStatuses = map[string]bool{
-	"有測試": true, "部分": true, "待真機": true, "待真人": true, "未實作": true,
+	"有測試": true, "部分": true, "待真機": true, "待人工審閱": true, "未實作": true,
 }
 
 var (
@@ -24,12 +24,12 @@ var (
 	matrixTestFile = regexp.MustCompile(`(_test\.go|\.test\.tsx?|\.test\.mjs|_test\.py|_test\.sql)$`)
 )
 
-func specRequirementIDs(root string) (required map[string]bool, postMVP map[string]bool, err error) {
+func specRequirementIDs(root string) (required map[string]bool, unscheduled map[string]bool, err error) {
 	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(requirementSpecPath)))
 	if err != nil {
 		return nil, nil, err
 	}
-	required, postMVP = map[string]bool{}, map[string]bool{}
+	required, unscheduled = map[string]bool{}, map[string]bool{}
 	for _, line := range strings.Split(string(body), "\n") {
 		heading := requirementHeading.FindStringSubmatch(line)
 		if heading == nil {
@@ -39,13 +39,13 @@ func specRequirementIDs(root string) (required map[string]bool, postMVP map[stri
 		if len(ids) == 0 {
 			continue
 		}
-		if strings.Contains(line, "後 MVP") {
-			postMVP[ids[0]] = true
+		if strings.Contains(line, "未排入") {
+			unscheduled[ids[0]] = true
 			continue
 		}
 		required[ids[0]] = true
 	}
-	return required, postMVP, nil
+	return required, unscheduled, nil
 }
 
 func testCorpus(root string) (map[string]bool, string) {
@@ -86,15 +86,15 @@ func requirementTestMatrixProblems(root string) []string {
 	if err != nil {
 		return []string{fmt.Sprintf("requirement-test-matrix: cannot read %s: %v", requirementMatrixPath, err)}
 	}
-	required, postMVP, err := specRequirementIDs(root)
+	required, unscheduled, err := specRequirementIDs(root)
 	if err != nil {
 		return []string{fmt.Sprintf("requirement-test-matrix: cannot read %s: %v", requirementSpecPath, err)}
 	}
 	if len(required) == 0 {
-		return []string{fmt.Sprintf("requirement-test-matrix: %s names no MVP requirement; this check has lost its subject", requirementSpecPath)}
+		return []string{fmt.Sprintf("requirement-test-matrix: %s names no requirement; this check has lost its subject", requirementSpecPath)}
 	}
 	paths, corpus := testCorpus(root)
-	evidence := requirementMatrixEvidence{required: required, postMVP: postMVP, paths: paths, corpus: corpus}
+	evidence := requirementMatrixEvidence{required: required, unscheduled: unscheduled, paths: paths, corpus: corpus}
 
 	var problems []string
 	listed := map[string]int{}
@@ -110,8 +110,8 @@ func requirementTestMatrixProblems(root string) []string {
 }
 
 type requirementMatrixEvidence struct {
-	required, postMVP, paths map[string]bool
-	corpus                   string
+	required, unscheduled, paths map[string]bool
+	corpus                       string
 }
 
 func (e requirementMatrixEvidence) rowProblems(at string, row []string) []string {
@@ -120,9 +120,9 @@ func (e requirementMatrixEvidence) rowProblems(at string, row []string) []string
 	tests, gap := strings.TrimSpace(row[3]), strings.TrimSpace(row[4])
 
 	switch {
-	case e.postMVP[id]:
+	case e.unscheduled[id]:
 		problems = append(problems, fmt.Sprintf(
-			"requirement-test-matrix: %s lists %s, which %s marks 後 MVP; this table is the MVP-required set", at, id, requirementSpecPath))
+			"requirement-test-matrix: %s lists %s, which %s marks 未排入; this table is the required set", at, id, requirementSpecPath))
 	case !e.required[id]:
 		problems = append(problems, fmt.Sprintf(
 			"requirement-test-matrix: %s lists %s, which is not a requirement heading in %s", at, id, requirementSpecPath))
@@ -169,7 +169,7 @@ func matrixCoverageProblems(required map[string]bool, listed map[string]int) []s
 	sort.Strings(missing)
 	for _, id := range missing {
 		problems = append(problems, fmt.Sprintf(
-			"requirement-test-matrix: %s is MVP-required in %s but has no row in %s", id, requirementSpecPath, requirementMatrixPath))
+			"requirement-test-matrix: %s is required in %s but has no row in %s", id, requirementSpecPath, requirementMatrixPath))
 	}
 
 	duplicated := make([]string, 0, len(listed))

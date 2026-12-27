@@ -13,12 +13,11 @@ var docIdentifierScope = []string{
 	agentsMdFile,
 	goalsPlanDoc,
 	"docs/plans/02-specifications-and-acceptance-criteria.md",
-	tallyOwner,
+	workItemsDoc,
 	backlogDoc,
 	"docs/plans/05-pending-rulings.md",
 	"docs/design/system.md",
 	"docs/design/information-architecture.md",
-	"docs/plans/mvp/m5/README.md",
 }
 
 var docIdentifierTrees = []string{

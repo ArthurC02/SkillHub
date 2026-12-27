@@ -29,8 +29,8 @@ var adrCitationExemptions = []struct {
 }{
 	{"a third-party Skill corpus, kept as its authors wrote it", func(r string) bool { return strings.HasPrefix(r, "tools/goldenset/corpus") }},
 	{"a model-written Skill body kept as evidence", func(r string) bool { return strings.HasSuffix(r, ".SKILL.md") }},
-	{"recorded output of a milestone run (transcripts, probes, logs)", func(r string) bool {
-		return strings.HasPrefix(r, "docs/plans/mvp/") && !strings.HasSuffix(r, ".md")
+	{"recorded output of a sandbox acceptance run (transcripts, probes, logs)", func(r string) bool {
+		return strings.HasPrefix(r, "tools/sec009/acceptance/") && !strings.HasSuffix(r, ".md")
 	}},
 	{"a machine-maintained Domain Memory record: a citation carries a content digest that verify-evidence stales the moment the cited line moves, and the audit chain is append-only and hashed", func(r string) bool {
 		return strings.HasPrefix(r, "docs/domain-memory/registry/") ||

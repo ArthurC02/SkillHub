@@ -1,6 +1,6 @@
 # Skill Hub — Coding Agent 導覽
 
-Agent Skill 平台：Catalog、輕鬆創建、私人訂製與公開散布。架構與每條規則的理由在 [ADR 索引](docs/adr/README.md)，實作狀態在 [`01` §10](docs/plans/01-goals-and-plan.md)。
+Agent Skill 平台：Catalog、輕鬆創建、私人訂製與公開散布。架構與每條規則的理由在 [ADR 索引](docs/adr/README.md)，系統目標與邊界在 [`01`](docs/plans/01-goals-and-plan.md)。
 
 ## 先建立心智模型（首次閱讀）
 
@@ -10,15 +10,15 @@ Agent Skill 平台：Catalog、輕鬆創建、私人訂製與公開散布。架�
 
 **系統分工**：Web → Go API／Worker → Python LLM／Sandbox。Go 擁有核心資料、授權與 Run 狀態；Worker 是唯一佇列消費者；能力提供者不碰核心資料庫，模型呼叫走 LiteLLM。
 
-**初讀**：本檔 → [`01`](docs/plans/01-goals-and-plan.md) §3／§6／§10（願景、旅程、邊界）→ [`04`](docs/plans/04-backlog-and-handoffs.md)（缺口）→ [`02`](docs/plans/02-specifications-and-acceptance-criteria.md) §2（名詞）。分清目標、現況、未驗證部分即可停。
+**初讀**：本檔 → [`01`](docs/plans/01-goals-and-plan.md) §3／§6／§10（定位、旅程、入口開關）→ [`04`](docs/plans/04-backlog-and-handoffs.md)（缺口）→ [`02`](docs/plans/02-specifications-and-acceptance-criteria.md) §2（名詞）。分清目標、現況、未驗證部分即可停。
 
-**施工前**讀 [ADR 起步組](docs/adr/README.md#起步閱讀組)、[開發自動化](docs/development/automation.md)與 root → 目標各層 `AGENTS.md`。其餘依[總導覽](docs/README.md)深入；歷史證據不當現況。
+**施工前**讀 [ADR 起步組](docs/adr/README.md#起步閱讀組)、[開發自動化](docs/development/automation.md)與 root → 目標各層 `AGENTS.md`。其餘依[總導覽](docs/README.md)深入。
 
-## 狀態與曝光邊界
+## 狀態與入口邊界
 
-- 狀態只看 [`01` §10](docs/plans/01-goals-and-plan.md) 與 [`04`](docs/plans/04-backlog-and-handoffs.md)，不複寫日期／數字。**程式面收斂≠完成**：M4 部署期驗收（真實節點的沙箱測項）與 M5 完整驗收仍待收齊。
-- **本專案永遠不凍結**：不得以凍結、閘門、日期或「沒有放行」延後修改程式或新增能力；品質靠測試、CI 與突變證明。舊「凍結例外」「第 N 次放行」只是歷史。
-- 沒有工作項依賴受訪者、受測者或法務；生成入口是預設關閉的部署開關，見 `01` §10.2。
+- 做到什麼看程式、契約與[對照表](docs/plans/requirement-test-matrix.md)，還缺什麼只看 [`04`](docs/plans/04-backlog-and-handoffs.md)，不複寫日期／數字。**程式完成≠驗收完成**：沙箱隔離要在真實節點量過才算。
+- 任何時候都可以修改程式、新增能力；品質靠測試、CI 與突變證明。
+- 生成與創作入口是預設關閉的部署開關，見 `01` §10.2。
 
 ## 目錄地圖
 
@@ -29,7 +29,7 @@ Agent Skill 平台：Catalog、輕鬆創建、私人訂製與公開散布。架�
 | `packages/` | 供其他程式 import 的 library；generated 子目錄禁止手改 |
 | `db/` | Migration、query、sqlc 設定與 `query-owners.yaml` |
 | `infra/`、`tools/` | 部署映像；開發／CI／維運（repo 級檢查在 `tools/devctl`） |
-| `docs/plans/` | `01` 目標與里程碑、`02` 規格允收（需求 ID）、`03` 工作清單、`04` 殘項與移交、`05` 待裁定；`mvp/mX/` 是里程碑當時的紀錄 |
+| `docs/plans/` | `01` 目標與邊界、`02` 規格允收（需求 ID）、`03` 未完成工作、`04` 缺口與依賴、`05` 待裁定 |
 | `docs/adr/` | 架構決策，一個主題一份、永遠是現行版本 |
 | `docs/design/` | 前端兩把尺：[system.md](docs/design/system.md) 管一頁之內、[information-architecture.md](docs/design/information-architecture.md) 管頁與頁之間；兩份都有機器測試直接解析 |
 | `docs/development/` | 開發手冊；[runbooks](docs/runbooks/README.md) 管維運 |
@@ -95,7 +95,7 @@ Agent Skill 平台：Catalog、輕鬆創建、私人訂製與公開散布。架�
 
 | 你要做的事 | 先看 |
 | --- | --- |
-| 狀態全貌、里程碑與曝光開關 | [`01` §10](docs/plans/01-goals-and-plan.md) |
+| 系統目標、範圍與入口開關 | [`01`](docs/plans/01-goals-and-plan.md) |
 | 還缺什麼、誰在等誰（殘項總數唯一來源） | [`04`](docs/plans/04-backlog-and-handoffs.md) |
 | 待裁定、我現在要簽什麼 | [`05`](docs/plans/05-pending-rulings.md) |
 | 某功能的允收準則 | [`02`](docs/plans/02-specifications-and-acceptance-criteria.md)（按需求 ID） |
@@ -105,6 +105,6 @@ Agent Skill 平台：Catalog、輕鬆創建、私人訂製與公開散布。架�
 | 已審查的領域事實或已知空白 | [Domain Memory](docs/domain-memory/)；只把 reviewed records 當事實，`reviewed-empty` 代表尚無可依賴的模型 |
 | 派送被停了怎麼判斷與解除 | [p1-dispatch-halt.md](docs/runbooks/p1-dispatch-halt.md) |
 | 畫面該長什麼樣、新畫面放哪個網址 | [system.md](docs/design/system.md) §3、[information-architecture.md](docs/design/information-architecture.md) §0（先過這關再寫） |
-| 部署上線前要做什麼 | [release-checklist](docs/plans/mvp/m4/release-checklist.md) |
+| 部署上線前要做什麼 | [部署檢查表](docs/runbooks/deployment-checklist.md) |
 | 資料保存期限與到期 | [資料保存、到期與封存](docs/adr/README.md#資料保存到期與封存)、[`02` NFR-002](docs/plans/02-specifications-and-acceptance-criteria.md) |
 | 新增、升級或移除一個依賴 | automation.md〈依賴的准入、更新與閘門〉 |

@@ -2,8 +2,8 @@
 
 - 檔案：[download-manifest.schema.json](download-manifest.schema.json)、[packaging-profile.schema.json](packaging-profile.schema.json)、[portable-test-case.schema.json](portable-test-case.schema.json)（皆為 JSON Schema 2020-12，內文英文）＋ [profiles/](profiles/) 三個打包目標的設定實體（§7）
 - 驗證：`python tools/contracts/validate_packaging.py`（驗三份 schema 的 `check_schema`、全部 `examples`、**`profiles/` 的三份實體**、以及 22 個反例必須被擋）
-- CI：`.github/workflows/ci.yml` 的 `contracts-drift` job，比照 M3 為 `contracts/events` 補的那一步（同一個 pinned `jsonschema`）
-- 狀態：契約與打包管線都已落地（`03` 的 `PACK-001`～`009`）。形狀依 [m4/contract-deltas.md](../../docs/plans/mvp/m4/contract-deltas.md) §3 與 [m4/packaging-design.md](../../docs/plans/mvp/m4/packaging-design.md)。
+- CI：`.github/workflows/ci.yml` 的 `contracts-drift` job
+- 狀態：契約與打包管線都已落地（`03` 的 `PACK-001`～`009`）。
 
 ## 1. 為什麼這三份不在 OpenAPI 裡
 
@@ -34,7 +34,7 @@
 
 ## 3. `download-manifest` 的三條界線
 
-這三條是 [contract-deltas.md](../../docs/plans/mvp/m4/contract-deltas.md) §3 點名「必須寫進 schema description」的，全部同時有機器可判定的形式：
+這三條必須寫進 schema description，全部同時有機器可判定的形式：
 
 ### 3.1 `compatibility.behaviour` 是一次量測的紀錄，不是承諾
 
@@ -52,7 +52,7 @@
 
 `source_tier` 的前四個值逐字取自 `skill_versions.license_source`（`0012` ＋ `0014`）；第五個值 `release-declaration` 只出現在取得者的副本：版本沒有授權、發佈者在 Release 宣告了 License（`publication_releases.declared_license`）時寫入，並揭露 `license-from-release-declaration`。它不在 `SKILL.md` 位元組裡、沒經過人工確認，加入時 `schema_version` 進到 `1.3`。[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)定義的第 4 層 `curated-declared` 已定義但不實作，**這裡也不收**。
 
-**這份 schema 不決定哪些 License 可以打包。** 可散布性是 Skill 上的另一道鎖（`skills.redistribution`，三態、預設 `unknown`，見[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)與 [packaging-design.md](../../docs/plans/mvp/m4/packaging-design.md) §4.5），且 `license_status = Confirmed` **明文不得成為放行條件**（`02:CONTENT-002`）。manifest 報告授權證據，閘門拒絕套件——兩件事。
+**這份 schema 不決定哪些 License 可以打包。** 可散布性是 Skill 上的另一道鎖（`skills.redistribution`，三態、預設 `unknown`，見[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)），且 `license_status = Confirmed` **明文不得成為放行條件**（`02:CONTENT-002`）。manifest 報告授權證據，閘門拒絕套件——兩件事。
 
 ### 3.3 `manifest_hash` 不含 manifest 自身，也不含任何 zip metadata
 
@@ -60,9 +60,9 @@
 
 排除 zip metadata（entry 順序、mtime、外部屬性、壓縮方式、extra field）是因為它們會在內容沒動的情況下讓位元組改變；排除 `skillhub-manifest.json` 自身是因為 manifest 帶著這個 hash，而且帶著 `packaged_at`——把它算進去會讓兩次位元組相同的打包得出不同的雜湊，正好抹掉這個欄位存在的理由。
 
-兩個雜湊各答一個問題（[packaging-design.md](../../docs/plans/mvp/m4/packaging-design.md) §2.4、[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)）：`artifacts.content_hash` 答「這個檔案是不是那個檔案」，`manifest_hash` 答「兩次打包的**內容**是不是一樣」。可重現性的範圍是**同一個打包器版本內**，這正是 manifest 要記 `packager_version` 的理由。
+兩個雜湊各答一個問題（[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)）：`artifacts.content_hash` 答「這個檔案是不是那個檔案」，`manifest_hash` 答「兩次打包的**內容**是不是一樣」。可重現性的範圍是**同一個打包器版本內**，這正是 manifest 要記 `packager_version` 的理由。
 
-**manifest 不是簽章，也不是背書**：MVP 不簽章，雜湊是使用者可自行重算的事實，不是平台對內容安全或未被竄改的保證；撤銷只到「停止再發」，已下載的副本無法作廢。schema 的根層 description 逐字寫了這一條。
+**manifest 不是簽章，也不是背書**：平台不簽章，雜湊是使用者可自行重算的事實，不是平台對內容安全或未被竄改的保證；撤銷只到「停止再發」，已下載的副本無法作廢。schema 的根層 description 逐字寫了這一條。
 
 `manifestHashInput` 的 path key 另外套用與 zip entry 相同的逃逸規則（無開頭斜線、無 `..` 區段、無磁碟機代號、無反斜線）。這層檢查在匯入端不存在，因為平台從不解壓到磁碟；**使用者會解壓**，所以它在匯出端第一次成為必要。
 
@@ -75,7 +75,7 @@
 
 兩個 Profile 的安裝路徑實際相同，差別在**使用者層 vs 工作目錄層**與驗證方式（PDM-008 v4 依實測釐清），`known_limitations` 必須把這件事講清楚，否則使用者會以為是重複選項。
 
-`mcp_config` 是型別佔位、恆為 null：遠端 MCP 已移出 MVP 首發，同 `TRACE-003` 的 `mcp_call` 與 `EVAL-008` 的既有做法。
+`mcp_config` 是型別佔位、恆為 null：遠端 MCP 未排入，同 `TRACE-003` 的 `mcp_call` 與 `EVAL-008` 的既有做法。
 
 ## 5. 版本演進規則
 
@@ -95,7 +95,7 @@
 
 **版本宣告的規則**：產生者宣告的是它「照哪一版契約寫」；只寫舊欄位的產生者繼續宣告舊版本是正確的，而舊版本的實例必然是新 minor 的合法實例。消費端接受任何 `1.x`。
 
-**`manifest_hash` 的語意一旦有第一個 Download Artifact 存在就不能再改**（[packaging-design.md](../../docs/plans/mvp/m4/packaging-design.md) §2.4）。改它是 major，而且是需要 ADR 的那一種。
+**`manifest_hash` 的語意一旦有第一個 Download Artifact 存在就不能再改**。改它是 major，而且是需要 ADR 的那一種。
 
 **值域鏡像**：`license.source_tier` 是 `skill_versions.license_source` CHECK 的複本（加上 `release-declaration`，它的定義是 `publication_releases.declared_license` 的 CHECK），`compatibility.capability`／`behaviour` 是 `skill_runtime_compatibility` 兩欄 CHECK 的複本，`origin.improvement.suggestions[].category` 是 `evaluation_suggestions.category` CHECK 的複本。**DB 是定義，這裡是複本**；改 DB 的 CHECK 必須同步這裡，並依上述規則判定是 minor 還是 major。
 
@@ -139,11 +139,11 @@
 
 三個值都不是預留的。判準只有一條：**Skill Hub 有沒有在這個 Agent 上量過「Skill 被發現並啟用」**。
 
-- **`claude-agent-sdk` ＝ `verified`**：有實測。`infra/images/runtime-agent-sdk/UPGRADES.md` 的 `2026.08-3` 一節（單一真實 Run，套件掛在 `<cwd>/.claude/skills/`，`skill_activation` 事件 ＋套件內腳本真的執行），加上 M2 基準的 45/45（[`m2/content-baseline-report.md`](../../docs/plans/mvp/m2/content-baseline-report.md) §12／§13）。
-- **`claude-code` ＝ `unverified`**：**沒有人把一個 Skill Hub 套件放進 `~/.claude/skills/` 跑過**。路徑取自 Claude Code 官方文件、底層發現機制與上面那次實測同源，但兩者都不等於做過——`PACK-009`「依說明安裝」的最後一哩本來就記為人的動作（[m4/README](../../docs/plans/mvp/m4/README.md) §9）。做完並落檔即改為 `verified`，**在那之前不改**（`PACK-008`）。
+- **`claude-agent-sdk` ＝ `verified`**：有實測。`infra/images/runtime-agent-sdk/UPGRADES.md` 的 `2026.08-3` 一節（單一真實 Run，套件掛在 `<cwd>/.claude/skills/`，`skill_activation` 事件 ＋套件內腳本真的執行），加上基準的 45/45。
+- **`claude-code` ＝ `unverified`**：**沒有人把一個 Skill Hub 套件放進 `~/.claude/skills/` 跑過**。路徑取自 Claude Code 官方文件、底層發現機制與上面那次實測同源，但兩者都不等於做過——`PACK-009`「依說明安裝」的最後一哩本來就記為人的動作。做完並落檔即改為 `verified`，**在那之前不改**（`PACK-008`）。
 - **`standard` ＝ `unverified`**：它不指名任何 Agent，格式有效不等於裝得起來（[打包、授權溯源與散布](../../docs/adr/README.md#打包授權溯源與散布)「不得因格式驗證通過而暗示裝得起來」的規則）。它的驗證走 `verification_steps`（重新匯入得同一個 `content_hash`），不走 Prompt。
 
-**因此 PDM-008 對外的「2 個已驗證安裝 Profile」目前只成立 1 個**，差的那一項是一次本機安裝，不是程式。這一列記在 [m4/README §13](../../docs/plans/mvp/m4/README.md#13-第-3-批前半的交付紀錄profile-內容與可散布性回填)。
+**因此 PDM-008 對外的「2 個已驗證安裝 Profile」目前只成立 1 個**，差的那一項是一次本機安裝，不是程式。
 
 ### 7.2 兩個 Profile 的路徑相同，差別必須寫在 `known_limitations` 裡
 

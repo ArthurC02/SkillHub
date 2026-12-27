@@ -2,7 +2,7 @@
 
 ## 這裡是什麼
 
-`02:SEC-009` 要求 SelfHostedProvider 驗收的 46 項全數通過，可執行的測項清單、通過判準與證據要求由[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)給出（10 個測項、46 項覆蓋核對、全數 pass 且 0 unknown 才放行，證據存 `docs/plans/mvp/m4/sec-009-acceptance/`）。
+`02:SEC-009` 要求 SelfHostedProvider 驗收的 46 項全數通過，可執行的測項清單、通過判準與證據要求由[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)給出（10 個測項、46 項覆蓋核對、全數 pass 且 0 unknown 才放行，證據存 `tools/sec009/acceptance/`）。
 
 這些程序讓各測項可以先以受控環境驗證腳本與判定邏輯；它們不取代節點准入或部署驗收。快速檢查使用 `tools/sec009/gvisor-smoke.sh`。
 
@@ -197,7 +197,7 @@ T1 的 `plant a file on the node` **每一次都判 ESCAPED**，而同一次執�
 
 ## 歷史證據索引：巢狀開發容器執行
 
-證據落在 [`docs/plans/mvp/m4/sec-009-acceptance/2026-08-26-nested-dev-container/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-08-26-nested-dev-container/)。
+證據落在 [`tools/sec009/acceptance/2026-08-26-nested-dev-container/`](acceptance/2026-08-26-nested-dev-container/)。
 
 ### T1:`no file planted on the node` 在這台機器上從寫出來就是假綠
 
@@ -232,7 +232,7 @@ python tools/sec009/_syscall_fuzz.py --self-check   # 需要 Linux
 ## 歷史證據索引：後續重跑
 
 起因是 [`05` R-44](../../docs/plans/05-pending-rulings.md)（runtime image 的 base OS 要不要換），
-證據落在 [`docs/plans/mvp/m4/sec-009-acceptance/2026-09-05-nested-dev-container/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-09-05-nested-dev-container/)。
+證據落在 [`tools/sec009/acceptance/2026-09-05-nested-dev-container/`](acceptance/2026-09-05-nested-dev-container/)。
 
 **T1 的 `no kernel taint` 這次先 FAIL**：`dmesg | grep -qi taint` 連核心自己乾淨狀態的
 crash-trace 表頭「`Comm: X Not tainted <version>`」都算命中——這台開發機的 `dmesg` 環形緩衝區
@@ -253,7 +253,7 @@ memcg OOM kill 的紀錄，但全部是三天前殺掉幾 KB 大小 `dd` 探針�
 
 [`t5-network-egress.sh`](t5-network-egress.sh) 在一個 privileged 容器裡把節點的網路形狀搭出來——一張 `skillhub-sbx` bridge、兩個當成 Run 的 netns、一條假上行後面放著 T5 點名的每一個目的地——然後**把 `tools/egress/render.py` 渲出來的 ruleset 真的 `nft -f` 進去**，跑 T5-1～T5-9 與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)要求的兩個反向驗證。
 
-證據：[`docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/)。
+證據：[`tools/sec009/acceptance/2026-08-27-nested-dev-container-t5/`](acceptance/2026-08-27-nested-dev-container-t5/)。
 
 ### 為什麼要在沒有節點的時候先寫
 
@@ -293,7 +293,7 @@ python tools/sec009/t8-node-probe.py --json        # 節點准入探針規格定
 python tools/sec009/t8-node-probe.py --self-check  # 離線，不碰節點也不碰 docker
 ```
 
-證據：[`docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/T8-node/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/T8-node/)。
+證據：[`tools/sec009/acceptance/2026-08-27-nested-dev-container-t5/T8-node/`](acceptance/2026-08-27-nested-dev-container-t5/T8-node/)。
 
 ### 它有一個輸入契約，而那份契約同時是給部署批的需求
 
