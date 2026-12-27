@@ -533,7 +533,7 @@ Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。
 
 ### 模型閘道
 
-[`gateway/`](gateway/) 直接採用釘定 digest 的 LiteLLM 穩定映像，不加修補層；安全更新靠換 digest。上游尚未收進修補、而掃描已阻擋時，才在這份 Dockerfile 補上修補層，上游收進後移除。安全更新依[依賴治理](../../docs/adr/README.md#開發自動化與依賴治理)不受一般冷卻期限制。
+[`gateway/`](gateway/) 直接採用釘定 digest 的 LiteLLM 穩定映像，不加修補層；安全更新靠換 digest。上游映像以非 root 帳號（UID 65532）執行，掛載的設定檔與所在目錄必須讓它讀得到。上游尚未收進修補、而掃描已阻擋時，才在這份 Dockerfile 補上修補層，上游收進後移除。安全更新依[依賴治理](../../docs/adr/README.md#開發自動化與依賴治理)不受一般冷卻期限制。
 
 開發 Compose 直接建置相同來源；正式 Compose 只接受同一 release 的已發佈 digest。免費協定驗證自行建置並使用不可變 ID，驗證 Go 的授權、預算、撤銷、搜尋攔截與費用紀錄；映像發佈必須等該 job 成功。每次 Image Scan 都阻擋映像可修的 Critical／High。這些不代替正式供應商、TLS 或真實節點驗收。
 

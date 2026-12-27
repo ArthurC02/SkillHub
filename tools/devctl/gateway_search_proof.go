@@ -44,6 +44,9 @@ func gatewaySearchProof(root string, args []string, out io.Writer) (resultErr er
 	if err != nil {
 		return err
 	}
+	if err := os.Chmod(dir, executableMode); err != nil {
+		return err
+	}
 	p := &searchProof{root: root, dir: dir, out: out, network: "skillhub-search-proof-" + filepath.Base(dir)}
 	fmt.Fprintln(out, "evidence:", dir)
 	defer func() { resultErr = errors.Join(resultErr, p.clean()) }()
@@ -88,7 +91,7 @@ func (p *searchProof) prepare() error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(p.dir, "production-config.yaml"), config, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.dir, "production-config.yaml"), config, dataFileMode); err != nil {
 		return err
 	}
 	convert := `import json,yaml;print(json.dumps(yaml.safe_load(open('/proof/production-config.yaml'))))`
@@ -100,7 +103,7 @@ func (p *searchProof) prepare() error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(p.dir, "gateway-config.yaml"), configJSON, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.dir, "gateway-config.yaml"), configJSON, dataFileMode); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(p.dir, "native-search-coverage.json"), coverage, 0o600); err != nil {
