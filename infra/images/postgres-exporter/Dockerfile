@@ -9,7 +9,7 @@ WORKDIR /build
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod init skillhub.internal/postgres-exporter-build \
     && go get github.com/prometheus-community/postgres_exporter/cmd/postgres_exporter@v$EXPORTER_VERSION \
-        golang.org/x/net@v0.62.0 golang.org/x/crypto@v0.59.0 golang.org/x/text@v0.44.0 golang.org/x/sys@v0.50.0 \
+        golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.60.0 golang.org/x/text@v0.44.0 golang.org/x/sys@v0.50.0 \
     && go mod download -json github.com/prometheus-community/postgres_exporter@v$EXPORTER_VERSION > /tmp/source.json \
     && grep -Fq '"Hash": "'"$EXPORTER_COMMIT"'"' /tmp/source.json \
     && grep -Fq '"Sum": "'"$EXPORTER_SUM"'"' /tmp/source.json \

@@ -8,7 +8,7 @@ RUN git init -q . \
     && git fetch -q --depth 1 https://github.com/wal-g/wal-g "$WALG_COMMIT" \
     && git checkout -q FETCH_HEAD
 RUN --mount=type=cache,target=/go/pkg/mod \
-    go get google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.59.0 golang.org/x/net@v0.62.0 \
+    go get google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.60.0 golang.org/x/net@v0.64.0 \
         go.opentelemetry.io/otel/sdk@v1.45.0 github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/wal-g ./main/pg
@@ -26,6 +26,8 @@ FROM pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 openssl libssl3 \
         perl-base perl libperl5.36 perl-modules-5.36 libsasl2-2 libsasl2-modules-db apt libapt-pkg6.0 \
+        zlib1g login passwd libpam-modules libpam-modules-bin libpam-runtime libpam0g \
+        libc-bin libc-l10n libc6 locales bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=wal-g /out/wal-g /out/gosu /usr/local/bin/

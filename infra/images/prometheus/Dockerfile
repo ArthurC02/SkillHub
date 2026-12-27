@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     && tar --no-same-owner -xzf /tmp/ui.tar.gz -C "$source_dir/web/ui" \
     && (cd "$source_dir" && bash scripts/compress_assets.sh) \
     && test -s "$source_dir/web/ui/embed.go" \
-    && go get github.com/prometheus/prometheus@v$PROMETHEUS_MODULE_VERSION golang.org/x/net@v0.62.0 \
+    && go get github.com/prometheus/prometheus@v$PROMETHEUS_MODULE_VERSION golang.org/x/net@v0.64.0 \
     && CGO_ENABLED=0 go build -mod=mod -tags=netgo,builtinassets -p 2 -trimpath -buildvcs=false \
         -ldflags="-s -w -X github.com/prometheus/common/version.Version=$PROMETHEUS_VERSION -X github.com/prometheus/common/version.Revision=$PROMETHEUS_COMMIT -X github.com/prometheus/common/version.Branch=HEAD" \
         -o /out/prometheus github.com/prometheus/prometheus/cmd/prometheus \
@@ -38,7 +38,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     && cp -a "$source_dir" /tmp/prometheus-tests \
     && chmod -R u+w /tmp/prometheus-tests \
     && (cd /tmp/prometheus-tests \
-        && go get golang.org/x/net@v0.62.0 \
+        && go get golang.org/x/net@v0.64.0 \
         && { status=0; env -u OTEL_EXPORTER_OTLP_TRACES_ENDPOINT go test -mod=mod -tags=netgo,builtinassets -json -count=1 -p 2 ./... >/tmp/test-results.jsonl 2>/tmp/test-stderr.log || status=$?; \
             cat /tmp/test-stderr.log >&2; python3 /tmp/summarize-tests.py /tmp/test-results.jsonl "$status"; }) \
     && rm "$source_dir/web/ui/embed.go" \

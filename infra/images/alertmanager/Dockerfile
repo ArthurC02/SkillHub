@@ -11,7 +11,7 @@ COPY prepare-tests.py /fixture/
 RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     go mod init skillhub.internal/alertmanager-build \
     && go get github.com/prometheus/alertmanager@v$ALERTMANAGER_VERSION \
-        golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.20.2 \
+        golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
     && go mod download -json github.com/prometheus/alertmanager@v$ALERTMANAGER_VERSION > /tmp/source.json \
     && grep -Fq '"Hash": "'"$ALERTMANAGER_COMMIT"'"' /tmp/source.json \
     && grep -Fq '"Sum": "'"$ALERTMANAGER_SUM"'"' /tmp/source.json \

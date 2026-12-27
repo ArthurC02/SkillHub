@@ -34,5 +34,5 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
         -ldflags="-s -w -X github.com/seaweedfs/seaweedfs/weed/util/version.COMMIT=984eac6a7" \
         -o /out/weed github.com/seaweedfs/seaweedfs/weed
 FROM chrislusf/seaweedfs:4.52@sha256:57877e32bb90073b37dc109b438ba66e84fd5ed9ced5f5c04f56444ef243ce59
-RUN apk add --no-cache --upgrade 'zlib>=1.4-r0'
+RUN apk add --no-cache --upgrade 'zlib>=1.4-r0' 'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 COPY --from=builder /out/weed /usr/bin/weed
