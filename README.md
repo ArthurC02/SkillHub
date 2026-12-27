@@ -164,6 +164,9 @@ A green local check is evidence about this machine, not proof of hosted CI or pr
 
 ## Documentation
 
+New here? Read the mental-model section at the top of [`AGENTS.md`](AGENTS.md) first (about five minutes), then use the [documentation map](docs/README.md): it says what each kind of document can and cannot prove, and routes you by question.
+
+- [Documentation map](docs/README.md)
 - [Product plan and current milestone status](docs/plans/01-goals-and-plan.md)
 - [Specifications and acceptance criteria](docs/plans/02-specifications-and-acceptance-criteria.md)
 - [Architecture decisions](docs/adr/README.md)

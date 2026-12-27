@@ -152,7 +152,6 @@ func TestBaselineTallyReadsTheLiveGateDocuments(t *testing.T) {
 		"docs/plans/mvp/m4/README.md",
 		"docs/plans/mvp/m4/beta-design.md",
 		"docs/plans/mvp/m4/release-checklist.md",
-		"docs/plans/mvp/m4/pdm-009-beta-proposal.md",
 	} {
 		found := false
 		for _, quoter := range baselineQuoters {
@@ -161,7 +160,7 @@ func TestBaselineTallyReadsTheLiveGateDocuments(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("%s states the gate threshold a person reads before opening the beta, and is not among the quoters", want)
+			t.Errorf("%s states the gate threshold a person reads before deploying, and is not among the quoters", want)
 		}
 	}
 }

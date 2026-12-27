@@ -1,6 +1,6 @@
 # CONTENT-003／004：首批 Skill 正式候選清單與 License 合規總表
 
-- 狀態：**正式交付（CONTENT-003 候選清單、CONTENT-004 來源與 License 檢查）**。工作項目勾選留待負責人。
+- 狀態：**正式交付（CONTENT-003 候選清單、CONTENT-004 來源與 License 檢查）**。CONTENT-004 已依 §5.2 的處置勾選；CONTENT-003 的勾選條件見 `03`。
 - 查核日：**2026-08-15**（本文件所有 URL、commit SHA、License 判定均以此日觀測為準）
 - **2026-08-15 修訂（`documents` 精選補足）**：依 §7 缺口 1 的補足路徑實地量測後
   - **路徑 2（`the3ma/course-quiz-builder`）不通過**，④⑥ 兩項皆 fail，詳見 §6.2；
@@ -29,7 +29,7 @@
 | `data` | 4–6 | **6** | ✅ | 8–12 | **25** | ✅ 超額 |
 | **合計** | 12–18 | **15** | ✅ 落在區間內 | 24–36 | **45** | ✅ |
 
-**一句話結論：三類的「已索引」與「精選」數量目標全部達標。** `documents` 精選原短少 1 個，已由 `excel-format` 於 2026-08-15 補足（§9）；**剩下的實質風險不是數量而是 §5.2 的法務判定**——若 `anthropics/skills` 的 4 個 source-available Skill 連索引都不成立，`documents` 已索引由 10 掉到 6，跌破下限（§7 缺口 2）。
+**一句話結論：三類的「已索引」與「精選」數量目標全部達標。** `documents` 精選原短少 1 個，已由 `excel-format` 於 2026-08-15 補足（§9）；**剩下的實質風險不是數量而是 §5.2 的授權受限處置**——`anthropics/skills` 的 4 個 source-available Skill 只做「授權受限展示」（索引與展示摘要、不產生 Download Artifact），`documents` 精選 4 個全是 MIT，不受影響（§7 缺口 2）。
 
 來源多樣性（PDM-011 golden query set 的跨 repo 抽樣前提）：**9 個獨立來源 repo**，較 M0 的 7 個增加 2 個，且 `documents`／`writing` 首次各自擁有 2 個以上獨立來源，不再單押 `anthropics/skills`。
 
@@ -163,7 +163,7 @@
 | 4 | `excel-format` | YuYY2004/excel-skills | `c15e51e2` | MIT | **curated** | 見 §2.1 D-4。~~原記「全文約 1,600–1,800 行、④不過」~~ **該量測有誤，2026-08-15 實測 262 行／168 行內嵌 Python，④ 機械項通過**（§9） |
 | 5 | `document-format-skills` | [KaguraNanaga/document-format-skills](https://github.com/KaguraNanaga/document-format-skills) | `cbdd11249b6d8925a2ca6ff83f3a82201023962c` | MIT（實查 `LICENSE`） | indexed | ❌ ④不過：`scripts/` 下 9 個 Python 檔，僅 `process.py` 即約 290 行，合計遠超上限。⚠️ 選用依賴 `pywin32`（Windows-only，`.doc`／`.wps` 轉檔）不在白名單，該路徑在 Runtime Image 內不可用；核心 `.docx` 路徑只需 `python-docx` ✅。中國國標 GB/T 9704-2012 導向 |
 | 6 | `course-quiz-builder` | [the3ma/course-quiz-builder](https://github.com/the3ma/course-quiz-builder) | `e2ac75e52a9a8214b656d9da1a505a2c74116225` | MIT（實查 `LICENSE`） | indexed | Node.js、**零 npm 依賴**（僅 `node:` 內建），Node ≥18 ✅（Image 為 Node 22）。**2026-08-15 完成量測：④⑥ 兩項確定 fail，維持 indexed、不列精選**，詳見 §6.2 與 §9.2 |
-| 7 | `docx` | anthropics/skills | `f6656c12` | **Source-available**（Anthropic 服務條款） | indexed | ❌ ①不過，見 §5.2 的升級告警 |
+| 7 | `docx` | anthropics/skills | `f6656c12` | **Source-available**（Anthropic 服務條款） | indexed | ❌ ①不過，見 §5.2 的處置 |
 | 8 | `pdf` | anthropics/skills | `f6656c12` | Source-available | indexed | 同上 |
 | 9 | `pptx` | anthropics/skills | `f6656c12` | Source-available | indexed | 同上 |
 | 10 | `xlsx` | anthropics/skills | `f6656c12` | Source-available | indexed | 同上；依類別邊界原則歸 `documents`（建立／格式化），非 `data` |
@@ -288,18 +288,21 @@
 
 **統計：9 個 repo 可再散布（MIT 8、Apache-2.0 1），1 個 repo 的 4 個 Skill 為 source-available、不可再散布。**
 
-### 5.2 ⚠️ 升級告警：`anthropics/skills` 的 source-available 條款比 PDM-002 假設的更嚴格
+### 5.2 ⚠️ `anthropics/skills` 的 source-available 條款比 PDM-002 假設的更嚴格
 
 PDM-002 風險表的統一政策為「**索引與平台內試跑照常（在平台上執行不等於再散布），但一律不產出任何 Download Artifact**」。
 
 本次實查 `skills/docx/LICENSE.txt` 的**完整條款**後發現，該授權除禁止「distributing, sublicensing, or transferring these materials to any third party」外，**同時禁止「extracting, copying, creating derivative works, or reproducing the materials outside the Services」**。
 
-**「reproducing … outside the Services」的字面範圍可能涵蓋「Skill Hub 在自己的資料庫與物件儲存中保存一份內容快照」**——而 INGEST-004／精選標準第 2 項（保存內容雜湊與快照）正是平台匯入的必要動作。若此解讀成立，**這 4 個 Skill 連「已索引」都不成立，只能停在「外部結果」層（僅存 URL 與 metadata，不存內容）**。
+**「reproducing … outside the Services」的字面範圍可能涵蓋「Skill Hub 在自己的資料庫與物件儲存中保存一份內容快照」**——而 INGEST-004／精選標準第 2 項（保存內容雜湊與快照）正是平台匯入的必要動作。
 
-- **這是法律解釋問題，不是架構問題，本文件不作判定。**
-- **2026-08-16 回填**：四種平台行為（索引／展示／沙箱試跑／打包下載，另加 LLM 增強產出）的逐項風險評估與處置提案已寫成 [governance/anthropic-sa-license-memo.md](../governance/anthropic-sa-license-memo.md)。**該備忘同樣不是法律意見、不作終判**，只把選項與代價攤開；終判仍在負責人與法務。
-- **建議動作**：負責人與法務就以下兩點確認後回填 PDM-002 風險表：(a) 平台保存內容快照是否構成 "reproducing outside the Services"；(b) 若構成，`documents` 類別的 4 個官方 Skill 應降級為第三層「外部結果」（僅索引 metadata 與連結）。
-- **對數量目標的影響**：若降級，`documents` 的已索引從 10 掉到 **6**，**低於 8–12 下限**，必須另補 2–6 個 OSI 候選。**精選 4 個（D-1～D-4）全部是 MIT，不受此判定影響**——2026-08-15 補足缺口 1 後，這條風險只剩在「已索引」層。§7 的補足路徑 3（`w95` 的 39 個自製 skill）因此保留為此判定的備援池。
+**處置（採保守預設，不等待任何外部判定）：這 4 個 Skill 一律走「授權受限展示」**——
+
+- 只索引與展示摘要，不重現套件內容、不產出 Download Artifact、不進打包（`SEC-011`、`SEC-007` 第 4 條）；
+- 其餘 10 個 repo 中授權為 MIT／Apache-2.0 者不受影響；
+- 放寬此政策需負責人明確確認。
+
+**對數量目標的影響**：`documents` 已索引維持 10，精選 4 個（D-1～D-4）全部是 MIT。§7 的補足路徑 3（`w95` 的 39 個自製 skill）保留為授權政策日後收緊時的備援池。
 
 ### 5.3 衍生關係的頭號地雷：**「宣稱 MIT 的 Anthropic source-available 衍生物」**
 
@@ -343,7 +346,7 @@ PDM-002 風險表的統一政策為「**索引與平台內試跑照常（在平�
 | [appautomaton/document-SKILLs](https://github.com/appautomaton/document-SKILLs) | 145★ | 根目錄 `LICENSE` 為 MIT | README 明文：「MIT license, **based on Anthropic's official skills**」。其 `docx`／`pdf`／`pptx`／`xlsx` 四個目錄即 `anthropics/skills` 的 source-available 內容，**該授權明文禁止建立衍生作品與再散布**，作者無權以 MIT 轉授。**另**：系統依賴 `pandoc`／`poppler-utils`／`tesseract-ocr`／`qpdf`／`libreoffice`，且以 `uv` + PEP 723 在執行期解析依賴 | **①**（授權來源不成立）、**⑥**（系統依賴全不在 PDM-004 Image 內，且執行期安裝被禁止） |
 | [w95/awesome-claude-corporate-skills](https://github.com/w95/awesome-claude-corporate-skills)（`78dbc7c7...`） | 156★ | 根目錄 `LICENSE` 為 MIT | `INDEX.md` 自述 166 個 skill 來自五個來源：Anthropic Financial Services Plugins 51、Anthropic Knowledge Work Plugins 41、自製 39、社群 27、**Anthropic Official 8**。其 `13-document-processing` 的 `docx`／`pdf`／`pptx`／`xlsx` 明確標為 "Anthropic Official"。**100/166 為 Anthropic 來源，整包以 MIT 再授權的基礎不成立** | **①** |
 
-> **對 `w95` 的保留意見**：其中 39 個「自製」skill 的 MIT 宣稱本身可能成立，`07-Operations`（`sop-builder`、`project-status-report`、`incident-postmortem`）與 `03-HR`（`job-description-writer`、`employee-handbook-builder`）等與 `documents`／`writing` 高度相關。**但每一個都需逐一確認來源歸屬**，成本高且結果不確定。列為**條件候選，不計入本次數量**；若 §5.2 的法務判定導致 `documents` 供給塌陷，這是第一個應回頭挖掘的池子。
+> **對 `w95` 的保留意見**：其中 39 個「自製」skill 的 MIT 宣稱本身可能成立，`07-Operations`（`sop-builder`、`project-status-report`、`incident-postmortem`）與 `03-HR`（`job-description-writer`、`employee-handbook-builder`）等與 `documents`／`writing` 高度相關。**但每一個都需逐一確認來源歸屬**，成本高且結果不確定。列為**條件候選，不計入本次數量**；若 §5.2 的授權處置日後收緊而導致 `documents` 供給塌陷，這是第一個應回頭挖掘的池子。
 
 ### 6.2 依賴或外網不過
 
@@ -380,11 +383,11 @@ PDM-002 風險表的統一政策為「**索引與平台內試跑照常（在平�
 
 1. **（最低成本）複審 `YuYY2004/excel-skills` 剩餘的格式化類 Skill。** → **✅ 缺口由此關閉，且不需要上游 PR。** 原記錄的「`excel-format` SKILL.md 全文約 1,600–1,800 行」是**量測錯誤**；在 pin 的 commit 上實測為 **262 行／9,839 bytes**，內嵌 Python 168 行，④ 的機械項全數通過。`excel-format` 直接升為精選 **D-4**。
 2. **量測 `the3ma/course-quiz-builder` 的 `.mjs` 行數，並確認 `publish-pages.mjs`／`browser-check.mjs` 可被排除。** → **❌ 不通過。** `browser-check.mjs` 確實可排除，但 `publish-pages.mjs`（768 行、需 GitHub API 外網與 Token）是 SKILL.md Pipeline 的第 7 步、`selftest.mjs`（341 行、用 `new Function()`）是硬規則 2 的強制閘門，**兩者都不可排除**，④⑥ 皆 fail。維持 indexed，記入 §6.2。
-3. **（最高成本）挖掘 `w95/...` 的 39 個自製 skill**，逐一確認來源歸屬（§6.1 保留意見）。→ **未執行，也不需要執行**（路徑 1 已達標）。**保留為 §5.2 法務判定的備援池**。
+3. **（最高成本）挖掘 `w95/...` 的 39 個自製 skill**，逐一確認來源歸屬（§6.1 保留意見）。→ **未執行，也不需要執行**（路徑 1 已達標）。**保留為 §5.2 授權政策日後收緊時的備援池**。
 
-### 缺口 2：§5.2 的法務判定未完成，`documents` 的已索引數有塌陷風險
+### 缺口 2：§5.2 授權受限處置下的 `documents` 供給
 
-若 `anthropics/skills` 的 4 個 source-available Skill 因「reproducing outside the Services」條款被判定連索引都不可，`documents` 已索引由 10 → **6**，跌破下限。**缺口 1 關閉後，這是本文件唯一剩下的高優先未決事項**；補足路徑 3（`w95` 的 39 個自製 skill）是其備援池，另一條低成本方向是複查 §8 列出的 `danielrosehill` 13 個與 `YuYY2004` 2 個未複查 Skill 中是否有可歸 `documents` 者。
+§5.2 採「授權受限展示」，4 個 source-available Skill 維持已索引，`documents` 已索引維持 10。若政策日後收緊到連索引都不可，已索引由 10 → **6**，跌破下限；補足路徑 3（`w95` 的 39 個自製 skill）是其備援池，另一條低成本方向是複查 §8 列出的 `danielrosehill` 13 個與 `YuYY2004` 2 個未複查 Skill 中是否有可歸 `documents` 者。**本缺口已有處置，不再是未決事項。**
 
 ### 建議 3：PDM-004 是否為 Node 建立第三方套件白名單
 

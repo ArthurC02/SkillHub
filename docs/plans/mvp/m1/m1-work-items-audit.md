@@ -1,5 +1,7 @@
 # M1 工作項對帳（`03-work-items.md` 第 4～8 節）
 
+> 本文件是 2026-08-15 的對帳快照；其後的勾選與處置以 [`03`](../../03-work-items.md) 為準。
+
 - 日期：**2026-08-15**（第一次對帳）／**2026-08-15 第二次對帳，範圍僅 §7 DISC**
 - 基準 commit：第一次 **`9ab422b`**（`Fix the four M1 import-report platform bugs and widen CONTENT-006 scanning`）；§7 DISC 的判定已於 **DISC-003 篩選器落地後重做**，見 §5 開頭的說明
 - 第二次對帳只重驗 §7 DISC。**§2／§3／§4／§6（CONTENT／CORE／INGEST／WS）維持第一次對帳的判定**，其基準仍是 `9ab422b`，其中提到的 DISC 現況已被 §5 取代
@@ -36,9 +38,9 @@
 | CONTENT-001 收錄政策 | 先前已勾 | [PDM-002 定案](../m0/pdm-proposals.md)（三層收錄政策＋九項精選檢查表） | — |
 | CONTENT-002 來源可信度／License／衍生關係呈現規則 | 先前已勾 | 同上；`services/platform/internal/catalog/trust.go`（`SourceTrust`／`LicenseStatus`／`DerivationBadge`）＋ `trust_test.go` 三個測試 | ⚠️ `trust.go` **目前沒有任何 handler 引用**，是純顯示詞彙。規則已定義，尚未接線 |
 | CONTENT-003 首批候選清單 | **部分完成** | [curated-skill-list.md](../content/curated-skill-list.md)、`tools/content/seed-skills.json`（45 筆）。**2026-08-15 補足後三類數量目標全部達標**（`documents` 精選 3→4，見該文件 §9） | **不勾。** 九項檢查的 ⑤⑦⑧ 對全部 45 筆仍為 `pending`，⑤⑦⑧ 分別由 CONTENT-006／005／007＋008 承接；該文件 §3 已自訂「四者全數完成前不得勾選」。**數量缺口已關閉，品質檢查缺口未關閉** |
-| CONTENT-004 來源及 License 檢查 | **部分完成** | curated-skill-list.md §5，11 個 repo 逐一實查 `LICENSE` 檔案內容 | **不勾。** §5.2 的法務判定未完成：`anthropics/skills` 的 "reproducing … outside the Services" 條款是否禁止平台保存內容快照。若禁止，`documents` 已索引 10→6 跌破下限 |
+| CONTENT-004 來源及 License 檢查 | **部分完成** | curated-skill-list.md §5，11 個 repo 逐一實查 `LICENSE` 檔案內容 | **不勾。** §5.2 的 source-available 條款處置未定（當時狀態；現況以 `03` 為準）：`anthropics/skills` 的 "reproducing … outside the Services" 條款是否禁止平台保存內容快照。若禁止，`documents` 已索引 10→6 跌破下限 |
 | CONTENT-005 白話摘要 | 未動 | — | 無任何摘要產出。⚠️ 注意 `services/llm` 的 `/v1/enrich-skill` 是**索引時**的機器增強，不等於本項要求的人可讀策展摘要 |
-| CONTENT-006 規格及靜態掃描 | 未動 | — | [import-report.md §8](import-report.md) 已列出三個待決事項作為輸入（授權顯示的事實來源、是否延伸掃描 SKILL.md 內嵌程式、anthropic-sa 4 筆的法務判定） |
+| CONTENT-006 規格及靜態掃描 | 未動 | — | [import-report.md §8](import-report.md) 已列出三個待決事項作為輸入（授權顯示的事實來源、是否延伸掃描 SKILL.md 內嵌程式、anthropic-sa 4 筆的授權處置） |
 | CONTENT-007 範例資料／Prompt／驗收條件 | 未動 | — | 依賴 M2 的 Test Case 能力 |
 | CONTENT-008 基準試跑 | 未動 | — | 依賴 M2 的 Sandbox。**M1 內結構性不可能完成** |
 | CONTENT-009 更新／失效／下架／來源變更流程 | 未動 | — | 與 INGEST-010 是同一件事的兩面，見 §4 |
@@ -107,11 +109,11 @@ INGEST-001～009 **先前已勾，本次逐項複核維持有效**，並確認 [
 
 **本對帳不重複判定這三項**，理由是它們的實作與遷移在對帳基準 `9ab422b` 之後、且**部分仍在工作樹**（`db/migrations/0012_license_provenance.sql` 當時尚未追蹤，`skillpkg.go`／`service.go`／`registry.go`／`db/queries/skill_versions.sql` 有未 commit 變更）。判定應由該協作者或下一次對帳承接。
 
-**只留一筆事實連結**：這三項正對應 [import-report.md §4](import-report.md) 的三個失敗模式（Top-1 授權在 frontmatter 缺席 37／45、Top-2 掃描看不見內嵌程式與相依、Top-3 external-url 揭露被 816 條淹沒），也回答了該報告 §8 給 CONTENT-006 的第 1、2 個待決事項。**若 INGEST-012 確已落地，CONTENT-004 的「授權顯示事實來源」缺口即告關閉，但 §5.2 的法務判定仍獨立存在，不因此解除。**
+**只留一筆事實連結**：這三項正對應 [import-report.md §4](import-report.md) 的三個失敗模式（Top-1 授權在 frontmatter 缺席 37／45、Top-2 掃描看不見內嵌程式與相依、Top-3 external-url 揭露被 816 條淹沒），也回答了該報告 §8 給 CONTENT-006 的第 1、2 個待決事項。**若 INGEST-012 確已落地，CONTENT-004 的「授權顯示事實來源」缺口即告關閉，但 §5.2 的條款處置仍獨立存在，不因此解除。**
 
 ---
 
-## 5. §7 Skill Explorer（DISC）— M1 驗證閘門所在
+## 5. §7 Skill Explorer（DISC）— M1 搜尋體驗所在
 
 > **本節為第二次對帳（2026-08-15，DISC-003 篩選器落地後）。** 第一次對帳時本節 10 項全部不勾，卡點不在後端而在 §5.1 列的三個結構性缺口。**三個缺口目前全部關閉**，本次逐項重驗後 **勾選 9 項，DISC-003 維持不勾**。判定標準與前次相同：允收準則逐條對照，且每條要有 repo 內可指名的落地證據（檔案＋符號／具名測試），測試須在 CI 真的會跑。
 
@@ -177,7 +179,7 @@ INGEST-001～009 **先前已勾，本次逐項複核維持有效**，並確認 [
 
 **勾選變化：`DISC-003` → `[x]`。** 依修訂後的 `02:DISC-002` 逐條對照，M1 階段的兩個維度與新增的處置準則全部有 §5.3 已列的落地證據（Go `TestFiltersNarrowOnRealEvidenceIncludingTheDegradedPath`、`TestFiltersOnTheHybridPathRemoveRowsWithoutReranking`、`TestFilteredToEmptyIsNotTheNoResultsRefusal`、`TestFilterDimensionsWithoutDataAreRejectedNotIgnored`；web `DISC-003: a chosen filter reaches the request and the shareable URL`、`DISC-003: the filters the platform has no data for are disabled and say why`、`DISC-003: filtered-to-empty and the no-results refusal never share copy`），且測試在 CI 帶 Postgres service 實際執行。**證據標準未降低，改變的是允收範圍。** §5.2 表中 DISC-003 的原判定「❌ 不勾（部分完成）」是 2026-08-15 修訂前的判定，保留供回溯。
 
-**未連動勾選：`CONTENT-003` 維持 `[ ]`。** 解綁 ⑧ 之後，⑤（CONTENT-006 未動）與 ⑦（CONTENT-005 未動）兩項檢查對全部 45 筆仍為 `pending`，另 §5.2 的 source-available 法務判定仍獨立存在。**CONTENT-004** 亦維持 `[ ]`（法務判定未完成），本次修訂未觸及其允收準則。
+**未連動勾選：`CONTENT-003` 維持 `[ ]`。** 解綁 ⑧ 之後，⑤（CONTENT-006 未動）與 ⑦（CONTENT-005 未動）兩項檢查對全部 45 筆仍為 `pending`，另 §5.2 的 source-available 條款處置仍獨立存在。**CONTENT-004** 亦維持 `[ ]`（條款處置未定），本次修訂未觸及其允收準則。
 
 ### 5.4 殘餘風險（不影響勾選，但應記錄）
 
@@ -204,39 +206,21 @@ INGEST-001～009 **先前已勾，本次逐項複核維持有效**，並確認 [
 
 ---
 
-## 7. M1 驗證閘門狀態
+## 7. M1 搜尋品質現況
 
-M1 驗證閘門的敘述是「**使用者能以自然語言找到相關 Skill**」，其形式是**使用者測試**。
+M1 的目標敘述是「**使用者能以自然語言找到相關 Skill**」，品質以 golden query 量測。
 
-### 7.1 三個前置條件的現況
+### 7.1 前置條件的現況
 
 | 前置 | 狀態 | 依據 |
 | --- | --- | --- |
 | **量化前置（檢索品質）** | ✅ **已過** | [golden-query-set.md §5](golden-query-set.md)：60 條查詢／31 份語料／13 repo，向量腿 Top-3 96%、recall@5 96%，繁中跨語言 recall@5 93%；干擾查詢與正解的相似度分布**完全不重疊**，門檻 B 可做到 100% 拒答／0% 召回損失 |
 | **索引管線就緒** | ✅ **已就緒** | [import-report.md §3](import-report.md)：44/45 匯入成功、`enrichment_status='enriched'` 44/44、embedding 44/44、`task_examples` 44/44；`cmd/reindex` backfill 冪等（`enriched=0 still_pending=0`）。§5.2 的 smoke 顯示中文文件類由「全滅」變 4/4 Top-1 |
-| **使用者測試** | ❌ **未執行；UI 阻擋已解除，剩 CONTENT-005 一項前置** | 需真人。第一次對帳列的兩條 UI 阻擋（看不到符合原因與補充建議、點進詳情會壞掉）**已於第二次對帳確認關閉**，見 §5.1／§5.2；剩下的前置是 CONTENT-005 |
+| **UI 與內容** | ✅ **已解除** | 兩條 UI 阻擋（看不到符合原因與補充建議、點進詳情會壞掉）已於第二次對帳確認關閉，見 §5.1／§5.2；CONTENT-005 之後由自動化審校完成，見 [content-review-report.md](content-review-report.md) |
 
-### 7.2 為什麼現在還不能開始使用者測試
+### 7.2 回歸把關
 
-golden-query-set.md §5 已經給過一條前提：**使用者測試應排在 CONTENT-005（白話摘要）與索引時增強管線就緒之後**，否則 `documents` 類別的結論不具代表性。索引時增強已就緒（import-report §3），但**CONTENT-005 未動**——目前目錄裡有 5 個簡體中文 Skill（`data-analyst` 與 YuYY2004 系列）尚未改寫為繁體中文。
-
-第一次對帳在此之上列了兩條更硬的 UI 阻擋，**兩條在第二次對帳都已關閉**，此處保留紀錄：
-
-1. ~~受測者在 UI 上看不到符合原因、也看不到查詢補充建議~~ → 已關閉：符合原因逐筆顯示並標示模型／規則來源，查詢補充建議直接取用伺服器文案（§5.2 的 DISC-001／002／005）。
-2. ~~點進搜尋結果會壞掉——詳情頁呼叫的後端路由不存在~~ → 已關閉：`GET /api/skills/{id}` 與 `/files` 已掛載且免登入，「搜尋→詳情→進階檢視」整條旅程可走完（§5.1-2、DISC-006／007／010）。
-
-**因此使用者測試目前唯一的實質前置是 CONTENT-005。** 附帶提醒：受測者現在會看到一列有四個停用篩選器的篩選列（DISC-003，§5.3），這是刻意的誠實呈現，但**它本身值得在使用者測試裡量一下**——受測者是否把「無法篩選」讀成「壞掉了」。
-
-### 7.3 建議的使用者測試流程（待前置解除後執行）
-
-| 項目 | 建議 | 理由 |
-| --- | --- | --- |
-| **人數** | **6～8 位**個人創作者；若要按三個類別分層則 **9 位**（每類 3 位） | 品質性可用性問題在 5～6 位受測者後即飽和；取 6～8 是為了容納「繁中／英文」與「明說格式／口語模糊」兩個維度。**這不取代 PDM-009 的封測人數決策**（該項屬 M4，仍未定） |
-| **任務設計** | 直接取 [`tools/goldenset/queries.json`](../../../../tools/goldenset/queries.json) 的**情境**改寫成任務卡，**但不給受測者原句**——讓他們自己打字 | golden set 量的是「原句直接進檢索」的降級路徑；使用者測試要量的是**真人會怎麼問**。兩者的落差本身就是最有價值的產出 |
-| **必含題型** | 每人至少 1 條**口語模糊**（不含技術詞）與 1 條**干擾查詢**（離題） | 口語模糊是 golden set Top-1 最弱的一格（`documents`／繁中 30%）；干擾查詢驗的是 DISC-005 的門檻在真人面前是否可信 |
-| **成功判準** | 主判準＝**受測者能在 Top-5 內自行指認出可用的 Skill 並說出理由**；次判準＝干擾查詢時受測者認同「沒有結果」是正確回應 | 對齊閘門敘述「能找到」。**不要用 recall 當使用者測試判準**——那已由 golden set 量過了 |
-| **同時要量的** | 受測者是否需要看符合原因才敢點進去；排序理由是否需要解釋 | 直接回答 DISC-002／004 目前的兩個缺口 |
-| **回歸把關** | 每次動語料或索引管線就跑 `python tools/goldenset/evaluate.py --selfcheck`（零成本、零網路） | golden-query-set.md §8.1 的建議；目前**尚未接進 CI** |
+每次動語料或索引管線就跑 `python tools/goldenset/evaluate.py --selfcheck`（零成本、零網路），見 golden-query-set.md §8.1。
 
 > ⚠️ **門檻會過期。** golden-query-set.md §4.4 明列三個必須重測的觸發條件。第一次對帳指出第 2 條「索引欄位換成真實的 LLM 增強產出」已經發生，而當時線上的 `MaxCosineDistance = 0.79` 是在裸 frontmatter 語料上推導的、嚴格說已逾期。
 >
@@ -248,13 +232,13 @@ golden-query-set.md §5 已經給過一條前提：**使用者測試應排在 CO
 
 依「解除下游阻擋的數量」排序，不依工作量。
 
-### 第一梯：解除 M1 驗證閘門（做完才談閘門）
+### 第一梯：搜尋品質前置
 
 | 順序 | 項目 | 為什麼是這個順位 |
 | --- | --- | --- |
 | ~~1~~ | ~~補後端 `GET /skills/{id}` 與 `/skills/{id}/files`~~ | ✅ **已完成**（`main.go:102-103`、`catalog/detail.go`）。解除了 DISC-006／007／008／010 |
 | ~~2~~ | ~~前端改打 `/api/skills/search` 並補齊回應欄位~~ | ✅ **已完成**（`api/skills.ts`、`api/types.ts`、`Home.tsx`）。解除了 DISC-001／002／005 的 UI 側 |
-| **1** | **CONTENT-005 白話摘要**（含 5 個簡體中文 Skill 的繁中改寫） | golden-query-set.md §5 指名的使用者測試前置。**現在是使用者測試唯一剩下的實質前置** |
+| ~~**1**~~ | ~~**CONTENT-005 白話摘要**（含 5 個簡體中文 Skill 的繁中改寫）~~ | ✅ **已完成**：自動化審校 45/45，見 [content-review-report.md](content-review-report.md) |
 | ~~4~~ | ~~以增強後語料重跑門檻推導~~ | ✅ **已完成**：線上值 `MaxCosineDistance = 0.75`，由 golden-query-set.md §10.5 在真實增強語料上推導 |
 
 ### 第二梯：M1 節內仍缺的實作
@@ -273,10 +257,10 @@ golden-query-set.md §5 已經給過一條前提：**使用者測試應排在 CO
 | 項目 | 理由 | 建議 |
 | --- | --- | --- |
 | ~~**CONTENT-007／008**（範例資料、驗收條件、基準試跑）~~ | 依賴 M2 的 Test Case 與 Sandbox | ✅ **已處置（2026-08-15）**：`03` 兩項已附註 M2、`01` 里程碑已同步、CONTENT-003 的 ⑧ 綁定已解除，見 §5.3.1 |
-| **CONTENT-003／004 的最終勾選** | 分別卡在 CONTENT-005／006（⑧ 已於 2026-08-15 解綁）與 §5.2 法務判定 | 法務判定是**唯一不需寫任何程式就能推進的阻塞項**，建議獨立追蹤、儘早發動 |
+| ~~**CONTENT-003／004 的最終勾選**~~ | 分別卡在 CONTENT-005／006（⑧ 已於 2026-08-15 解綁）與 §5.2 的 source-available 條款處置 | ✅ **已處置**：CONTENT-004 以「授權受限展示、不產生 Download Artifact」結案（`03`） |
 
 ### 一句話總結
 
 第一次對帳的結論是「後端做得比帳面深，前端與後端之間差一層接線」。**那層接線已經接完**：§7 DISC 十項中九項通過逐條允收準則驗證並勾選。
 
-**M1 剩下的硬缺口只有三處，而且沒有一處是 Explorer 的程式問題：CONTENT-005 白話摘要（使用者測試的唯一實質前置）、DISC-003 四個無資料維度所依賴的 CONTENT-003 策展產出，以及完全沒動的稽核與刪除（CORE-007／008）。** 驗證閘門現在卡在「還沒找真人做使用者測試」，而不再是「UI 做不完整所以不能做測試」。
+**M1 剩下的硬缺口只有兩處，而且沒有一處是 Explorer 的程式問題：DISC-003 四個無資料維度所依賴的 CONTENT-003 策展產出，以及完全沒動的稽核與刪除（CORE-007／008）。**（CONTENT-005 之後已由自動化審校完成。）

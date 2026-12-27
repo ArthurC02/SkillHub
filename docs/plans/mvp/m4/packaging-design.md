@@ -245,7 +245,7 @@
 
 **兩個 Profile 的安裝路徑實際相同**（PDM-008 v4 依實測釐清），差別在「使用者層 vs 工作目錄層」與驗證方式。**文案必須把這個差異講清楚**，否則使用者會以為是重複選項。`claude-agent-sdk` 的安裝說明**只給路徑是不夠的**——載入條件是安裝步驟的一部分，缺任一項 Skill 就不會被載入（[Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全)記錄的那次靜默失效）。
 
-> **2026-08-17 更正（第 3 批前半）**：上表與本段原寫「必須示範 `cwd` 與 `setting_sources`」，那句話把 [Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全) §2 測項 1 讀反了。實測在 SDK 0.3.233 上量到的四個條件是：`cwd` 指向放 `.claude/skills/` 的目錄、**`settingSources`／`setting_sources` 省略**（傳 `["project"]` 發現到**零個** skill，與 0.2.137 及官方文件的讀法相反）、`skills: "all"`、工具清單——**四者缺一即零個 skill**。因此 snippet 的正確形狀是**設 `cwd`、不傳 `setting_sources`，並在註解裡寫明為什麼不傳**（那句註解同時滿足 schema 的 lookahead）。落地實體見 [`contracts/packaging/profiles/claude-agent-sdk.json`](../../../../contracts/packaging/profiles/claude-agent-sdk.json)，判準與更正紀錄見 [README §13.3](README.md#133-adr-023-的更正本批發現契約寫反了一次)。
+> **2026-08-17 更正（第 3 批前半）**：上表與本段原寫「必須示範 `cwd` 與 `setting_sources`」，那句話把 [Sandbox 隔離與執行安全](../../../adr/README.md#sandbox-隔離與執行安全) §2 測項 1 讀反了。實測在 SDK 0.3.233 上量到的四個條件是：`cwd` 指向放 `.claude/skills/` 的目錄、**`settingSources`／`setting_sources` 省略**（傳 `["project"]` 發現到**零個** skill，與 0.2.137 及官方文件的讀法相反）、`skills: "all"`、工具清單——**四者缺一即零個 skill**。因此 snippet 的正確形狀是**設 `cwd`、不傳 `setting_sources`，並在註解裡寫明為什麼不傳**（那句註解同時滿足 schema 的 lookahead）。落地實體見 [`contracts/packaging/profiles/claude-agent-sdk.json`](../../../../contracts/packaging/profiles/claude-agent-sdk.json)，判準與更正紀錄見 [README §13.3](README.md#setting-sources)。
 
 ### 6.1 Profile 能改什麼、不能改什麼
 
@@ -278,7 +278,7 @@
 | **A（建議）：平台代傳** | `GET /skills/{id}/downloads/{artifact_id}/content` 由 API 讀物件後串流回應，`Content-Disposition: attachment` | Workspace scope 就是既有的 session middleware，不需要第二套授權；URL 不是機密材料，可以進 log 與稽核；`access_restriction` 與 `scan_status` 在同一個 handler 裡檢查。代價是位元組經過 API 程序（**但那只是搬位元組，不是執行**，鐵律 1 不受影響），且大檔佔用連線 |
 | B：預簽 URL 交給瀏覽器 | 用既有的 `objstore.PresignGet` | 省 API 頻寬。但**預簽 URL 是機密材料**：現有規則（`run/grants.go` 的註解）是「從不記錄、不進 trace、不進權限摘要」，而下載紀錄與稽核事件正好要記下這次下載——兩者直接衝突，得為它另立一套「記事件但不記 URL」的規則。另外它繞過 API，`scan_status`／`access_restriction` 的檢查只發生在簽發那一刻，TTL 內旗標改變也擋不住 |
 
-**取 A。** 套件的量級（來源套件上限 32 MiB 壓縮後）與封測規模（PDM-010 提案 900 Run／月）下，B 省的東西不值得它帶進來的那條規則衝突。**若日後檔案變大或流量上來，換成 B 是一個 handler 的替換**，屆時再另立 ADR 裁定。
+**取 A。** 套件的量級（來源套件上限 32 MiB 壓縮後）與部署規模（PDM-010 提案 900 Run／月）下，B 省的東西不值得它帶進來的那條規則衝突。**若日後檔案變大或流量上來，換成 B 是一個 handler 的替換**，屆時再另立 ADR 裁定。
 
 > 順帶關掉一個既有待辦：`services/sandbox/README.md` 記著「逐檔物件需 POST policy 前綴授權，留給 `PACK-001`」。取 A 之後**這一項不再是 PACK-001 的前置**——平台代傳不需要前綴授權。該註記應在 M4 收斂批就地更正。
 
@@ -315,4 +315,4 @@
 | 可被重新驗證 | 程式 | §2.3 的不變式：丟回 `skillpkg.Validate` 得 `Blocked == false` |
 | **依說明安裝** | **人**（`README` §5.2 H-2 之外的一項） | 三個目標裡有兩個就是開發者手上的工具（Claude Code、Agent SDK），本機裝得起來；`standard` **不宣稱**在未驗證的 Agent 上可用（§6.3），所以它沒有這一段要驗 |
 
-`UX-008`（「驗證下載與安裝說明能否讓使用者在目標 Agent 完成使用」）是封測要回答的，不是打包批要回答的——**它需要的是別人的機器**。
+依說明安裝到目標 Agent 上是否真的能用，需要在真實的目標機器上驗證——那是部署期驗收的範圍，不是打包批要回答的，**它需要的是別人的機器**。

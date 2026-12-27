@@ -18,7 +18,6 @@ var baselineQuoters = []string{
 	"docs/plans/mvp/m4/README.md",
 	"docs/plans/mvp/m4/beta-design.md",
 	"docs/plans/mvp/m4/release-checklist.md",
-	"docs/plans/mvp/m4/pdm-009-beta-proposal.md",
 	"tools/sec009/README.md",
 }
 

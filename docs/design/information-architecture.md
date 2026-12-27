@@ -102,7 +102,7 @@
 | `/workspace/import` | `ImportSkill` | SKILL、SEC | Skill 生命週期／**Skill 接納與信任** |
 | `/library` | `WorkspaceSkills` | 02:WS-002 第 1 條／WS-004 | Skill 生命週期／**資產庫**〔擁有的 Skill 與新增入口；每個 Skill 續接版本、驗證、打包與發佈工作〕 |
 | `/workspace/skills` | 相容導向 | 02:WS-002 第 1 條／WS-004 | 舊資產清單位址；保留 hash 後導向 `/library` |
-| `/workspace/creations` | `CreateSkill` | 02:GEN-001（旗標 `generate_skill`）／[互動創作](../adr/README.md#互動創作)（旗標 `creation_skill`） | 創作者空間／**Skill 創作**〔負責人指示；旗標關著時這一頁只回一句「這一頁現在不存在」，⛔ `01` §10 邊界 1〕 |
+| `/workspace/creations` | `CreateSkill` | 02:GEN-001（旗標 `generate_skill`）／[互動創作](../adr/README.md#互動創作)（旗標 `creation_skill`） | 創作者空間／**Skill 創作**〔負責人指示；旗標關著時這一頁只回一句「這一頁現在不存在」，預設關閉的曝光開關，見 `01` §10.2〕 |
 | `/activity` | `Activity` | 02:WS-002／WS-004 | 創作者空間／**跨物件活動與續作**〔Run、Evaluation、Creation、Packaging、Publishing 五個 owner 全部成功才呈現；不完整時不顯示部分清單〕 |
 | `/workspace/runs` | `WorkspaceRuns` | 02:WS-002 第 1 條／WS-004 | 創作者空間／**試跑活動**〔目前只投影 Run owner 清單；不冒充跨物件 Activity〕 |
 | `/workspace/downloads` | `PublishingWorkspace` | 02:WS-002／WS-004、PACK-003～006 | Skill 生命週期／**發佈與交付**〔沿用舊網址；發佈者身分、跨 Skill Publication／最新 Release、精確版本 Bundle 與下載紀錄共用一個平台空間〕 |
@@ -205,7 +205,7 @@ CreationSession ► /lab/test-cases, /skills/$id/test-cases/$id/runs/new, /runs/
 AdminSettings ──► /admin/agents
 ```
 
-> **`/library` 的新增入口（`features/creation/components/CreateHub.tsx`）。** 它把三條接納路徑收在同一處：**匯入現成的套件** → `/workspace/import`（該頁唯一的 `.action`，system.md §4.6.3）、**從 Catalog Fork** → `/`（沒有封測邀請的帳號，入口旁直接說 Fork 需要邀請；有邀請或沒有名冊的部署不顯示）、**依任務描述創作** → 旗標後面的 Studio（§2.4），不新增邊。首頁的 hero 指著 `/library#create`。
+> **`/library` 的新增入口（`features/creation/components/CreateHub.tsx`）。** 它把三條接納路徑收在同一處：**匯入現成的套件** → `/workspace/import`（該頁唯一的 `.action`，system.md §4.6.3）、**從 Catalog Fork** → `/`（未受邀的帳號，入口旁直接說 Fork 需要邀請；有邀請或沒有名冊的部署不顯示）、**依任務描述創作** → 旗標後面的 Studio（§2.4），不新增邊。首頁的 hero 指著 `/library#create`。
 >
 > **形狀由資產庫空不空決定**：空的時候先說明這是空清單，再用完整卡片解釋每一條接納路徑；有內容時，Skill 卡片先回答「我擁有什麼」，新增方式收成清單後方的一條入口帶。讀取中或失敗不渲染新增入口，避免把未知冒充成空。兩種形狀的 DOM 順序都讓答案在動作之前。
 >
@@ -220,14 +220,14 @@ AdminSettings ──► /admin/agents
 | 旗標 | 來源 | 出現在 | 不出現在 |
 | --- | --- | --- | --- |
 | `generate_skill` | `GET /me` 的 `features`（[`useGenerateEntryPoint`](../../apps/web/src/features/creation/generate.service.ts)） | 搜尋的 `no_results` 空狀態、`/library` 新增區、全域 Studio 空間；與 `creation_skill` 同時開啟時，首頁可返回已存在且仍可操作的會話 | **搜尋框旁邊的等重動作**——Catalog 仍先搜尋；首頁不提供開始新創作的入口，沒有可續作會話時也不渲染空卡 |
-| `creation_skill` | `GET /me` 的 `features`；`WorkspaceSkills`、`WorkspaceHome` 與全域殼層讀取 | `/library#create` 內的互動創作入口、首頁的既有會話續作，以及全域殼層授權後由 Activity 顯示的既有 Creation Session 續作連結；三處仍須 `generate_skill` 同時開啟，三種素材共用會話 | 未啟用部署與封測曝光限制中的使用者；預設關閉；首頁不把最近 50 筆清單冒充完整 Activity；Activity 可顯示 owner 狀態，但殼層未授權時不提供 Studio 入口 |
+| `creation_skill` | `GET /me` 的 `features`；`WorkspaceSkills`、`WorkspaceHome` 與全域殼層讀取 | `/library#create` 內的互動創作入口、首頁的既有會話續作，以及全域殼層授權後由 Activity 顯示的既有 Creation Session 續作連結；三處仍須 `generate_skill` 同時開啟，三種素材共用會話 | 未啟用部署與受邀制曝光限制中的使用者；預設關閉；首頁不把最近 50 筆清單冒充完整 Activity；Activity 可顯示 owner 狀態，但殼層未授權時不提供 Studio 入口 |
 | `clean_mode` | `GET /me` 的 `features`（[`useCleanMode`](../../apps/web/src/core/session/me.service.ts)） | 每一頁 `<main>` 的第一個元素（[`CleanModeNotice`](../../apps/web/src/app/shell/CleanModeNotice.tsx)，掛在 `router.tsx` 的 `RootLayout`） | 匿名訪客的畫面——`GET /me` 要求 session，`/` 與 `/skills/$id` 未登入可見，PORT-003 今天只對已登入者成立（[淨測試模式](../adr/README.md#淨測試模式) 待決策 1 待敲定） |
 
 **`clean_mode` 這一列是揭露不是入口**：它不帶使用者去任何新地方，只是在已經看得到的畫面上多說一句「這個部署沒有什麼」——上面 `generate_skill` 那一列的「出現在／不出現在」欄位問的是「使用者能不能從這裡走到一個新功能」，這一列的欄位問的是「使用者能不能看到這句話」，兩者是不同的問題，讀這張表時不要用入口的規矩讀這一列。
 
 **`operator` 不是一個旗標**。`/admin/*` 的入口以 `GET /me` 的**頂層** `operator` 欄位分岔，不經過 `features`：它回答的是「你是誰」，不是「這個部署開了什麼」，所以它不在上面那張表，也不在 `ia.test.ts` 掃 `features?.` 的範圍裡；它的規則在 §0.1 R2。前端的判斷只決定畫不畫，**擋人的是每一條 `/admin/...` 端點各自的 `RequireOperator`**——member 直接打網址，看到的是與不存在的網址同一頁（`RouteNotFound`）。
 
-**旗標從 `GET /me` 讀，不是 build 時的常數**，而這是[從描述生成 Skill](../adr/README.md#從描述生成-skill) 那條邊界唯一守得住的形狀：同一份 build 要同時服務看得到與看不到的兩群人。理由：**封測受測者一旦遇到「搜不到 → 生成一個」，`01` §11.2 漏斗第一段量到的就是另一件事，而那個數字只有一次機會、十二個人。**
+**旗標從 `GET /me` 讀，不是 build 時的常數**，而這是[從描述生成 Skill](../adr/README.md#從描述生成-skill) 那條邊界唯一守得住的形狀：同一份 build 要同時服務看得到與看不到的兩群人。理由：**使用者一旦遇到「搜不到 → 生成一個」，`01` §11.2 漏斗第一段量到的就是另一件事，搜尋漏斗從此不再可比。**
 
 ---
 

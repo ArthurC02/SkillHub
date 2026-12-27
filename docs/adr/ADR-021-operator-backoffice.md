@@ -7,7 +7,7 @@
 
 operator 能做的事窮舉在 `02` SEC-011：授予點數、設定／解除受限展示、再散布判定、跨工作區下架、派送煞車的讀取／宣告／解除。這些動作各自的端點都在 `contracts/openapi/public.yaml`，`router.go` 逐條套 `RequireOperator`，但沒有畫面——過去唯一的操作方式是直接下 SQL 找 id、再用 curl 打端點。
 
-封測開始後，這幾件事會變成高頻操作：逐人授予報酬點數、替點數不夠的人查帳、事故時停止派送。單純的 curl 流程有兩個缺口：授予點數要帶 `workspace_id`，卻沒有端點能從 email 找到它，只能直接查資料庫；operator 自己做過的事雖然記在 `audit_events`，但唯一的讀取 query 限定在單一 workspace，看不到全平台的操作紀錄。查 id 那一步也完全沒有稽核痕跡。
+有真實使用者之後，這幾件事會變成高頻操作：逐人授予報酬點數、替點數不夠的人查帳、事故時停止派送。單純的 curl 流程有兩個缺口：授予點數要帶 `workspace_id`，卻沒有端點能從 email 找到它，只能直接查資料庫；operator 自己做過的事雖然記在 `audit_events`，但唯一的讀取 query 限定在單一 workspace，看不到全平台的操作紀錄。查 id 那一步也完全沒有稽核痕跡。
 
 後台必須解決這個操作缺口，但不能因此擴大 operator 的權力範圍，也不能違反既有的 Bounded Context 邊界——後台上的每一項事實（點數、Skill 治理狀態、Run 派送、身分與名冊、操作紀錄）都已經有明確的擁有者。
 
@@ -33,21 +33,21 @@ operator 能做的事窮舉在 `02` SEC-011：授予點數、設定／解除受�
 
 | 頁面 | 內容 | 事實 owner |
 | --- | --- | --- |
-| 帳號與點數 | 以 email 找帳號（user id、workspace id、顯示名稱、建立時間、刪除狀態、是否在封測名單）；查詢並授予某 workspace 的點數餘額與最近分錄 | `creator/workspace`、`creator/credit` |
+| 帳號與點數 | 以 email 找帳號（user id、workspace id、顯示名稱、建立時間、刪除狀態、是否在邀請名單）；查詢並授予某 workspace 的點數餘額與最近分錄 | `creator/workspace`、`creator/credit` |
 | Skill 治理 | 以 id 或名稱找 Skill，查看受限展示、再散布判定、下架狀態，並執行既有動作 | `catalog` |
 | 派送煞車 | 讀取、宣告、解除派送煞車狀態 | `run` |
-| 名冊 | 唯讀顯示目前生效的 operator 名冊與封測名單 | `identity` |
+| 名冊 | 唯讀顯示目前生效的 operator 名冊與邀請名單 | `identity` |
 | operator 動作紀錄 | 全平台範圍內、只列 operator 做過的動作 | `audit`（Generic） |
 | 成本統計 | 依種類彙總的呼叫成本統計（不含使用者維度） | `creator/credit` |
 | 趨勢圖 | 成本、點數異動、Run、operator 動作、漏斗五組每日圖，各自歸事實 owner，見決策 9 | `creator/credit`、`run`、`audit`（Generic）、`analytics` |
 
 以 email 找帳號、查詢點數分錄這兩種是個人資料讀取：**每查一次就在同一個交易裡寫一筆 audit，記下誰查了誰**。有這筆紀錄，才接受 operator 看得到別人的 email 與點數；這是條件，不是加分項。
 
-後台明確不做：編輯 operator 名冊或封測名單（見決策 4）；任何 SEC-011 列為私有的資料；濫用檢舉案件的處理（需要另立需求與授權）；下架後的恢復（端點 `DELETE /admin/skills/{id}/takedown` 存在，畫面不提供）；精選層的寫入（端點存在，由內容工具呼叫）。這些要嘛超出 operator 現有權力，要嘛對應端點尚未存在，要嘛是種入流程的一步而不是日常營運。
+後台明確不做：編輯 operator 名冊或邀請名單（見決策 4）；任何 SEC-011 列為私有的資料；濫用檢舉案件的處理（需要另立需求與授權）；下架後的恢復（端點 `DELETE /admin/skills/{id}/takedown` 存在，畫面不提供）；精選層的寫入（端點存在，由內容工具呼叫）。這些要嘛超出 operator 現有權力，要嘛對應端點尚未存在，要嘛是種入流程的一步而不是日常營運。
 
-### 決策 4：operator 名冊與封測名單仍在部署設定，後台只顯示
+### 決策 4：operator 名冊與邀請名單仍在部署設定，後台只顯示
 
-`OPERATOR_USER_IDS`（operator 名冊）與 `BETA_ALLOWLIST`（封測名單）照舊改設定再重啟，後台只唯讀顯示目前生效的內容。一個能授予角色的端點，唯一的用途就是讓帳號提拔自己；有了後台不改變這個風險，所以名冊不開放後台寫入。若封測期間人員異動頻繁到部署重啟的代價太高，可以另案把封測名單（或 operator 名冊）改成資料表，但仍歸身分與准入的擁有者（[ADR-006](./ADR-006-identity-workspace-admission-and-allowances.md)）。
+`OPERATOR_USER_IDS`（operator 名冊）與 `BETA_ALLOWLIST`（邀請名單）照舊改設定再重啟，後台只唯讀顯示目前生效的內容。一個能授予角色的端點，唯一的用途就是讓帳號提拔自己；有了後台不改變這個風險，所以名冊不開放後台寫入。若人員異動頻繁到部署重啟的代價太高，可以另案把邀請名單（或 operator 名冊）改成資料表，但仍歸身分與准入的擁有者（[ADR-006](./ADR-006-identity-workspace-admission-and-allowances.md)）。
 
 ### 決策 5：淨測試模式下沿用同一套規則，並在畫面上說明
 
@@ -114,4 +114,4 @@ operator 能做的事窮舉在 `02` SEC-011：授予點數、設定／解除受�
 
 ## 待決策
 
-- 同意書是否要揭露「營運人員看得到你的 email 與點數紀錄」，待法務確認。
+- 營運人員看得到使用者的 email 與點數紀錄，資料保存政策的說明需涵蓋這一點。

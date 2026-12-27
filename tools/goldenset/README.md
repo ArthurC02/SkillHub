@@ -26,12 +26,12 @@ Platform 的 `TestRecordedIntentAnalysisUsesProductionValidationAndLexicalSearch
 | [`corpus/`](corpus/)（31 份釘住的 `SKILL.md`，分 `data`／`documents`／`writing` 三類）＋ [`manifest.json`](manifest.json)（來源 repo、pin commit、抓取時間） | [`enrich_corpus.py`](enrich_corpus.py)（逐份呼叫平台自己的 `POST /v1/enrich-skill`，量的是 production prompt 而非重寫版；已有輸出者跳過，輸出本身即快取） | [`corpus_enriched/`](corpus_enriched/)（31 份 JSON，逐份帶回報的 model id 與 prompt 版本） |
 | [`queries.json`](queries.json)（60 題 golden query ＋ 干擾查詢與 gold 判定）＋ `corpus/`／`corpus_enriched/` | [`evaluate.py`](evaluate.py)（向量腿／BM25 腿／RRF 各自的 Top-1、Top-3、recall@5，干擾查詢的相似度分布與 cosine 門檻掃描） | [`results.txt`](results.txt)（未增強索引）、[`results_v2_enriched.txt`](results_v2_enriched.txt)（v2 增強索引，`recall@5 = 48/48` 的那一份）；[`embeddings_cache.json`](embeddings_cache.json) 是 embedding 快取（153 筆，key 是文字的 sha256，value 是 1536 個 float；**沒有語料原文、沒有任何秘密**）。**它入庫了**（`.gitignore` 明確排除自己的排除規則），所以重跑不必再付費；在此之前 clone 的人只能付費重跑，而付費也重現不出同一組數字（`text-embedding-3-small` 是會被供應商換 snapshot 的名字） |
 
-## 與 M1 驗證閘門的關係
+## 與檢索品質基準的關係
 
-`results_v2_enriched.txt` 的數字就是 [`docs/plans/mvp/gate-test/README.md` §3.1](../../docs/plans/mvp/gate-test/README.md) 「量化前置（檢索品質）」那一列判定為 ✅ 的依據。因此：
+`results_v2_enriched.txt` 的 `recall@5 = 48/48` 是檢索品質的基準，由下面兩道回歸把關守著：
 
-- **`corpus/`、`queries.json`、`manifest.json` 屬閘門量測標的的上游**——可以改，但改動會讓 §3.1 記錄的 recall 數字與現況不符，所以改了就要依 §3.2 分開統計並在分析報告中明列。
-- 閘門測試本身**不量 recall**（它量的是真人會怎麼打字、看到結果敢不敢往下走）。兩者測的不是同一件事，這裡的數字取代不了那場測試，反之亦然。
+1. **每次動語料或索引管線**，跑一次 `python tools/goldenset/evaluate.py --selfcheck`（零成本、零網路），確認確實沒被動過。
+2. **`corpus/`、`queries.json`、`manifest.json` 屬這個基準的上游**——可以改，但改動會讓這裡記錄的 recall 數字與現況不符，需重新跑 `evaluate.py` 並以新的版本化結果另存、在報告中記錄輸入、模型與方法（同「凍結量測證據」一節的既有規則），不得覆寫既有結果。[`docs/plans/mvp/m1/golden-query-set.md`](../../docs/plans/mvp/m1/golden-query-set.md) §4.4 定義的三個門檻過期觸發條件之一成立時（例如語料成長一個數量級，或查詢改寫／意圖分析上線後需確認現行程式回放仍全數命中），本基準需重推門檻後重測，不能沿用舊數字。
 
 `evaluate.py` 與 `enrich_corpus.py` 是**驗證工具，不是產品程式碼**：不被服務引用；需要重新產生缺少的 embedding 或增強語料時可能產生成本。`__pycache__/` 是本機執行的副產物。
 
@@ -92,6 +92,6 @@ PYTHONIOENCODING=utf-8 python evaluate.py --lookup > results_lookup_YYYY-MM-DD.t
 
 ## v7 增強語料（不是 M1 的凍結證據）
 
-[`corpus_enriched_v7/`](corpus_enriched_v7/) 是同一批 31 份語料用 `enrich-skill/v7` 重做的增強（`python enrich_corpus.py --url http://127.0.0.1:8001 --out corpus_enriched_v7`，服務要帶 `LLM_SERVICE_TOKEN`）。它**不取代** `corpus_enriched/`：M1 閘門的 recall 數字綁的是 v2，那份不動。v7 的分數由 [`creation-measure/search-f1/search_f1_score.py --docs corpus_enriched_v7`](../../docs/plans/mvp/m5/creation-measure/search-f1/search_f1_score.py) 產生（F1 定義寫在檔頭），結果在 [report §15](../../docs/plans/mvp/m5/creation-measure/report.md)：公開規則 all F1 0.927→0.955。`evaluate.py` 仍讀 `corpus_enriched/`。[`corpus_enriched_v7_1/`](corpus_enriched_v7_1/) 是試過而退回的 v7.1（all F1 0.937，report §15.5）。
+[`corpus_enriched_v7/`](corpus_enriched_v7/) 是同一批 31 份語料用 `enrich-skill/v7` 重做的增強（`python enrich_corpus.py --url http://127.0.0.1:8001 --out corpus_enriched_v7`，服務要帶 `LLM_SERVICE_TOKEN`）。它**不取代** `corpus_enriched/`：檢索品質基準的 recall 數字綁的是 v2，那份不動。v7 的分數由 [`creation-measure/search-f1/search_f1_score.py --docs corpus_enriched_v7`](../../docs/plans/mvp/m5/creation-measure/search-f1/search_f1_score.py) 產生（F1 定義寫在檔頭），結果在 [report §15](../../docs/plans/mvp/m5/creation-measure/report.md)：公開規則 all F1 0.927→0.955。`evaluate.py` 仍讀 `corpus_enriched/`。[`corpus_enriched_v7_1/`](corpus_enriched_v7_1/) 是試過而退回的 v7.1（all F1 0.937，report §15.5）。
 
 **投毒量測**（05 SEC-013／R-53）不在這裡：三份投毒 `SKILL.md`、`enrich_poison.py`、`poison_dispersion.py` 與結果檔在 [`../../docs/plans/mvp/m5/creation-measure/injection/`](../../docs/plans/mvp/m5/creation-measure/injection/)，量的是「一份投毒文件擠不擠得進 golden 查詢的 Top-3」而不是這裡的 recall／F1 對照，見 [report §16.2](../../docs/plans/mvp/m5/creation-measure/report.md)。

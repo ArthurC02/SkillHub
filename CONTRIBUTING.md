@@ -4,7 +4,7 @@ Thanks for taking the time. This page covers what you need to open a useful issu
 
 ## Getting set up
 
-Follow the [README](README.md). The shortest path to a running system is `task clean-mode`, which needs neither Docker nor API keys.
+Follow the [README](README.md). The shortest path to a running system is `task clean-mode`, which needs neither Docker nor API keys. To build a mental model of the repository first, read the opening section of [`AGENTS.md`](AGENTS.md) and then the [documentation map](docs/README.md).
 
 ## Opening an issue
 

@@ -17,7 +17,7 @@
 
 | 要回答的問題 | 唯一維護位置 |
 | --- | --- |
-| 產品目標、範圍與曝光邊界 | `plans/01-goals-and-plan.md` |
+| 產品目標、範圍與曝光開關 | `plans/01-goals-and-plan.md` |
 | 必須做到什麼、如何允收 | `plans/02-specifications-and-acceptance-criteria.md` |
 | 工作項目與交付狀態 | `plans/03-work-items.md` |
 | 目前缺口與依賴 | `plans/04-backlog-and-handoffs.md` |
@@ -30,3 +30,7 @@
 其他文件以連結引用，不重複維護狀態、版本與計數。規格與程式不同時，分列要求、目前行為與缺口，不以改寫規格代替修正程式，也不把排程、測試存在或本機成功當作真人／部署驗收。
 
 `.claude/rules/docs.md` 是文件路徑的提早提示；它不取代本檔。文件區的權威規格仍是 `docs/plans/`、`docs/adr/` 與 `docs/design/` 各自的文件。
+
+## 導覽
+
+[`docs/README.md`](README.md) 是整個文件區的導覽（各類文件能證明什麼、依問題找路），`development/`、`design/`、`plans/`、`adr/`、`runbooks/` 各有自己的導覽。這些導覽只指路，不寫產品、架構或狀態；本檔只承載維護規則。新增、改名或移除活文件時，同批更新所屬目錄的導覽，並讓它從 [`docs/README.md`](README.md) 走得到。

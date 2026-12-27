@@ -64,7 +64,7 @@ func goldensetMirrorProblems(root string) []string {
 			problems = append(problems, fmt.Sprintf(
 				"goldenset-mirror: %s in %s changed (pinned %s, now %s). It is one half of a hand-copied "+
 					"pair: %s builds the indexed string, %s transcribes it, and the golden set's "+
-					"recall@5 = 48/48 (gate-test/README.md §3.1) only measures the production retrieval "+
+					"recall@5 = 48/48 only measures the production retrieval "+
 					"path while the two agree. Read both, confirm they still produce the same string for "+
 					"the same input, then re-pin this digest in the same commit",
 				span.name, span.file, want[:12], got[:12], goldensetGo, goldensetPython))
