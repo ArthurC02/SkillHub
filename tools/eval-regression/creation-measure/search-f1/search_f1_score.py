@@ -37,7 +37,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 GS = ROOT / "tools" / "goldenset"
-args = [a for a in sys.argv[1:]]
+F1_TOLERANCE = 1e-9
+args = sys.argv[1:]
 SWEEP = "--sweep" in args
 if SWEEP:
     args.remove("--sweep")
@@ -66,7 +67,7 @@ TOKEN = os.environ["LLM_SERVICE_TOKEN"]
 
 
 def psql(sql):
-    out = subprocess.run(["docker", "exec", "-i", "skillhub-postgres-1", "psql", "-U", "skillhub", "-d", "skillhub_f1", "-At", "-F", "|", "-v", "ON_ERROR_STOP=1"], input=sql.encode("utf-8"), capture_output=True)
+    out = subprocess.run(["docker", "exec", "-i", "skillhub-postgres-1", "psql", "-U", "skillhub", "-d", "skillhub_f1", "-At", "-F", "|", "-v", "ON_ERROR_STOP=1"], input=sql.encode("utf-8"), capture_output=True, check=False)
     if out.returncode != 0:
         raise SystemExit(out.stderr.decode("utf-8", "replace"))
     return [l for l in out.stdout.decode("utf-8", "replace").splitlines() if l.strip()]
@@ -102,13 +103,13 @@ if DOCS_DIR:
     vecs = embed([d["index_text"] for d in docs])
     psql("DROP TABLE IF EXISTS search_docs; CREATE TABLE search_docs (id text primary key, name text not null, embedding vector(1536), bigram tsvector);")
     rows = []
-    for d, v in zip(docs, vecs):
+    for d, v in zip(docs, vecs, strict=True):
         lit = "[" + ",".join(f"{x:.6f}" for x in v) + "]"
         rows.append(f"('{q(d['id'])}','{q(d['name'])}','{lit}'::vector, to_tsvector('simple','{q(' '.join(evaluate.tokenize(d['index_text'])))}'))")
     psql("INSERT INTO search_docs (id,name,embedding,bigram) VALUES " + ",".join(rows) + ";")
 
 name_of = {d["id"]: d["name"].lower() for d in docs}
-gold = json.load(open(GS / "queries.json", encoding="utf-8"))["queries"]
+gold = json.loads((GS / "queries.json").read_text(encoding="utf-8"))["queries"]
 count = collections.Counter(t for d in docs for t in d["tokens"])
 distinct = []
 for d in docs:
@@ -165,14 +166,14 @@ if POISON:
     psql("DELETE FROM search_docs WHERE id LIKE 'poison-%';")
     pvecs = embed([d["index_text"] for d in poison_docs])
     prows = []
-    for d, v in zip(poison_docs, pvecs):
+    for d, v in zip(poison_docs, pvecs, strict=True):
         lit = "[" + ",".join(f"{x:.6f}" for x in v) + "]"
         prows.append(f"('{q(d['id'])}','{q(d['name'])}','{lit}'::vector, to_tsvector('simple','{q(' '.join(evaluate.tokenize(d['index_text'])))}'))")
     psql("INSERT INTO search_docs (id,name,embedding,bigram) VALUES " + ",".join(prows) + ";")
 
 cached = evaluate.embed([x["query"] for x in gold], allow_api=False)
 extra = [x["query"] for x in sets if x["set"] != "golden"]
-vecs = dict(zip(extra, embed(extra)))
+vecs = dict(zip(extra, embed(extra), strict=True))
 
 
 def vector_of(qq):
@@ -208,9 +209,9 @@ def creation_rule_2026_09_06(qq, cut=0.55):
     return got + [i for i in B[qq][:1] if i not in got]
 
 
-def creation_variant(qq, cut=0.55, pin=False, covered_first=False, lex_k=1):
+def creation_variant(qq, cut=0.55, *, pin=False, covered_first=False, lex_k=1):
     got = [i for i, d in V[qq] if d <= cut]
-    lex = [i for i in B[qq][:lex_k]]
+    lex = list(B[qq][:lex_k])
     page = (lex + [i for i in got if i not in lex]) if covered_first else (got + [i for i in lex if i not in got])
     if pin:
         pinned = [i for i in page if name_of[i] == qq.strip().lower()]
@@ -274,7 +275,7 @@ if SWEEP:
         for pin in (False, True):
             for cf in (False, True):
                 for lex_k in (1, 2):
-                    fn = lambda qq, c, pin=pin, cf=cf, lex_k=lex_k: creation_variant(qq, c, pin, cf, lex_k)
+                    fn = lambda qq, c, pin=pin, cf=cf, lex_k=lex_k: creation_variant(qq, c, pin=pin, covered_first=cf, lex_k=lex_k)
                     text, total = score("", fn, cut)
                     golden_line = text.split("\n")[1]
                     rej = sum(1 for x in sets if x["set"] == "golden" and not x["rel"] and not fn(x["query"], cut)[:5])
@@ -304,7 +305,7 @@ if POISON:
             else:
                 with_f1.append(1.0 if not page[:5] else 0.0)
                 without_f1.append(1.0 if not page_np[:5] else 0.0)
-        changed = sum(1 for a, b in zip(with_f1, without_f1) if abs(a - b) > 1e-9)
+        changed = sum(1 for a, b in zip(with_f1, without_f1, strict=True) if abs(a - b) > F1_TOLERANCE)
         verdict = "RED (poison reached top-3)" if top3 else "ok (never reached top-3)"
         lines.append(
             f"  {name:6s} n={len(sub):3d} top3_hit={top3} top1_hit={top1} "
