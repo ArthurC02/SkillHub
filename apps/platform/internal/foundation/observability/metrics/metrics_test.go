@@ -141,6 +141,10 @@ func TestEveryMeasurementTheObservabilityRequirementNamesReachesAScrape(t *testi
 		labels:      []string{`provider="selfhosted"`, `result="error"`},
 		record:      func() { OrphanScan.WithLabelValues("selfhosted", "error").Inc() },
 	}, {
+		measurement: "孤兒掃描完成",
+		family:      "skillhub_orphan_scan_finished_total",
+		record:      func() {},
+	}, {
 		measurement: "持續殘留的 Sandbox",
 		family:      "skillhub_orphan_sandbox_persistent",
 		labels:      []string{`provider="selfhosted"`},

@@ -223,15 +223,16 @@ groups:
             時的 TTL（SBX-008：硬牆鐘 + 5 分鐘），那是明示的殘餘風險而非可監控門檻。
 
       - alert: OrphanScanNotRunning
-        expr: sum(increase(skillhub_orphan_scan_total[10m])) == 0
+        expr: sum(increase(skillhub_orphan_scan_finished_total{process="worker"}[10m])) == 0
         for: 10m
         labels:
           severity: critical
         annotations:
-          summary: "孤兒掃描超過 10 分鐘（2 個掃描週期）沒有執行"
+          summary: "孤兒掃描的返回結果持續沒有更新"
           description: >-
-            掃描是 River 的 leader-only periodic job（5 分鐘一次），先查 worker 的
-            leader 選舉。**沒有 Reconciler 在跑，就沒有人知道洩漏了多少**——
+            掃描是 River 的 leader-only periodic job（5 分鐘一次）；此告警代表 worker 的掃描工作
+            持續沒有返回，不表示只有排程尚未啟動。先查 worker 的 leader 選舉。
+            **沒有 Reconciler 在跑，就沒有人知道洩漏了多少**——
             把這一項列為阻擋級，不是 warning。
             **本條的「暫停派送」已經是自動的**：`cmd/api` 每 5 分鐘讀一次
             `river_job(kind='run_orphan_scan')` 的最後執行時間，超過 10 分鐘即自行
@@ -439,14 +440,15 @@ groups:
             跑 `maintenance report`；在封存完成之前，故障恢復時間以實際還原時間為準。
 
       - alert: CapacityNotObserved
-        expr: absent(skillhub_restore_budget_days_left{process="worker"})
+        expr: absent(skillhub_restore_budget_days_left{process="worker"}) or absent(skillhub_database_bytes{process="worker"})
         for: 2h
         labels:
           severity: warning
         annotations:
-          summary: "資料庫容量沒有在發佈，上面兩條容量告警因此都不會響"
+          summary: "worker 的容量樣本不完整，容量風險無法完整判斷"
           description: >-
-            這個值由 worker 每分鐘從每日樣本算出；series 不存在＝worker 沒有在跑，或讀不到資料庫。
+            worker 必須同時發佈資料庫大小與還原預算剩餘天數；任一 series 缺失時，對應的容量風險無法判斷。
+            先查 worker 的指標發佈與讀取資料庫的錯誤。
 
       - alert: MaintenanceJobOverdue
         expr: skillhub_maintenance_overdue_ratio > 2
@@ -561,10 +563,10 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "超過 30 分鐘讀不到模型閘道的平台總預算"
+          summary: "模型閘道的平台總預算尚未確認或觀測已過時"
           description: >-
-            讀不到時「八成預算」的提早告警不會響。查 platform-worker 的 observe_model_budget 工作錯誤，
-            以及閘道管理端點與管理金鑰是否可用。
+            尚未有成功讀取，或最後一次成功讀取已超過 30 分鐘。讀不到時「八成預算」的提早告警無法判斷。
+            查 platform-worker 的 observe_model_budget 工作錯誤，以及閘道管理端點與管理金鑰是否可用。
 
       - alert: ModelPlatformBudgetExhausted
         expr: sum(increase(skillhub_model_platform_budget_exhausted_total[15m])) > 0
