@@ -25,7 +25,6 @@ type EvaluationRecord struct {
 	DeterministicFindings []byte
 	CostUSD               pgtype.Numeric
 	CostSource            *string
-	CostIsLowerBound      bool
 	EvaluatedAt           pgtype.Timestamptz
 	SupersededAt          pgtype.Timestamptz
 	SuggestionOutcome     *string
@@ -40,8 +39,7 @@ func evaluationRecordOf(row gen.Evaluation) EvaluationRecord {
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Status: row.Status,
 		JudgePromptVersion: row.JudgePromptVersion, RubricVersion: row.RubricVersion,
 		EvidenceComplete: row.EvidenceComplete, DeterministicFindings: row.DeterministicFindings,
-		CostUSD: row.CostUsd, CostSource: row.CostSource, CostIsLowerBound: row.CostIsLowerBound,
-		EvaluatedAt: row.EvaluatedAt, SupersededAt: row.SupersededAt,
+		CostUSD: row.CostUsd, CostSource: row.CostSource,		EvaluatedAt: row.EvaluatedAt, SupersededAt: row.SupersededAt,
 		SuggestionOutcome: row.SuggestionOutcome, InjectionCheck: row.InjectionCheck,
 	}
 }

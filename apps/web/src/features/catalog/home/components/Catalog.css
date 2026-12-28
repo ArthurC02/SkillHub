@@ -79,7 +79,6 @@
   }
 }
 
-/* 空目錄：一句例外處理換成一個看得懂下一步的區塊。 */
 .empty-catalog {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -98,8 +97,6 @@
   margin: 0 0 8px;
 }
 
-/* 描邊不填色：§4.6.3 全站一頁至多一個填色主要動作，首頁那一個是「搜尋」。
-   與 `.hero-create` 同一份配方，因為它們是同一種東西——這一頁的第二個動作。 */
 .empty-catalog-cta {
   display: inline-flex;
   align-items: center;

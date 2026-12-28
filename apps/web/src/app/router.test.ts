@@ -1,11 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  legacyDatasetDestination,
-  legacyLibraryDestination,
-  legacyRunDestination,
-  validatePublishingWorkspaceSearch,
-  validateTraceEvents,
-} from "./router";
+import { validatePublishingWorkspaceSearch, validateTraceEvents } from "./router";
 
 test.each([
   [0, "0"],
@@ -19,15 +13,6 @@ test.each([
   [null, undefined],
 ])("Trace cursor %j preserves only valid URL context", (events, expected) => {
   expect(validateTraceEvents(events)).toBe(expected);
-});
-
-describe("legacy Library links", () => {
-  test.each([
-    ["the list", "", { to: "/library", hash: "" }],
-    ["the create anchor", "create", { to: "/library", hash: "create" }],
-  ])("sends %s to the canonical platform space", (_name, hash, expected) => {
-    expect(legacyLibraryDestination(hash)).toEqual(expected);
-  });
 });
 
 describe("publishing workspace search", () => {
@@ -89,55 +74,5 @@ describe("publishing workspace search", () => {
     ],
   ])("keeps %s according to its identity shape", (_name, search, expected) => {
     expect(validatePublishingWorkspaceSearch(search)).toEqual(expected);
-  });
-});
-
-describe("legacy 試跑紀錄 preflight links", () => {
-  test.each([
-    [
-      "complete object context",
-      { skill: "skill-1", version: "version-1", test_case: "test-case-1" },
-      {
-        to: "/skills/$skillId/test-cases/$testCaseId/runs/new",
-        params: { skillId: "skill-1", testCaseId: "test-case-1" },
-        search: { version: "version-1" },
-      },
-    ],
-    [
-      "a 測試題 without its 小工具",
-      { version: "version-1", test_case: "test-case-1" },
-      {
-        to: "/lab/test-cases/$testCaseId",
-        params: { testCaseId: "test-case-1" },
-        search: { version: "version-1" },
-      },
-    ],
-    [
-      "no 測試題",
-      { skill: "skill-1", version: "version-1" },
-      {
-        to: "/lab/test-cases",
-        search: { skill: "skill-1", version: "version-1" },
-      },
-    ],
-  ])("sends %s to the nearest durable context", (_name, search, expected) => {
-    expect(legacyRunDestination(search)).toEqual(expected);
-  });
-});
-
-describe("legacy Dataset links", () => {
-  test.each([
-    [
-      "a 測試題 and version",
-      { test_case: "test-case-1", version: "version-1" },
-      {
-        to: "/lab/test-cases/$testCaseId/datasets",
-        params: { testCaseId: "test-case-1" },
-        search: { version: "version-1" },
-      },
-    ],
-    ["no 測試題", {}, { to: "/lab/test-cases", search: {} }],
-  ])("sends %s to the nearest durable context", (_name, search, expected) => {
-    expect(legacyDatasetDestination(search)).toEqual(expected);
   });
 });

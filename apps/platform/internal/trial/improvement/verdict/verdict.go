@@ -44,7 +44,6 @@ const (
 const (
 	MatchExact      = "exact"
 	MatchNormalized = "normalized"
-	MatchNotFound   = "not_found"
 	MatchNotChecked = "not_checked"
 )
 

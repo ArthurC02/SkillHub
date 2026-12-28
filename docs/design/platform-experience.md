@@ -159,10 +159,8 @@ Studio 顯示目前階段、已確認事實、待回答問題與草稿差異。�
 
 | 現行入口 | 目標落點 | 現況 |
 | --- | --- | --- |
-| `/workspace/skills` | `/library` | 舊網址只作相容導向 |
 | `/workspace/creations` | Studio 與工作台建構 | 旗標後的現行入口；目標仍未全數落地 |
 | `/lab/test-cases`、`/lab/test-cases/$testCaseId/datasets` | 工作台驗證 | 現行 canonical 脈絡已保留 |
-| `/lab/run` | 驗證內的 preflight | 相容導向，不渲染第二份流程 |
 | `/workspace/runs` | 試跑活動保存檢視 | 現行 Run-only 保存檢視 |
 | `/workspace/downloads` | 發佈／交付活動 | 現行保存檢視，未宣稱 `/releases` 已上線 |
 | `/admin/*` | 獨立營運殼層 | 現行後台路由保留 |

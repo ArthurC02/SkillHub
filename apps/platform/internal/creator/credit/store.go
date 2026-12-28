@@ -84,9 +84,7 @@ func AllCostSources() []CostSource {
 const (
 	RefCreationSession  = "creation_session"
 	RefRun              = "run"
-	RefSkillVersion     = "skill_version"
 	RefPlatformAgentRun = "platform_agent_run"
-	RefOperatorGrant    = "operator_grant"
 )
 
 type CostEvent struct {

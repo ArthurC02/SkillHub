@@ -407,7 +407,7 @@
 | **`--danger` 邊框＋文字** | 這件事不通過／會擋住你 | `.badge-danger`、`.badge-expired`、`.badge-compat-failed`、`.badge-risk`、`.badge-risk-flag`、`.badge-criterion-failed`、`.badge-severity-error`、`.script-tag`；`.criterion-failed` **只有邊框沒有文字色** |
 | **`--success` 邊框＋文字** | 一個具名的有利結果已經完成；不是安全或品質背書 | `.badge-positive`、`.badge-criterion-passed`、互動創作的 `data-tone="done"` |
 | **`--warning` 邊框＋文字** | 已知差異、部分符合或非阻斷警告，需要留意但不是失敗 | `.badge-warning`、`.badge-severity-warning`、`.badge-differs` |
-| **`--accent-border`（僅邊框）** | 這件事未知、未驗證或**未檢查** | `.badge-license-unknown`、`.badge-trust-unknown`、`.badge-compat-unverified`、`.badge-source-model`、`.badge-untested`、`.badge-unverified`、`.badge-criterion-undetermined`、`.criterion-undetermined`、**`.badge-source-unknown`**；`button:hover` 也用它。 |
+| **`--accent-border`（僅邊框）** | 這件事未知、未驗證或**未檢查** | `.badge-compat-unverified`、`.badge-source-model`、`.badge-untested`、`.badge-unverified`、`.badge-criterion-undetermined`、`.criterion-undetermined`、**`.badge-source-unknown`**；`button:hover` 也用它。 |
 | **虛線邊框** | 這個東西**不是完整有效的**：平台自己降級了判定，或控制項現在不能用 | `.criterion-unverifiable`、`button:disabled` 等 |
 | **無修飾的 badge** | 中性事實或正常但不構成完成結果 | `.badge` 本身 |
 

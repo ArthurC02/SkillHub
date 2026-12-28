@@ -129,7 +129,6 @@ envelope 的 `status` 承擔「評完了」與「評不動」的區別：`ok` �
 | `emitted_by` | `source`（`text`） | 直接對應 |
 | `status` | `status`（`text`，nullable） | 直接對應 |
 | `payload` | `payload`（`jsonb`） | 直接對應 |
-| `payload_object_key` | `payload_object_key`（`text`） | 直接對應 |
 | `schema_version` | `schema_version`（`text`） | ✅ 缺口 3 已補（0019） |
 | `masked` / `masked_fields` | `masked`（`boolean`）／`masked_fields`（`jsonb`） | ✅ 缺口 4 已補（0019） |
 | — | `late`（`boolean`） | 平台指派：事件抵達時該 Run 已終態（TRACE-008） |

@@ -3,7 +3,6 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  redirect,
 } from "@tanstack/react-router";
 import type { PlatformAgentFindingStatusEnum } from "@skillhub/api-client-ts";
 import { CreationActionMessageMaxLength } from "@skillhub/api-client-ts/limits";
@@ -206,18 +205,6 @@ const libraryRoute = createRoute({
   ),
 });
 
-export function legacyLibraryDestination(hash: string) {
-  return { to: "/library", hash } as const;
-}
-
-const legacyWorkspaceSkillsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/workspace/skills",
-  beforeLoad: ({ location }) => {
-    throw redirect(legacyLibraryDestination(location.hash));
-  },
-});
-
 const importSkillRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/workspace/import",
@@ -299,42 +286,6 @@ const runPreflightRoute = createRoute({
   }),
 });
 
-type LegacyRunSearch = { skill?: string; version?: string; test_case?: string };
-
-export function legacyRunDestination(search: LegacyRunSearch) {
-  if (search.skill && search.test_case) {
-    return {
-      to: "/skills/$skillId/test-cases/$testCaseId/runs/new",
-      params: { skillId: search.skill, testCaseId: search.test_case },
-      search: { version: search.version },
-    } as const;
-  }
-  if (search.test_case) {
-    return {
-      to: "/lab/test-cases/$testCaseId",
-      params: { testCaseId: search.test_case },
-      search: { version: search.version },
-    } as const;
-  }
-  return {
-    to: "/lab/test-cases",
-    search: { skill: search.skill, version: search.version },
-  } as const;
-}
-
-const legacyRunPreflightRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/lab/run",
-  validateSearch: (search: Record<string, unknown>) => ({
-    skill: typeof search.skill === "string" ? search.skill : undefined,
-    version: typeof search.version === "string" ? search.version : undefined,
-    test_case: typeof search.test_case === "string" ? search.test_case : undefined,
-  }),
-  beforeLoad: ({ search }) => {
-    throw redirect(legacyRunDestination(search));
-  },
-});
-
 const datasetUploadRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/lab/test-cases/$testCaseId/datasets",
@@ -345,31 +296,6 @@ const datasetUploadRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     version: isUuid(search.version) ? search.version : undefined,
   }),
-});
-
-type LegacyDatasetSearch = { test_case?: string; version?: string };
-
-export function legacyDatasetDestination(search: LegacyDatasetSearch) {
-  if (search.test_case) {
-    return {
-      to: "/lab/test-cases/$testCaseId/datasets",
-      params: { testCaseId: search.test_case },
-      search: { version: search.version },
-    } as const;
-  }
-  return { to: "/lab/test-cases", search: {} } as const;
-}
-
-const legacyDatasetUploadRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/lab/datasets",
-  validateSearch: (search: Record<string, unknown>) => ({
-    test_case: typeof search.test_case === "string" ? search.test_case : undefined,
-    version: isUuid(search.version) ? search.version : undefined,
-  }),
-  beforeLoad: ({ search }) => {
-    throw redirect(legacyDatasetDestination(search));
-  },
 });
 
 export type RunSearch = { evaluation?: string; events?: string };
@@ -609,7 +535,6 @@ const routeTree = rootRoute.addChildren([
   downloadsRoute,
   workspaceHomeRoute,
   libraryRoute,
-  legacyWorkspaceSkillsRoute,
   importSkillRoute,
   createSkillRoute,
   activityRoute,
@@ -617,9 +542,7 @@ const routeTree = rootRoute.addChildren([
   workspaceAccountRoute,
   dataPolicyRoute,
   runPreflightRoute,
-  legacyRunPreflightRoute,
   datasetUploadRoute,
-  legacyDatasetUploadRoute,
   testCaseListRoute,
   testCaseDetailRoute,
   evaluationGradersRoute,

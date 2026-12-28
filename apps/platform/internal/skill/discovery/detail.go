@@ -543,8 +543,7 @@ const (
 		"**執行環境相容**來自一條規則——「這個映像有沒有提供套件腳本宣告的執行環境」——" +
 		"平台沒有觀察腳本是否真的執行成功。兩者都只對下方 runtime_image 成立,換一個執行映像要重新判定。" +
 		"執行環境相容為「模型轉譯」時,做事的是模型對套件腳本的改寫,不是腳本本身。"
-	filesNote = "tree 為套件內檔案清單與大小;目前僅回傳 SKILL.md 全文。" +
-		"其他單檔內容的讀取端點屬 DISC-007 後續工作項,尚未實作。"
+	filesNote         = "tree 為套件內檔案清單與大小;只提供 SKILL.md 全文,其他檔案請下載套件檢視。"
 	enrichPendingNote = "尚未產生模型摘要;顯示的是套件自身的 frontmatter description。"
 
 	pluginNote = "這個 Skill 來自一個 Agent Plugin。平台不建立 Plugin 這個實體:" +

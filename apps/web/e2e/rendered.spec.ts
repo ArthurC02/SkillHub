@@ -1812,15 +1812,6 @@ test("未核對的 Agent 日報在手機上不會被呈現成平台已確認的�
   });
 });
 
-test("舊資產清單網址保留建立錨點並導向 Library", async ({ page }) => {
-  await stubPlatform(page);
-  await page.goto("/workspace/skills#create");
-
-  await expect(page).toHaveURL(/\/library#create$/);
-  await expect(page.getByRole("heading", { level: 1, name: "資產庫" })).toBeVisible();
-  await expect(page.locator("#create")).toBeVisible();
-});
-
 test("Library cards surface owner verification and the exact validation journey on a phone", async ({
   page,
 }, testInfo) => {

@@ -91,11 +91,6 @@
       },
       "default": []
     },
-    "payload_object_key": {
-      "type": ["string", "null"],
-      "description": "Object storage key holding the full payload when it exceeded the inline size budget. When set, `payload` holds the truncated form and the relevant `truncated` flag is true.",
-      "default": null
-    },
     "payload": {
       "type": "object"
     }
@@ -293,7 +288,7 @@
         },
         "truncated": {
           "type": "boolean",
-          "description": "True when this chunk was cut. The full text, if retained, is at the envelope's payload_object_key."
+          "description": "True when this chunk was cut."
         },
         "dropped_bytes": {
           "type": ["integer", "null"],
@@ -698,7 +693,6 @@
       "status": "skipped",
       "masked": true,
       "masked_fields": [],
-      "payload_object_key": null,
       "payload": {
         "server": "placeholder",
         "tool_name": "placeholder"
