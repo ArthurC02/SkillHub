@@ -152,7 +152,6 @@ func BuildWorkers(pool *pgxpool.Pool, deps Deps) (*Set, error) {
 		metrics.BacklogEnrichment:    (&catalog.EnrichmentBackfill{Pool: pool}).OldestPending,
 	})
 	addCapacityObserver(set, workers, capacity.Store{Pool: pool, Rate: deps.RestoreRate})
-	set.Gauges = append(set.Gauges, partitionGauge(pool))
 	if deps.Gateway != nil {
 		addWorker(set, workers, &ModelBudgetObserveWorker{Read: deps.Gateway.PlatformBudget})
 	}
@@ -320,7 +319,7 @@ func addGaugePublishers(set *Set, workers *river.Workers, outboxWorker *outbox.W
 
 func addCapacityObserver(set *Set, workers *river.Workers, store capacity.Store) {
 	addWorker(set, workers, &CapacitySampleWorker{Store: store})
-	set.Gauges = append(set.Gauges, store.PublishGauges, jobruns.PublishGauges(store.Pool))
+	set.Gauges = append(set.Gauges, store.PublishGauges, jobruns.PublishGauges(store.Pool), partitionGauge(store.Pool))
 }
 
 func connectQueue(set *Set, client *river.Client[pgx.Tx]) {
