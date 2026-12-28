@@ -101,3 +101,24 @@
 ### 預設映像從 `-27` 移到 `-29`
 
 四項在 `-29` 的 digest 上跑過之後移動：`apps/sandbox/cmd/sandboxd/main.go` 的 `SKILLHUB_SANDBOX_IMAGE` 預設、`ci.yml` 的 `RUNTIME_IMAGE_FOR_PROBE`（與它 `docker tag` 成的本地 tag）、`p02_docker_test.go` 的常數，以及 `automation.md` 的實跑範例。
+
+## `2026.08-29` → `2026.08-30`（2026-12-28）— **安全性修補；未發佈，四項實測未執行**
+
+| 欄位 | 值 |
+| --- | --- |
+| 變更 | `ARG IMAGE_VERSION`、基底 digest、Debian 具名升級、兩份鎖檔 |
+| lockfile | `cross-spawn` 7.0.6 → 7.1.2、`hono` 4.13.18 → 4.13.28（安全修補） |
+| 基底 digest | `sha256:e9f565d3…` → `sha256:c88745c2…`（Node 22.23.5 → 22.24.0） |
+| Python 套件 | `pypdf` 6.21.4 → 7.2.0（大版本） |
+| Debian 套件 | 具名升級 zlib、login／passwd、pam、glibc、util-linux 同族，取得上游已修補的 High |
+| `run.mjs`、SDK 版本 | **未變** |
+| 預設映像 | 仍是 `-29` |
+
+| # | 狀態 |
+| --- | --- |
+| 1 Skill 載入條件 | 未執行 |
+| 2 閘道相容與撤銷後 401 | 未執行 |
+| 3 Prompt caching 計費欄位 | 未執行 |
+| 4 `usage` 事件的發出條件 | 未執行 |
+
+四項收齊前不得合併，也不得移動預設映像。
