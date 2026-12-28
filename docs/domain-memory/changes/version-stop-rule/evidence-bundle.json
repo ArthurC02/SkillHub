@@ -1,0 +1,41 @@
+{
+  "format": "domain-evidence-bundle/v1",
+  "requirement_id": "version-stop-rule",
+  "proposal_id": "version-stop-rule",
+  "registry_revision": {
+    "observed_commit": "50fade3cc24d74a528b07caec57defef223a2948",
+    "registry_digest": "sha256:646e8a48f162221251c4c4914c7dcb34a22576001099167a58a36d8d8aabe9d9",
+    "committed_digest": "sha256:893f61c6d15cf1744709e5676363f54e3462a4df3708313a1c386d610d3531d8"
+  },
+  "approvals": [],
+  "scm_attestation": null,
+  "counterfactual_check": [
+    {
+      "status": "passed",
+      "obligation_id": "rule-a-suspended-version-never-reaches-a-sandbox",
+      "mutated_protection": "apps/platform/internal/trial/execution/service.go:541: if err := requireVersionNotSuspended(version); err != nil { return err } skill, found, err := registry.Skill(ctx, run.WorkspaceID, version.SkillID) -> skill, found, err := registry.Skill(ctx, run.WorkspaceID, version.SkillID)",
+      "failure_evidence": "=== RUN   TestAQueuedRunIsRefusedOnceItsVersionIsSuspended\n=== RUN   TestAQueuedRunIsRefusedOnceItsVersionIsSuspended/suspended\n    service_test.go:303: got <nil>, want an operator stopped this skill version from being run\n=== RUN   TestAQueuedRunIsRefusedOnceItsVersionIsSuspended/not_suspended\n=== RUN   TestAQueuedRunIsRefusedOnceItsVersionIsSuspended/unreadable\n--- FAIL: TestAQueuedRunIsRefusedOnceItsVersionIsSuspended (0.00s)\n    --- FAIL: TestAQueuedRunIsRefusedOnceItsVersionIsSuspended/suspended (0.00s)\n    --- PASS: TestAQueuedRunIsRefusedOnceItsVersionIsSuspended/not_suspended (0.00s)\n    --- PASS: TestAQueuedRunIsRefusedOnceItsVersionIsSuspended/unreadable (0.00s)\nFAIL\nFAIL\tgithub.com/ArthurC02/skillhub/apps/platform/internal/trial/execution\t0.135s\nFAIL\n",
+      "restored": true
+    }
+  ],
+  "sources": [
+    "apps/platform/internal/trial/execution/service.go",
+    "apps/platform/internal/trial/execution/service_test.go",
+    "db/migrations/0156_version_suspension_and_enrichment_time.sql"
+  ],
+  "test_results": [
+    {
+      "obligation_id": "rule-a-suspended-version-never-reaches-a-sandbox",
+      "status": "passed",
+      "evidence": "go -C apps/platform test -count=1 -v -run TestAQueuedRunIsRefusedOnceItsVersionIsSuspended ./internal/trial/execution",
+      "command_profile": "go-test",
+      "exit_code": 0,
+      "output_sha256": "sha256:672eb0c4e4c2409e3147a7c8443fa7774ce07939ee52db79b602485e732257eb",
+      "finished_at": "2026-12-28T15:46:51.805198Z"
+    }
+  ],
+  "contract_checks": [],
+  "architecture_checks": [],
+  "security_checks": [],
+  "residual_risks": []
+}

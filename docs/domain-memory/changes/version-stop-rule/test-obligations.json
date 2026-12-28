@@ -1,0 +1,22 @@
+{
+  "format": "domain-test-obligations/v1",
+  "requirement_id": "version-stop-rule",
+  "proposal_id": "version-stop-rule",
+  "obligations": [
+    {
+      "id": "rule-a-suspended-version-never-reaches-a-sandbox",
+      "source_type": "acceptance-criterion",
+      "source_id": "enforced-a-suspended-version-never-reaches-a-sandbox",
+      "also_covers": [
+        {
+          "source_type": "rule",
+          "source_id": "a-suspended-version-never-reaches-a-sandbox"
+        }
+      ],
+      "expected_outcome": "A run of a Skill version an operator suspended is refused when it is created, and a run queued before the suspension fails as policy_refused at dispatch; the stop covers every version with the same content hash, and while it cannot be read the run stays queued.",
+      "level": "unit",
+      "status": "planned",
+      "check": "go -C apps/platform test -count=1 -v -run TestAQueuedRunIsRefusedOnceItsVersionIsSuspended ./internal/trial/execution"
+    }
+  ]
+}

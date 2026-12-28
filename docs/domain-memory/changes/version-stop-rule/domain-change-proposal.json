@@ -1,0 +1,207 @@
+{
+  "format": "domain-change-proposal/v1",
+  "proposal_id": "version-stop-rule",
+  "proposer": "agent:coding-agent",
+  "requirement_id": "version-stop-rule",
+  "status": "verified",
+  "change_classification": "material",
+  "submitted_at": "2026-12-28T15:46:50.354114Z",
+  "verified_at": "2026-12-28T15:46:52.170483Z",
+  "finalized_at": null,
+  "applied_at": null,
+  "proposal_revision": 1,
+  "base_registry_revision": {
+    "observed_commit": "50fade3cc24d74a528b07caec57defef223a2948",
+    "registry_digest": "sha256:646e8a48f162221251c4c4914c7dcb34a22576001099167a58a36d8d8aabe9d9",
+    "committed_digest": "sha256:893f61c6d15cf1744709e5676363f54e3462a4df3708313a1c386d610d3531d8"
+  },
+  "affected_contexts": [
+    "registry",
+    "run"
+  ],
+  "rule_ids": [
+    "a-suspended-version-never-reaches-a-sandbox"
+  ],
+  "contract_ids": [],
+  "ownership_decision": {
+    "owner_context": "registry",
+    "invariant": "Which versions are suspended is written only by registry; run reads it and refuses.",
+    "evidence": [
+      "db/migrations/0156_version_suspension_and_enrichment_time.sql:1-5"
+    ]
+  },
+  "boundary_decision": {
+    "interaction": "Unchanged: run reads the fact through the registry reader wired at the composition root.",
+    "consistency": "synchronous",
+    "prohibited_dependencies": [
+      "run does not read skill_version_suspensions itself"
+    ],
+    "evidence": [
+      "apps/platform/internal/trial/execution/service.go:533-549"
+    ]
+  },
+  "implementation_design": {
+    "domain_forces": [
+      "A version is immutable, so a stop cannot be a column on it.",
+      "A fork carries the same bytes under another version id, so a stop that names one id would be walked around."
+    ],
+    "decision": "One row per stopped version; the stop is matched by content hash and read again at dispatch.",
+    "invariants_preserved": [
+      "A version in skill_versions is never rewritten.",
+      "While the stop cannot be read the run stays queued."
+    ],
+    "rejected_alternatives": [
+      "Restrict the whole Skill: it takes the sound versions away as well."
+    ],
+    "proof_obligations": [
+      "rule-a-suspended-version-never-reaches-a-sandbox"
+    ],
+    "counterfactual_check": "Each rule's protection is broken in turn and the rule's own test fails; the evidence bundle's counterfactual_check list records every run."
+  },
+  "event_change": null,
+  "contract_change": null,
+  "registry_updates": [
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-suspended-version-never-reaches-a-sandbox",
+        "statement": "A run of a Skill version an operator suspended is refused when it is created, and a run queued before the suspension fails as policy_refused at dispatch; the stop covers every version with the same content hash, and while it cannot be read the run stays queued.",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "An operator suspends a version while a run of it waits: the run ends as policy_refused with no dispatch, a fork with the same content is refused too, and after the stop is lifted a new run starts."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/service.go",
+            "lines": {
+              "start": 533,
+              "end": 549
+            },
+            "excerpt_sha256": "sha256:7b1fdefd5f84199074c4bff08e657f13c24f5e71b10e50d52ca86c9810b9beb0"
+          },
+          {
+            "path": "db/migrations/0156_version_suspension_and_enrichment_time.sql",
+            "lines": {
+              "start": 1,
+              "end": 5
+            },
+            "excerpt_sha256": "sha256:656058436cc6568529eac5a5f6d843dd57179d55ff94afec0470c053d58cc331"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/service_test.go",
+            "lines": {
+              "start": 284,
+              "end": 307
+            },
+            "excerpt_sha256": "sha256:214f57d5b9fc56056ad6465e46f002dfa5cc7d2b81f5299aa2ec2c56d2453bcb"
+          }
+        ]
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "aggregates",
+      "record": {
+        "id": "skill-line",
+        "root": "Skill Line",
+        "context": "registry",
+        "invariants": [
+          "Every version in skill_versions takes its Skill's next version number, held or not, and is never rewritten.",
+          "A Skill's line, the view skill_line_versions, is its versions that were not held for evaluation plus the held ones with a row in skill_version_promotions; the Skill's newest, latest and previous versions are read only from the line.",
+          "A row in skill_version_promotions is written once, only for a held version of the same workspace, and is never updated or deleted, so a promoted version stays in the line.",
+          "A row in skill_version_suspensions stops runs of its version and of every version with the same content hash; it changes neither the version nor its place in the line, and lifting the stop deletes the row."
+        ],
+        "evidence": [
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 1,
+              "end": 14
+            },
+            "excerpt_sha256": "sha256:3076ed5f889c6886b350200f2c7a7e8f275ab05237b3112729b3a21a848d6b4c"
+          },
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 16,
+              "end": 36
+            },
+            "excerpt_sha256": "sha256:9c454ba93960d791b3a3b7c0b7d44a4133f0dbf3e550e475e38761ae0c358dea"
+          },
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 49,
+              "end": 52
+            },
+            "excerpt_sha256": "sha256:7c0c917e2c93318b2dd7c99a9b622db5b2b382b451c8711f4dc95bb708227d61"
+          },
+          {
+            "path": "apps/platform/internal/skill/library/skill_root.go",
+            "lines": {
+              "start": 352,
+              "end": 367
+            },
+            "excerpt_sha256": "sha256:12dd2195eab1c66bc2742ac9bbedaa3f025c7606aa9927b40a05dae3134ef2c4"
+          },
+          {
+            "path": "apps/platform/internal/skill/library/skill_root.go",
+            "lines": {
+              "start": 369,
+              "end": 386
+            },
+            "excerpt_sha256": "sha256:dd32260327940f219dd784801b7c578151c68d0c2e9768f1783a34a20b91bdb6"
+          },
+          {
+            "path": "apps/platform/internal/skill/library/skill_root_test.go",
+            "lines": {
+              "start": 514,
+              "end": 527
+            },
+            "excerpt_sha256": "sha256:b203735c35d40eca6ed1f485cc57f472deca446193dbdfeb6c243ac92ff44f4f"
+          },
+          {
+            "path": "apps/platform/internal/skill/library/skill_root_test.go",
+            "lines": {
+              "start": 529,
+              "end": 573
+            },
+            "excerpt_sha256": "sha256:7faa748ef6e24e0eaceb54158037d7b518412949703064c738e9ae9f6a72db84"
+          },
+          {
+            "path": "db/migrations/0156_version_suspension_and_enrichment_time.sql",
+            "lines": {
+              "start": 1,
+              "end": 5
+            },
+            "content_sha256": "sha256:a8dd310ecb0991f24094549e2cf52944ed7d4ffda3f96ab814c797914debe43c",
+            "excerpt_sha256": "sha256:656058436cc6568529eac5a5f6d843dd57179d55ff94afec0470c053d58cc331"
+          }
+        ]
+      }
+    }
+  ],
+  "risk_flags": [],
+  "open_questions": [],
+  "approvals": [
+    {
+      "role": "developer",
+      "reviewer": "ArthurC",
+      "decision": "approved",
+      "approved_at": "2026-12-28T15:46:51.859100Z",
+      "scope": "a suspended version reaches no sandbox; the stop is a row beside the immutable version",
+      "proposal_revision": 1,
+      "base_registry_revision": {
+        "observed_commit": "50fade3cc24d74a528b07caec57defef223a2948",
+        "registry_digest": "sha256:646e8a48f162221251c4c4914c7dcb34a22576001099167a58a36d8d8aabe9d9",
+        "committed_digest": "sha256:893f61c6d15cf1744709e5676363f54e3462a4df3708313a1c386d610d3531d8"
+      }
+    }
+  ],
+  "supersedes": [
+    "candidate-evaluation-2026-11-07"
+  ]
+}

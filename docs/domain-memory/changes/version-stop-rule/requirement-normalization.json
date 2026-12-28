@@ -1,0 +1,23 @@
+{
+  "format": "domain-requirement/v1",
+  "requirement_id": "version-stop-rule",
+  "status": "draft",
+  "intent": "Record that an operator can stop one Skill version from being run.",
+  "actor": "coding-agent",
+  "observable_outcome": "A suspended version reaches no sandbox, whether its run is new or already queued.",
+  "acceptance_criteria": [
+    {
+      "id": "enforced-a-suspended-version-never-reaches-a-sandbox",
+      "statement": "A run of a Skill version an operator suspended is refused when it is created, and a run queued before the suspension fails as policy_refused at dispatch; the stop covers every version with the same content hash, and while it cannot be read the run stays queued."
+    }
+  ],
+  "candidate_terms": [],
+  "open_questions": [],
+  "risk_flags": [],
+  "required_approval_roles": [],
+  "sources": [
+    "apps/platform/internal/trial/execution/service.go",
+    "apps/platform/internal/trial/execution/service_test.go",
+    "db/migrations/0156_version_suspension_and_enrichment_time.sql"
+  ]
+}
