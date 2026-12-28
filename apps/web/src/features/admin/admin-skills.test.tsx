@@ -200,6 +200,7 @@ test("OPS-004: governance choices stay scannable without hiding takedown scope",
   );
   expect(choices.map((choice) => choice.id)).toEqual([
     "admin-skill-restriction",
+    "admin-skill-suspension",
     "admin-skill-redistribution",
     "admin-skill-takedown",
   ]);
@@ -211,9 +212,7 @@ test("OPS-004: governance choices stay scannable without hiding takedown scope",
   expect(scope?.textContent).toContain("審查結束後可以在這裡恢復上架");
 
   await click(field<HTMLElement>("#admin-skill-redistribution summary"));
-  expect(choices[1].open).toBe(true);
-  expect(choices[0].open).toBe(false);
-  expect(choices[2].open).toBe(false);
+  expect(choices.map((choice) => choice.open)).toEqual([false, false, true, false]);
 });
 
 test("OPS-004: governance status precedes machine identifiers", async () => {
@@ -644,4 +643,87 @@ test("OPS-004: a takedown with no reason on record says it was not recorded", as
   );
   await mountAt("/admin/skills", { q: SKILL });
   await waitFor(has("理由：未記錄"));
+});
+
+const [NEWER, OLDER] = ADMIN_SKILLS.skills[0].versions;
+
+async function openSuspension() {
+  await mountAt("/admin/skills", { q: SKILL });
+  await waitFor(has("停用單一版本"));
+  await click(field<HTMLElement>("#admin-skill-suspension summary"));
+}
+
+test.each([
+  {
+    action: "suspends",
+    version: NEWER,
+    label: "停用這一版",
+    method: "PUT",
+    outcome: "第 2 版已停用。",
+  },
+  {
+    action: "lifts",
+    version: OLDER,
+    label: "解除停用",
+    method: "DELETE",
+    outcome: "第 1 版已解除停用。",
+  },
+])("the operator $action with a note", async ({ version, label, method, outcome }) => {
+  const path = `/admin/skill-versions/${version.version_id}/suspension`;
+  let reads = 0;
+  stub(true, (requested) => {
+    if (requested === path) return { body: {}, status: 200 };
+    if (requested === "/admin/skills") reads += 1;
+    return undefined;
+  });
+  await openSuspension();
+  await type("#admin-suspension-version", version.version_id);
+  await type("#admin-suspension-note", " reported as harmful ");
+  await click(button(label));
+
+  await waitFor(has(`「PDF Summariser」${outcome}`));
+  await waitFor(() => reads === 2);
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([
+    { method, url: path, body: { note: "reported as harmful" } },
+  ]);
+});
+
+test("the version choices name each version and mark the suspended one", async () => {
+  stub(true);
+  await openSuspension();
+  const options = Array.from(
+    field<HTMLSelectElement>("#admin-suspension-version").options,
+    (option) => option.textContent,
+  );
+  expect(options).toEqual(["選擇版本", "第 2 版（2026/12/01）", "第 1 版（2026/11/01）已停用"]);
+  expect(has("停用中：第 1 版。")()).toBe(true);
+});
+
+test("a suspension cannot be sent without both a version and a non-blank note", async () => {
+  stub(true);
+  await openSuspension();
+  await type("#admin-suspension-note", "reason");
+  expect(button("停用這一版").disabled).toBe(true);
+
+  await type("#admin-suspension-version", NEWER.version_id);
+  await type("#admin-suspension-note", "   ");
+  expect(button("停用這一版").disabled).toBe(true);
+  await submit("#admin-suspension-note");
+  expect(calls.some((call) => call.method !== "GET")).toBe(false);
+});
+
+test("a refused suspension is shown and choosing another version clears it", async () => {
+  stub(true, (path) =>
+    path === `/admin/skill-versions/${NEWER.version_id}/suspension`
+      ? { body: { error: "gone" }, status: 409 }
+      : undefined,
+  );
+  await openSuspension();
+  await type("#admin-suspension-version", NEWER.version_id);
+  await type("#admin-suspension-note", "reason");
+  await click(button("停用這一版"));
+  await waitFor(has("操作未被接受；目前狀態可能已變更，請重新整理後再判斷。"));
+
+  await type("#admin-suspension-version", OLDER.version_id);
+  expect(has("操作未被接受")()).toBe(false);
 });

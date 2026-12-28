@@ -25,6 +25,7 @@ const invalid: [string, unknown][] = [
   ["invalid availability note", changed(PUBLIC_PUBLICATION, "availability.note", {})],
   ["invalid availability value", changed(PUBLIC_PUBLICATION, "availability.value", false)],
   ["missing release history", changed(PUBLIC_PUBLICATION, "releases", undefined)],
+  ["missing release id", changed(PUBLIC_PUBLICATION, "releases.0.release_id", undefined)],
   ["invalid history entry", changed(PUBLIC_PUBLICATION, "releases", [null])],
   ["invalid history timestamp", changed(PUBLIC_PUBLICATION, "releases.0.released_at", "invalid")],
   ["invalid history hash", changed(PUBLIC_PUBLICATION, "releases.0.content_hash", {})],

@@ -57,3 +57,44 @@ test("an unreadable Trace waits for explicit retry without interrupting the reco
     vi.useRealTimers();
   }
 });
+
+test("a live run's Trace is asked for again within a second, and a finished one is not", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let status = "running";
+  const fetch = vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify({ ...TRACE_GENERAL, status }))),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <TraceReader />
+        </QueryClientProvider>,
+      );
+    });
+    await advance(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await advance(1000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    status = "succeeded";
+    await advance(1000);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await advance(10_000);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

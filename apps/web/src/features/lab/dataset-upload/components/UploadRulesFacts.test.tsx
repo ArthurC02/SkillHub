@@ -25,6 +25,7 @@ const LIMITS: DatasetLimits = {
   max_file_bytes: 1_000_000,
   max_test_case_bytes: 5_000_000,
   max_files_per_test_case: 10,
+  max_test_cases_per_skill: 50,
   retention_days: 30,
   allowed_kinds: ["csv", "json"],
   note: "",

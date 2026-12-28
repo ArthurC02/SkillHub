@@ -8,6 +8,7 @@ const LIMITS: DatasetLimits = {
   max_file_bytes: 1000,
   max_test_case_bytes: 5000,
   max_files_per_test_case: 3,
+  max_test_cases_per_skill: 50,
   retention_days: 7,
   allowed_kinds: ["csv"],
   note: "",

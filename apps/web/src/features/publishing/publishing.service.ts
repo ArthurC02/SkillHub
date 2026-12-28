@@ -76,6 +76,7 @@ export interface BundleMemberChange {
 }
 
 export interface PublicRelease {
+  release_id: string;
   version_number?: number;
   version?: string;
   content_hash: string;
@@ -263,9 +264,9 @@ export function usePublicPublication(publisher: string, name: string) {
   });
 }
 
-async function requestAcquisition(path: string) {
+async function requestAcquisition(path: string, init: RequestInit = { method: "POST" }) {
   try {
-    return readAcquisition(await apiFetch<unknown>(path, { method: "POST" }));
+    return readAcquisition(await apiFetch<unknown>(path, init));
   } catch (error) {
     if (isWriteResultUnknown(error)) throw new AcquisitionResultUnknown();
     throw error;
@@ -275,7 +276,11 @@ async function requestAcquisition(path: string) {
 export function useAcquirePublication(publisher: string, name: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => requestAcquisition(`/publications/${publisher}/${name}/acquisitions`),
+    mutationFn: (releaseId?: string) =>
+      requestAcquisition(
+        `/publications/${publisher}/${name}/acquisitions`,
+        releaseId ? jsonInit("POST", { release_id: releaseId }) : undefined,
+      ),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.packaging.downloads }),
     onError: (error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {

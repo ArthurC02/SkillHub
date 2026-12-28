@@ -604,6 +604,7 @@ export const LIMITS = {
   max_file_bytes: 25 << 20,
   max_test_case_bytes: 100 << 20,
   max_files_per_test_case: 20,
+  max_test_cases_per_skill: 50,
   retention_days: 90,
   allowed_kinds: [
     "文字檔（.txt .md .csv .tsv .json .jsonl .xml .yaml .yml）",
@@ -922,6 +923,7 @@ export const PUBLIC_PUBLICATION = {
   availability: { value: "available", label: "提供中", note: "" },
   skill: { name: "PDF Summariser", summary: "把 PDF 整理成摘要" },
   release: {
+    release_id: "66666666-6666-6666-6666-000000000002",
     version_number: 2,
     content_hash: "sha256:aa",
     released_at: "2026-08-10T00:00:00Z",
@@ -929,7 +931,14 @@ export const PUBLIC_PUBLICATION = {
     license: { expression: "MIT", source: "repo-license-file" },
     redistribution: { value: "allowed", label: "可再散布", note: "MIT，可再散布。" },
   },
-  releases: [{ version_number: 2, content_hash: "sha256:aa", released_at: "2026-08-10T00:00:00Z" }],
+  releases: [
+    {
+      release_id: "66666666-6666-6666-6666-000000000002",
+      version_number: 2,
+      content_hash: "sha256:aa",
+      released_at: "2026-08-10T00:00:00Z",
+    },
+  ],
   exposure: {
     available: false,
     note: "這個發佈物目前不在搜尋與目錄裡；只有拿到這個連結的人看得到。",
@@ -952,6 +961,7 @@ export const PUBLIC_BUNDLE_PUBLICATION = {
     ],
   },
   bundle_release: {
+    release_id: "77777777-7777-7777-7777-000000000002",
     version: "1.1.0",
     content_hash: "sha256:bundle-2",
     released_at: "2026-09-10T00:00:00Z",
@@ -963,6 +973,7 @@ export const PUBLIC_BUNDLE_PUBLICATION = {
   },
   releases: [
     {
+      release_id: "77777777-7777-7777-7777-000000000002",
       version: "1.1.0",
       content_hash: "sha256:bundle-2",
       released_at: "2026-09-10T00:00:00Z",
@@ -971,7 +982,12 @@ export const PUBLIC_BUNDLE_PUBLICATION = {
         { name: "splitter", change: "added", to: 1 },
       ],
     },
-    { version: "1.0.0", content_hash: "sha256:bundle-1", released_at: "2026-09-01T00:00:00Z" },
+    {
+      release_id: "77777777-7777-7777-7777-000000000001",
+      version: "1.0.0",
+      content_hash: "sha256:bundle-1",
+      released_at: "2026-09-01T00:00:00Z",
+    },
   ],
   exposure: {
     available: false,
@@ -1053,6 +1069,20 @@ export const ADMIN_SKILLS = {
       takedown_at: null,
       takedown_reason: null,
       deleted_at: null,
+      versions: [
+        {
+          version_id: "f4444444-4444-4444-8444-444444444402",
+          version_number: 2,
+          created_at: "2026-12-01T04:00:00Z",
+          suspended: false,
+        },
+        {
+          version_id: "f4444444-4444-4444-8444-444444444401",
+          version_number: 1,
+          created_at: "2026-11-01T04:00:00Z",
+          suspended: true,
+        },
+      ],
     },
   ],
 } satisfies { skills: SkillGovernance[] };

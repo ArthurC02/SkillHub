@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { Loading } from "../../shared/ui/Loading";
 import { ReadFailure } from "../../shared/ui/LoginRequired";
 import { Timestamp } from "../../shared/ui/Timestamp";
+import { formatAt } from "../../shared/ui/Timestamp.model";
 import { LabelledBadge } from "../../shared/ui/LabelledBadge";
 import { SOURCE_LABELS } from "../../shared/ui/LicenseBadge.model";
 import { Findings } from "../../shared/ui/Findings";
@@ -28,6 +29,9 @@ function memberChangeSentence(change: BundleMemberChange): string {
       return `${change.name}：v${change.from} 升到 v${change.to}`;
   }
 }
+
+const skillVersionOf = (r: PublicRelease) => `v${r.version_number}`;
+const bundleVersionOf = (r: PublicRelease) => `v${r.version}`;
 
 function ReleaseHistory({
   releases,
@@ -61,10 +65,17 @@ function ReleaseHistory({
 function AcquireAction({
   acquire,
   focusAcquisitionError,
+  releases,
+  versionOf,
 }: {
   acquire: ReturnType<typeof useAcquirePublication>;
   focusAcquisitionError: boolean;
+  releases: PublicRelease[];
+  versionOf: (r: PublicRelease) => string;
 }) {
+  const [chosenId, setChosenId] = useState("");
+  const [newest, ...earlier] = releases;
+  const chosen = earlier.find((r) => r.release_id === chosenId);
   return (
     <section className="publication-acquire" data-role="publication-acquire">
       <div>
@@ -73,10 +84,31 @@ function AcquireAction({
         <p>先核對上方的靜態掃描、License 與可散布性，再下載不可變的版本。</p>
       </div>
       <div className="publication-acquire-action">
+        {earlier.length > 0 && (
+          <label>
+            要下載的版本{" "}
+            <select
+              value={chosen?.release_id ?? ""}
+              disabled={acquire.isPending}
+              onChange={(event) => {
+                setChosenId(event.target.value);
+                acquire.reset();
+              }}
+            >
+              <option value="">{versionOf(newest)}（目前版本）</option>
+              {earlier.map((r) => (
+                <option key={r.release_id} value={r.release_id}>
+                  {versionOf(r)}，{formatAt(r.released_at, "minute")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {chosen && <p className="note">這不是目前的版本；上方的掃描與授權資訊屬於目前版本。</p>}
         <button
           className="action"
           type="button"
-          onClick={() => acquire.mutate()}
+          onClick={() => acquire.mutate(chosen?.release_id)}
           disabled={acquire.isPending}
         >
           {acquire.isPending ? "建立下載中…" : "下載"}
@@ -167,7 +199,12 @@ function PublicBundle({
         </div>
       </section>
       {data.acquisition.available && (
-        <AcquireAction acquire={acquire} focusAcquisitionError={focusAcquisitionError} />
+        <AcquireAction
+          acquire={acquire}
+          focusAcquisitionError={focusAcquisitionError}
+          releases={data.releases}
+          versionOf={bundleVersionOf}
+        />
       )}
       <details>
         <summary>進階資訊（識別碼）</summary>
@@ -175,7 +212,7 @@ function PublicBundle({
           內容雜湊：<code>{bundleRelease.content_hash}</code>
         </p>
       </details>
-      <ReleaseHistory releases={data.releases} versionOf={(r) => `v${r.version}`} />
+      <ReleaseHistory releases={data.releases} versionOf={bundleVersionOf} />
     </article>
   );
 }
@@ -232,7 +269,12 @@ function PublicSkill({
         </div>
       </section>
       {data.acquisition.available && (
-        <AcquireAction acquire={acquire} focusAcquisitionError={focusAcquisitionError} />
+        <AcquireAction
+          acquire={acquire}
+          focusAcquisitionError={focusAcquisitionError}
+          releases={data.releases}
+          versionOf={skillVersionOf}
+        />
       )}
       <details>
         <summary>進階資訊（識別碼）</summary>
@@ -240,7 +282,7 @@ function PublicSkill({
           內容雜湊：<code>{release.content_hash}</code>
         </p>
       </details>
-      <ReleaseHistory releases={data.releases} versionOf={(r) => `v${r.version_number}`} />
+      <ReleaseHistory releases={data.releases} versionOf={skillVersionOf} />
     </article>
   );
 }

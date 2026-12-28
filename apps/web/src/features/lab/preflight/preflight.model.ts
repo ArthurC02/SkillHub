@@ -52,6 +52,8 @@ export function blockedSentence(
 export const BLOCKED_SENTENCE: Record<NonNullable<PreflightResponse["blocked"]>, string> = {
   access_restricted:
     "這個小工具的來源授權還在審查中,審查期間不能試跑。授權審查完成後這一頁就會讓你開始。",
+  version_suspended:
+    "平台停用了這個版本，不能再用它開始新的試跑；過去的試跑紀錄還在。請換另一個版本，或上傳修正後的新版本。",
   capability_mismatch:
     "這個部署現在沒有能跑這次試跑的環境——沒有接上模型閘道,或沒有一個執行沙箱符合這次試跑的要求。請聯絡管理者。",
   scan_blocked:

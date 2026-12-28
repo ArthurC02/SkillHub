@@ -727,11 +727,18 @@ test("the advanced trace stops polling once the run has ended", async () => {
 test("the advanced trace reads once more when the run ends so its closing events show", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   try {
-    const general = { ...summary, status: "running" };
+    let endServed = false;
+    const general = {
+      ...summary,
+      status: "running",
+      toJSON() {
+        if (this.status === "succeeded") setTimeout(() => (endServed = true));
+        return { ...this, toJSON: undefined };
+      },
+    };
     const advancedReadsAfterEnd: string[] = [];
     stubTrace(general, (url) => {
-      if (url.includes("mode=advanced") && general.status === "succeeded")
-        advancedReadsAfterEnd.push(url);
+      if (url.includes("mode=advanced") && endServed) advancedReadsAfterEnd.push(url);
       return advanced;
     });
     await render();
@@ -745,12 +752,12 @@ test("the advanced trace reads once more when the run ends so its closing events
     });
     await waitFor(() => container.querySelector("table") !== null);
     general.status = "succeeded";
-    for (let tick = 0; tick < 3; tick += 1) {
+    for (let tick = 0; tick < 40; tick += 1) {
       await act(async () => {
-        vi.advanceTimersByTime(1600);
+        vi.advanceTimersByTime(100);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await new Promise((resolve) => setTimeout(resolve, 5));
       });
     }
     expect(advancedReadsAfterEnd).toHaveLength(1);

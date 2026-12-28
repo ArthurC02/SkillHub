@@ -8,6 +8,7 @@ const SKILL = ADMIN_SKILLS.skills[0];
 test.each<[string, unknown]>([
   ["empty matches", { skills: [] }],
   ["active skill", ADMIN_SKILLS],
+  ["skill without versions", { skills: [{ ...SKILL, versions: [] }] }],
   [
     "owner-deleted held skill",
     {
@@ -80,6 +81,21 @@ test.each<[string, unknown]>([
     "invalid " + key + " " + String(value),
     { skills: [{ ...SKILL, [key]: value }] },
   ]),
+  ...(
+    [
+      ["version_id", "not-a-uuid"],
+      ["version_number", "2"],
+      ["version_number", 1.5],
+      ["created_at", "not-a-time"],
+      ["suspended", undefined],
+      ["suspended", "false"],
+    ] as [string, unknown][]
+  ).map(([key, value]): [string, unknown] => [
+    "invalid version " + key + " " + String(value),
+    { skills: [{ ...SKILL, versions: [{ ...SKILL.versions[0], [key]: value }] }] },
+  ]),
+  ["non-array versions", { skills: [{ ...SKILL, versions: {} }] }],
+  ["null version", { skills: [{ ...SKILL, versions: [null] }] }],
   ["partly unreadable matches", { skills: [SKILL, { ...SKILL, takedown_at: undefined }] }],
 ])("governance with %s remains unreadable", async (_name, body) => {
   vi.stubGlobal("fetch", () =>
