@@ -17,6 +17,7 @@ var (
 
 var versionOrderingOverEveryVersion = map[string]string{
 	"ListSkillVersions":           "the version list shows held candidates too",
+	"ListVersionsForGovernance":   "an operator can stop a held candidate as well as a line version",
 	"ListSourcePaths":             "every stored version's source path, held or not",
 	"SkillsFromSameStoredPackage": "which Skills share a stored package, whatever their line",
 	"GetHighestVersionNumber":     "the next version number stays unique across held and line versions",

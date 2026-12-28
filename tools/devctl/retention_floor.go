@@ -24,7 +24,10 @@ var (
 	sqlRetentionParam = regexp.MustCompile(`now\(\)\s*\+\s*(@\w+|\$\d+|sqlc\.arg\([^)]*\))`)
 )
 
-const analyticsFunnelFloor = 180 * 24 * time.Hour
+const (
+	analyticsFunnelFloor = 180 * 24 * time.Hour
+	longestTraceMonth    = 31 * 24 * time.Hour
+)
 
 func retentionFloorProblems(root string) []string {
 	var problems []string
@@ -33,14 +36,14 @@ func retentionFloorProblems(root string) []string {
 	problems = append(problems, sqlProblems...)
 	traceProblems, trace := envRetention(root, "TRACE_RETENTION")
 	problems = append(problems, traceProblems...)
-	if len(sqlProblems) == 0 && len(traceProblems) == 0 && artifact < trace {
+	if len(sqlProblems) == 0 && len(traceProblems) == 0 && artifact < trace+longestTraceMonth {
 		problems = append(problems, fmt.Sprintf(
 			"retention-floor: 02:NFR-002a rule 2 requires Run Artifact retention >= the re-evaluation "+
-				"window (TRACE_RETENTION), but %s stamps %s while %s states TRACE_RETENTION=%s — %s "+
+				"window (TRACE_RETENTION plus the month its partition waits), but %s stamps %s while %s states TRACE_RETENTION=%s — %s "+
 				"short. A re-evaluation inside that gap reads an EMPTY artifact manifest and the judge "+
 				"decides on it, so the wrong thing is not a sentence in a report, it is the input to an "+
 				"append-only verdict (04 丙-13). Raise the constant or lower TRACE_RETENTION",
-			artifactWhere, artifact, envExampleDoc, trace, trace-artifact))
+			artifactWhere, artifact, envExampleDoc, trace, trace+longestTraceMonth-artifact))
 	}
 
 	analyticsProblems, analytics := envRetention(root, "ANALYTICS_RETENTION")

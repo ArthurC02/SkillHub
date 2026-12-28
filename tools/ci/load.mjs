@@ -6,7 +6,7 @@ const { values: opts } = parseArgs({
     base: { type: "string" },
     rps: { type: "string", default: "100" },
     seconds: { type: "string", default: "60" },
-    cookie: { type: "string" },
+    cookie: { type: "string", multiple: true, default: [] },
     search: { type: "boolean", default: false },
     out: { type: "string" },
     "max-5xx-ratio": { type: "string", default: "0.005" },
@@ -16,7 +16,7 @@ const { values: opts } = parseArgs({
 });
 if (!opts.base) {
   console.error(
-    "usage: node tools/ci/load.mjs --base URL [--rps 100] [--seconds 60] [--cookie sh_session=...] [--search] [--out result.json]",
+    "usage: node tools/ci/load.mjs --base URL [--rps 100] [--seconds 60] [--cookie sh_session=...]... [--search] [--out result.json]",
   );
   process.exit(2);
 }
@@ -25,14 +25,17 @@ const base = opts.base.replace(/\/$/, "");
 const rps = Number(opts.rps);
 const seconds = Number(opts.seconds);
 const maxInFlight = Number(opts["max-in-flight"]);
-const headers = {
+let nextCookie = 0;
+const headers = () => ({
   Accept: "application/json",
-  ...(opts.cookie ? { Cookie: opts.cookie } : {}),
-};
+  ...(opts.cookie.length
+    ? { Cookie: opts.cookie[nextCookie++ % opts.cookie.length] }
+    : {}),
+});
 const searchWords = ["csv", "pdf", "表格", "翻譯", "excel", "summary"];
 
 const catalogue = await fetch(`${base}/api/skills/catalog?limit=50`, {
-  headers,
+  headers: headers(),
 }).then((r) => (r.ok ? r.json() : { results: [] }));
 const skillIDs = (catalogue.results ?? [])
   .map((s) => s.skill_id)
@@ -57,7 +60,7 @@ const routes = [
     budgeted: true,
     path: () => `/api/skills/search?q=${encodeURIComponent(pick(searchWords))}`,
   },
-  opts.cookie && { name: "me", weight: 10, path: () => "/me" },
+  opts.cookie.length && { name: "me", weight: 10, path: () => "/me" },
 ].filter(Boolean);
 const totalWeight = routes.reduce((sum, r) => sum + r.weight, 0);
 
@@ -81,7 +84,9 @@ async function hit(route) {
   inFlight += 1;
   const started = performance.now();
   try {
-    const response = await fetch(base + route.path(), { headers });
+    const response = await fetch(base + route.path(), {
+      headers: headers(),
+    });
     await response.arrayBuffer();
     tally.latencies.push(performance.now() - started);
     tally.statuses[response.status] =

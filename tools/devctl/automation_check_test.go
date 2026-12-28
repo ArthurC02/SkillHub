@@ -46,6 +46,7 @@ func TestDocumentCheckerRosterIsComplete(t *testing.T) {
 		"contract-length-units",
 		"python-ratchet",
 		"characterization-main",
+		"allow-list-changes",
 	}
 	got := make([]string, 0, len(want))
 	for _, checker := range documentCheckers() {
