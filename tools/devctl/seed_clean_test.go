@@ -375,7 +375,7 @@ func TestTheLauncherSuppliesWhatItOwnsAndLeavesOperatorValuesAlone(t *testing.T)
 
 	owned := launcherFunctionBody(t, launcher, "function ownedSettings() {")
 	for name, cost := range map[string]string{
-		"SKILLHUB_TRACE_INGEST_SECRET": "a failed run says only `workload exited with code 1`",
+		"SKILLHUB_TRACE_INGEST_SECRET": "a failed run says only `工作負載以結束碼 1 失敗`",
 		"SKILLHUB_TRACE_INGEST_URL":    "the sandbox posts no trace events at all",
 		"PACKAGING_PROFILES_DIR":       "the platform's default resolves from the wrong cwd and packaging reports itself unconfigured",
 	} {

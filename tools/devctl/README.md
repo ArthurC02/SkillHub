@@ -35,6 +35,8 @@ fallback on a new machine where Task is not installed yet. Generator versions
 come from `tools/toolchain.yaml`; do not create a parallel shell or CI
 implementation.
 
+`go -C tools/devctl run . loadtest -base http://127.0.0.1:8080` 對已經在跑的 API 做負載測試：預設 `-profile small`（約一分鐘），`-profile full` 是容量需求的負載模型（穩態與尖峰各 5 分鐘）；`-base` 可重複，把同一輪分到多份 API。每條路由的 p50／p95／p99、錯誤率、機器與日期寫進 `.devctl/loadtest.json`（`-out` 可改），p95 沒達標、5xx 或無回應達 0.5%、或回應被拒到量不出延遲時結束碼 1。session 走開發登入或 `-sessions-file`，不從命令列給；非 loopback 主機要用 `-allow-host` 點名。`-create-runs` 預設關閉，檔案裡每一筆都會開一個付費試跑。受測伺服器要調高 `RATE_LIMIT_PER_MINUTE`／`RATE_LIMIT_BURST`，因為匿名請求全部來自同一個位址。它不驅動創作串流，也量不到資料庫連線數與故障復原；本機或小資料量的結果不代表正式環境達標。
+
 `go -C tools/devctl run . gateway-search-proof` 需要 Docker，不花錢：建置部署用的閘道與 PostgreSQL 映像，在獨立內部網路以本機替身證明平台核發的每一把金鑰都不能搜尋，結束時只清除自己建立的資源。
 
 The SQL scope's sources and its committed output are listed once, in the
