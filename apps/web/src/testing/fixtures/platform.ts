@@ -43,7 +43,6 @@ import type {
   Publisher,
   PublicPublication,
 } from "../../features/publishing/publishing.service";
-import type { DownloadArtifact } from "../../features/packaging/packaging.service";
 import type { ActivityPage } from "../../features/activity/activity.service";
 import type { CheckKinds, Grader } from "../../features/evaluation/evaluation.service";
 import type { SkillImportLimits } from "../../features/creation/import.service";
