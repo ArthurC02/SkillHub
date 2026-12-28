@@ -3,10 +3,10 @@ type: Business Rule
 status: stable
 verified:
   - by: "human:ArthurC"
-    at: "2026-10-18T16:04:44.915924Z"
+    at: "2026-12-28T15:44:33.676253Z"
 sources:
-  - resource: "apps/platform/internal/skill/delivery/testcase.go#L126-131"
-    excerpt_sha256: "sha256:388f56d03a152c3a1270d5413761fc5abb4eee8f9acbeea0a3511fcd7caa6d37"
+  - resource: "apps/platform/internal/skill/delivery/testcase.go#L132-136"
+    excerpt_sha256: "sha256:2697ac081e3094ae729fc10fe09ab712585745f00514649eb273a26588e49f4a"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/packaging_integration_test.go#L983-1008"
     excerpt_sha256: "sha256:77e55701aa91c0bf8236fe122f847cc1f299f033117179756ef7be444e7c468c"
 ---

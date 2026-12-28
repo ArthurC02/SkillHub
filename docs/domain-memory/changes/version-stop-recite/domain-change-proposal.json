@@ -3,12 +3,12 @@
   "proposal_id": "version-stop-recite",
   "proposer": "agent:coding-agent",
   "requirement_id": "SEC-011",
-  "status": "verified",
+  "status": "applied",
   "change_classification": "material",
   "submitted_at": "2026-12-28T15:44:28.477884Z",
   "verified_at": "2026-12-28T15:44:34.005528Z",
-  "finalized_at": null,
-  "applied_at": null,
+  "finalized_at": "2026-12-28T15:44:35.261735Z",
+  "applied_at": "2026-12-28T15:44:42.319775Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "887570587d09f16c246beb6e4ffcb638b17c477d",
@@ -496,5 +496,9 @@
     "run-harvest-rules",
     "run-version-facts-recite",
     "shifted-recite-2026-10-24"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "f4c70f9241656ec2db5aabe99c0b65bb5bb0188d",
+    "registry_digest": "sha256:893f61c6d15cf1744709e5676363f54e3462a4df3708313a1c386d610d3531d8"
+  }
 }
