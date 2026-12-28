@@ -1,0 +1,16 @@
+{
+  "format": "domain-test-obligations/v1",
+  "requirement_id": "SBX-002",
+  "proposal_id": "dispatch-halt-recite",
+  "obligations": [
+    {
+      "id": "evidence-current",
+      "source_type": "acceptance-criterion",
+      "source_id": "citations-current",
+      "expected_outcome": "verify-evidence reports current for every citation of the updated records.",
+      "level": "architecture",
+      "status": "planned",
+      "check": ".domain-memory/domain-memory.exe verify-evidence --registry-root docs/domain-memory --repo-root . --package-root docs/domain-memory/changes/dispatch-halt-recite --path apps/platform/internal/trial/execution/halt/halt_test.go --path apps/platform/internal/trial/execution/halt/ledger.go --path apps/platform/internal/trial/execution/halt/source.go --path db/migrations/0157_dispatch_maintenance.sql"
+    }
+  ]
+}
