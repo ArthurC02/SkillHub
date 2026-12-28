@@ -1,0 +1,29 @@
+{
+  "format": "domain-evidence-bundle/v1",
+  "requirement_id": "HARDEN-017",
+  "proposal_id": "adoption-audit-recite",
+  "registry_revision": {
+    "observed_commit": "c07ce8e96e2bc53df5453f81809ddfbe113d01ad",
+    "registry_digest": "sha256:7fca155d6faf4db74a21e28ba0e91714e5a7a18f34da7b6d83b41efe454de6b5",
+    "committed_digest": "sha256:7fca155d6faf4db74a21e28ba0e91714e5a7a18f34da7b6d83b41efe454de6b5"
+  },
+  "approvals": [],
+  "scm_attestation": null,
+  "counterfactual_check": null,
+  "sources": [],
+  "test_results": [
+    {
+      "obligation_id": "evidence-current",
+      "status": "passed",
+      "evidence": ".domain-memory/domain-memory.exe verify-evidence --registry-root docs/domain-memory --repo-root . --package-root docs/domain-memory/changes/adoption-audit-recite --path apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go --path apps/platform/internal/entrypoint/api/apiserver/testlab_integration_test.go --path apps/platform/internal/skill/admission/promote.go --path apps/platform/internal/skill/library/skill_root.go --path apps/platform/internal/skill/library/skill_root_test.go --path apps/platform/internal/trial/design/testlab.go --path apps/platform/internal/trial/improvement/candidate_evaluation.go --path db/migrations/0151_candidate_evaluation.sql",
+      "command_profile": "verify-evidence",
+      "exit_code": 0,
+      "output_sha256": "sha256:7dbc1131a21da84af49f15d2c3add144c297fcbd6cc67e125f294e041505efe7",
+      "finished_at": "2026-12-28T15:12:01.896912Z"
+    }
+  ],
+  "contract_checks": [],
+  "architecture_checks": [],
+  "security_checks": [],
+  "residual_risks": []
+}

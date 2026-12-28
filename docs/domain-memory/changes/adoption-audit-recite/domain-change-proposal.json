@@ -1,0 +1,296 @@
+{
+  "format": "domain-change-proposal/v1",
+  "proposal_id": "adoption-audit-recite",
+  "proposer": "agent:coding-agent",
+  "requirement_id": "HARDEN-017",
+  "status": "verified",
+  "change_classification": "routine",
+  "submitted_at": "2026-12-28T15:11:25.758577Z",
+  "verified_at": "2026-12-28T15:12:02.412380Z",
+  "finalized_at": null,
+  "applied_at": null,
+  "proposal_revision": 1,
+  "base_registry_revision": {
+    "observed_commit": "c07ce8e96e2bc53df5453f81809ddfbe113d01ad",
+    "registry_digest": "sha256:7fca155d6faf4db74a21e28ba0e91714e5a7a18f34da7b6d83b41efe454de6b5",
+    "committed_digest": "sha256:7fca155d6faf4db74a21e28ba0e91714e5a7a18f34da7b6d83b41efe454de6b5"
+  },
+  "affected_contexts": [
+    "eval",
+    "ingest",
+    "registry",
+    "testlab"
+  ],
+  "rule_ids": [],
+  "contract_ids": [],
+  "ownership_decision": {
+    "owner_context": "<context-id>",
+    "invariant": "<falsifiable-rule>",
+    "evidence": []
+  },
+  "boundary_decision": {
+    "interaction": "<existing-or-proposed-collaboration>",
+    "consistency": "<synchronous-or-eventual>",
+    "prohibited_dependencies": [],
+    "evidence": []
+  },
+  "implementation_design": null,
+  "event_change": null,
+  "contract_change": null,
+  "registry_updates": [
+    {
+      "operation": "upsert",
+      "asset": "aggregates",
+      "record": {
+        "id": "candidate-evaluation",
+        "root": "Candidate Evaluation",
+        "context": "eval",
+        "invariants": [
+          "Evaluating a round's candidates writes one row per candidate in reflection_candidate_batches, once: a built candidate names its held version and the batch that ran it, which the composite foreign key to evaluation_batches keeps on that version; an unavailable candidate names neither, and a batch belongs to at most one candidate.",
+          "A candidate's batch is launched under the origin key batch-reflection/<round>/candidate/<k>, unique per workspace in evaluation_batches, so a retried evaluation returns the batch it already made.",
+          "A round adopts at most one candidate: reflection_adoptions is keyed by the round, written once, and its foreign key to reflection_candidate_batches carries a skill_version_id that is NOT NULL, so only a built candidate can be adopted.",
+          "A suggestion's decided_by in evaluation_suggestions is set only once it is decided."
+        ],
+        "evidence": [
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 57,
+              "end": 62
+            },
+            "excerpt_sha256": "sha256:5a89e8b4a9378ac6615fad8f340f582066ffb31d7218cd58022bfacbce1471af"
+          },
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 67,
+              "end": 70
+            },
+            "excerpt_sha256": "sha256:7ba1141632ee754949c0276c1c1fb3b634b4af39ecf9ff385e2b649cd91f0244"
+          },
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 82,
+              "end": 101
+            },
+            "excerpt_sha256": "sha256:58fb168c072cf52caede67f2a82722f41fbba8c67e4fd435c7a4d86517ae29d5"
+          },
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 126,
+              "end": 140
+            },
+            "excerpt_sha256": "sha256:aff53fbbf99e09386af8bdc72d746d2a6412b7145d675e9ec2704cc657c03172"
+          },
+          {
+            "path": "apps/platform/internal/trial/improvement/candidate_evaluation.go",
+            "lines": {
+              "start": 208,
+              "end": 242
+            },
+            "excerpt_sha256": "sha256:697afeba9ce0fc55de008550ec98aea9701967606d16e8de30910da606bfbc49"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go",
+            "lines": {
+              "start": 432,
+              "end": 453
+            },
+            "excerpt_sha256": "sha256:f28f5e66c6c8176b4d7c2079d54c24d54632da3a9fb89157aceeb62cb24a80a2"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go",
+            "lines": {
+              "start": 188,
+              "end": 220
+            },
+            "excerpt_sha256": "sha256:b2cbc6fe5cd0a56b661a6a910ae5cda880c338932cc2ed8bf61730dc8d4182c5"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go",
+            "lines": {
+              "start": 222,
+              "end": 242
+            },
+            "content_sha256": "sha256:c0cfe1e5ca0db425d041dc4278b31831bc0eb766740552998a47ec2660cbf3fa",
+            "excerpt_sha256": "sha256:726f81e80072e811bb0c4a4df92dcf8d0a7efd583293ac9c9e5ca0c3915bca86",
+            "source_kind": "tests"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-round-adopts-at-most-one-built-candidate",
+        "statement": "A round adopts at most one of its candidates and only one that was built; adopting it again answers the same adoption, adopting another is refused with 409, and the promotion is written before the adoption so a lost adoption row is healed by adopting again.",
+        "contexts": [
+          "eval"
+        ],
+        "examples": [
+          "Adopting candidate 0 twice answers 200 both times; adopting candidate 1 afterwards answers 409.",
+          "When the adoption row is lost after the promotion, adopting again records it without a second promotion."
+        ],
+        "evidence": [
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 126,
+              "end": 140
+            },
+            "excerpt_sha256": "sha256:aff53fbbf99e09386af8bdc72d746d2a6412b7145d675e9ec2704cc657c03172"
+          },
+          {
+            "path": "apps/platform/internal/trial/improvement/candidate_evaluation.go",
+            "lines": {
+              "start": 208,
+              "end": 242
+            },
+            "excerpt_sha256": "sha256:697afeba9ce0fc55de008550ec98aea9701967606d16e8de30910da606bfbc49"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go",
+            "lines": {
+              "start": 222,
+              "end": 242
+            },
+            "content_sha256": "sha256:c0cfe1e5ca0db425d041dc4278b31831bc0eb766740552998a47ec2660cbf3fa",
+            "excerpt_sha256": "sha256:726f81e80072e811bb0c4a4df92dcf8d0a7efd583293ac9c9e5ca0c3915bca86",
+            "source_kind": "tests"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go",
+            "lines": {
+              "start": 402,
+              "end": 430
+            },
+            "excerpt_sha256": "sha256:d6109295ddcdadadf5abdf888e6018aca3f9a54b17e033ac3f380699cc8bc183"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-held-version-is-promoted-only-while-the-line-still-ends-at-its-base",
+        "statement": "Adopting a candidate promotes its held version into the Skill's line only while the line's newest version is still the version the round read; promoting it again changes nothing, a version that was never held cannot be promoted, and the promoted version is enriched, indexed and describes the Skill once.",
+        "contexts": [
+          "registry",
+          "ingest"
+        ],
+        "examples": [
+          "A held v3 built from v2 is promoted while v2 is the newest and becomes the newest; a second adoption of it records nothing new.",
+          "After a v4 was uploaded the adoption is refused because the line moved on, and v3 stays held.",
+          "Adopting the same candidate twice makes exactly one enrichment call and one debit."
+        ],
+        "evidence": [
+          {
+            "path": "db/migrations/0151_candidate_evaluation.sql",
+            "lines": {
+              "start": 16,
+              "end": 32
+            },
+            "excerpt_sha256": "sha256:edbda295ccde891102dcd00c650e45a8af90d61943bced7a5c1d5dd0c02355cb"
+          },
+          {
+            "path": "apps/platform/internal/skill/admission/promote.go",
+            "lines": {
+              "start": 22,
+              "end": 74
+            },
+            "content_sha256": "sha256:069d8581cbefa7083b9832cab9ff3c6173bd33ac756de7687e4f11c3770dee2c",
+            "excerpt_sha256": "sha256:b903b5118db62925e72cdbc94b4ce3962e0ea4709e030326c1421fcf31f47ac9",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/skill/library/skill_root.go",
+            "lines": {
+              "start": 369,
+              "end": 386
+            },
+            "excerpt_sha256": "sha256:dd32260327940f219dd784801b7c578151c68d0c2e9768f1783a34a20b91bdb6"
+          },
+          {
+            "path": "apps/platform/internal/skill/library/skill_root_test.go",
+            "lines": {
+              "start": 529,
+              "end": 573
+            },
+            "excerpt_sha256": "sha256:7faa748ef6e24e0eaceb54158037d7b518412949703064c738e9ae9f6a72db84"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go",
+            "lines": {
+              "start": 147,
+              "end": 186
+            },
+            "excerpt_sha256": "sha256:fcaa903701a106f86a25f1356f7ecdd0d567e6969e25a190f84ac8fe1c090ad3"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "editing-a-criterion-clears-its-confirmation",
+        "statement": "Changing the text of an acceptance criterion clears its confirmation, so a person must confirm the new wording.",
+        "contexts": [
+          "testlab"
+        ],
+        "examples": [
+          "A confirmed criterion edited to add a unit comes back unconfirmed."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/design/testlab.go",
+            "lines": {
+              "start": 666,
+              "end": 671
+            },
+            "excerpt_sha256": "sha256:ad04bbcbe3c53aec2b1dbd5a2a209b61e0090301a8317daced9b5751c2b5d7e7"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/testlab_integration_test.go",
+            "lines": {
+              "start": 288,
+              "end": 341
+            },
+            "content_sha256": "sha256:bff34ab58f7c03679f865cc021e38059530036976c9f765145dfe654d6c6a95f",
+            "excerpt_sha256": "sha256:f8008e0fbaf99fa909a62e1457038530da9ec765ac2d108e597c0e5e8562501a",
+            "source_kind": "tests"
+          }
+        ],
+        "status": "reviewed"
+      }
+    }
+  ],
+  "risk_flags": [],
+  "open_questions": [],
+  "approvals": [
+    {
+      "role": "developer",
+      "reviewer": "ArthurC",
+      "decision": "approved",
+      "approved_at": "2026-12-28T15:11:56.548960Z",
+      "scope": "Re-cite four records after audit lines moved the code they cite; the facts are unchanged",
+      "proposal_revision": 1,
+      "base_registry_revision": {
+        "observed_commit": "c07ce8e96e2bc53df5453f81809ddfbe113d01ad",
+        "registry_digest": "sha256:7fca155d6faf4db74a21e28ba0e91714e5a7a18f34da7b6d83b41efe454de6b5",
+        "committed_digest": "sha256:7fca155d6faf4db74a21e28ba0e91714e5a7a18f34da7b6d83b41efe454de6b5"
+      }
+    }
+  ],
+  "supersedes": [
+    "candidate-evaluation-2026-11-07",
+    "shifted-recite-2026-10-24"
+  ]
+}
