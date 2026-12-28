@@ -325,8 +325,7 @@ docker build -t "skillhub/runtime-agent-sdk:${IMAGE_VERSION}" infra/images/runti
 讀 tag（[runtime-image.yml](../../.github/workflows/runtime-image.yml) 的「Publish only a version the registry does not have yet」那步），所以
 `2026.08-2` → `2026.08-3` 這種**版本一起改**的發佈，是把新 digest 掛到一個**新 tag** 上，
 舊 digest 的 `2026.08-2` tag 原地不動、仍指得到、attestation 仍對應——它是**被取代的版本**，
-不是孤兒。下表因此**沒有新增列**。孤兒只在「版本沒改而重跑發佈」時產生（tag 被移到新
-digest，舊 digest 失去指向），第三列是那個情況最早的實例，其餘都在表裡。
+不是孤兒。
 
 > ⚠️ 但**被取代的版本會在 30 天後停止可用**：`rescan` job 同樣從 Dockerfile 讀版本
 > （同檔 rescan job 的「Resolve the published digest」那步），只重掃**當前**版本，所以 `2026.08-2` 的 `scanned_at` 不再更新，
@@ -353,22 +352,7 @@ digest，舊 digest 失去指向），第三列是那個情況最早的實例，
 | `sha256:6a99b373bf04cdbe2a08f34bc299fdfd7fd572d6729c00925a39c522d7b3abbf` | `sha-02107050e0e8` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `d0a6182` 取代；`2026.08-3` 現在解析到 `d0a6182` 的 `sha256:740f71e2…`） |
 | `sha256:9b7ae7c2aec02d580134efaae25d9c52809a38225df2ea2b7e6edaa59e127a7b` | `sha-c7a331180570` | SBOM ＋ 掃描 | `2026.08-7` 首次發佈，兩天後被 `07fae2e` 同版重推取代（`2026.08-7` 現在解析到 `sha256:3698f9ad…`）；`-7` 從沒跑過四項實測、也從沒當過預設，所以沒有任何量測因此失效 |
 
-**第三列的成因已修，第四列的成因是刻意留著的**：path filter 已排除
-`infra/images/**/*.md`，所以純文件編輯不會再重推（第三列是那個缺口的唯一實例；第一、二列
-是同一個 exit 126 事故的前後兩半，與此無關）。但 `runtime-image.yml` **自己仍在自己的 path
-filter 裡**，所以連「只改 filter」這種編輯也會重建一次、把前一個 digest 孤立掉——第四列就是。
-
-這在 `8b16f56` 重新評估過，結論是維持現狀：拿掉它可以省下這種孤兒，但[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層)允許
-單人直推 main 而本專案確實這樣用，拿掉之後**一個改動 build 或閘門的 commit 會沒有任何東西
-驗它**——正是那一行 filter 存在的理由。一個有清理路徑的孤兒比一個沒被驗過的閘門便宜。
-
-**同版重建不再推送，這個取捨因此沒有代價。** 發佈步驟先查 registry 有沒有
-這個版本的 tag：有，就只跑閘門、不推送、不移 tag（job summary 會寫明）；只有新版本才會推。
-改 build 或閘門的 commit 仍然整套驗一次，只是不再把前一個 digest 孤立掉。**上表因此不會再長新列。**
-
-**後八列的證據直接取自 registry**：每次發佈都另推一個 `sha-<commit 前 12 碼>`
-tag，逐一 `docker buildx imagetools inspect` 之後，同一個版本底下只有最後一次發佈的 digest 仍被版本
-tag 指著，其餘就是孤兒。純 `.md` 的 commit 不觸發發佈。
+同版重建不再推送，所以上表不會再長新列。
 
 **這十二筆仍待負責人刪除**（本機 token 無 `delete:packages`，見下）。
 
@@ -380,44 +364,7 @@ Package settings／Manage versions** → 依上表的 tag 找到該 version → 
 `DELETE /user/packages/container/skillhub-runtime-agent-sdk/versions/{version_id}`
 （version id 先以 `GET …/versions` 查，該端點要 `read:packages`）。
 
-## 歷史掃描快照（`2026.08-3`）
-
-以下數字是 `2026.08-3` 的已保存掃描快照，不代表現行 image 的安全狀態。現行准入必須對部署指定的 immutable digest 核對 GHCR 上同一 subject digest 的 SBOM 與漏洞掃描 attestation；沒有對應 digest、attestation 或有效掃描結果時，不得以本節數字代替查證。
-
-syft v1.51.0 ＋ grype v0.117.0（漏洞庫 build `2026-08-16T06:14:30Z`，與 `2026.08-2` 那次
-**同一個 build**，所以下表是同條件比較），base digest
-`sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436`。
-
-| 等級 | `2026.08-1` | `2026.08-2`（含 python3） | `2026.08-3`（＋8 個純 Python 套件） |
-| --- | --- | --- | --- |
-| Critical | 7 | 8 | **8** |
-| High | 17 | 48 | **48** |
-| Medium | 57 | 118 | **118** |
-| Low | 8 | 13 | **13** |
-| Negligible | 58 | 94 | **94** |
-| Unknown | 16 | 16 | **16** |
-| **有修復版本者（I-06 閘門）** | 0 | 0 | **0（閘門通過）** |
-
-這張表只描述該快照的掃描結果；CI 發佈與 rescan 產生的 attestation 才是指定 digest 的現行證據。純 Python 依賴是否引入新的 finding，也必須以該次掃描結果判定。
-
-`2026.08-2` 相對 `2026.08-1` 增加的 1 Critical ＋ 31 High 全部來自 python3 帶進來的
-Debian 套件（`python3.11` 系列 6 件 ×4 個套件、`libexpat1` 4 件、`libsqlite3-0` 3 件、
-`libncursesw6` 1 件），全數無上游修復，逐項列入下方豁免清單。**pip 安裝的 17 個套件在
-其釘選版本上 0 件 Critical／High**——這正是「釘最新版而不是豁免」換來的結果。
-
-### 已處理：移除 npm 與 corepack
-
-第一次掃描時**可修**的 Critical／High 共 6 件，全部落在 base image 自帶的
-`/usr/local/lib/node_modules/npm/node_modules`——`tar`（Critical）、`brace-expansion`、
-`picomatch`、`sigstore`、`ip-address`。這些是 npm 自己的依賴，執行期沒有任何東西載入
-它們（entrypoint 是 `node /opt/skillhub/run.mjs`），而且沙箱 `--network none`，npm 本來
-就裝不了任何東西。
-
-已在 Dockerfile 的 install 步驟後移除 npm／npx／corepack。這比豁免正確：一個跑不受信任
-程式碼的沙箱裡放著套件管理器，就算它的依賴是乾淨的也是負債。移除後可修的 Critical／
-High 歸零，`import` SDK 的煙霧測試通過。
-
-### 豁免清單（無上游修復；`first_exempted_at` **2026-08-16**，複審日 **2026-11-14**）
+## 豁免清單（無上游修復；`first_exempted_at` **2026-08-16**，複審日 **2026-11-14**）
 
 複審日 ＝ `first_exempted_at` ＋ 90 天（見[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) I-06）。**重掃不會推遲它**——重掃更新的是
 掃描結論，`first_exempted_at` 跟著 CVE 走，只在該 CVE 首次進入本清單時寫一次。
@@ -439,14 +386,7 @@ High 歸零，`import` SDK 的煙霧測試通過。
 
 > 升版不改 `first_exempted_at` 與複審日：重掃不推遲複審日。
 
-粗體四列是 `2026.08-2` 加 python3 帶進來的（`libexpat1`／`libsqlite3-0` 是 CPython 的依賴，
-`libncursesw6` 併入既有的 ncurses 列）。**它們的 `first_exempted_at` 同為 2026-08-16**，
-複審日是首次日 ＋ 90 天。
-
-**加 python3 讓豁免清單長了四列，這是這個決定的一部分成本，不是意外**。四列的緩解理由與
-下段相同（沙箱層的隔離基線），但注意 `libexpat1`／`libsqlite3-0` 的攻擊面**確實變大了**：
-它們會解析工作負載讀進來的資料，而下段那些多半不會。這是接受的風險而不是被解決的問題，
-複審日到期時要一併重看。
+`libexpat1`／`libsqlite3-0` 會解析工作負載讀進來的資料，攻擊面比其他列大；這是接受的風險，複審日到期時一併重看。
 
 豁免理由：無可用修復，且緩解層與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的基線重疊（非 root、`CapDrop=ALL`、
 `no-new-privileges`、唯讀 rootfs、無主機掛載、`--network none`、gVisor）。**這是「無法
@@ -518,10 +458,7 @@ docker run --rm -v "$(pwd)/infra/images/runtime-agent-sdk:/work" -w /work \
 
 ## 服務映像（見[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層) job 5）
 
-`04` 丙-158：三個應用程式服務（`apps/platform`、`apps/llm`、`apps/web`）原本沒有映像，
-CI 的 `images` job 是空殼，平台自己「建得起來、部署得動」這件事從未被證明過。本節是三份
-Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。CI 的 `images` job 每次 build 三個，
-只在 main 推到 GHCR，tag 是 commit SHA。
+CI 的 `images` job 每次建置三個應用程式服務（`apps/platform`、`apps/llm`、`apps/web`），只在 main 推到 GHCR，tag 是 commit SHA。
 
 ### 三個映像各裝什麼
 
@@ -616,9 +553,8 @@ origin＋CORS 迴避；`cmd/api` 的 clean mode（`SKILLHUB_CLEAN_MODE=1`）用
 無條件轉發——不會被現有規則自動接住。新增路由時請一併檢查這件事。
 
 另外 `/healthz` 被 `nginx.conf` 佔用作容器自身的存活探針（回固定字串，不轉發），理由
-與位置寫在該檔——`GET /` 這種預設探針方式在沒有 `Accept: text/html` 時會被轉發到
-`platform-api`（它沒有 `/` 這條路由），量到的是上游死活而非 nginx 自己，本批實測撞過
-（容器一直卡 `unhealthy`，換成 `/healthz` 後才對）。副作用是這個 profile 下經
+與位置寫在該檔。`GET /` 在沒有 `Accept: text/html` 時會被轉發到
+`platform-api`，量到的是上游死活而非 nginx 自己。副作用是這個 profile 下經
 `web` 容器打 `/healthz` 拿到的是 nginx 的固定回應，不是 `platform-api` 自己的
 `/healthz`——需要探 API 本身請直接打它自己的埠（見下）。
 
@@ -647,17 +583,7 @@ SeaweedFS；要含這四個服務得 `docker compose --profile app up`。與既�
 決定，不是部署時要選的東西。其餘變數照 `.env.example` 的名字透穿（`${VAR:-}`，空值
 預設），與 `apps/platform` 原生跑在 host 上讀到的是同一組名字。
 
-**`LLM_SERVICE_TOKEN` 原本想比照做成 `${LLM_SERVICE_TOKEN:?set in .env}`**：
-`apps/llm`（`app.py` 的 `require_service_token`）用它擋掉除 `/healthz` 外的每一條
-路由，若兩邊都空字串，等於「雙方都沒填、驗證形同虛設」而不是「沒有驗證」，看起來
-正是 `${VAR:?...}` 要擋的那種假綠燈。**這個寫法本批實測後撤掉了**：Compose 對整份
-檔案的變數插值是一次做完、**不分 profile**——`docker compose -f
-infra/compose/docker-compose.yml up -d postgres seaweedfs`（`task dev` 本身的
-呼叫方式，automation.md 紅線 2 要求它在完全沒有任何密鑰的情況下也要能跑）在
-`:?` 版本下直接失敗，即使 `platform-api`／`llm` 兩個服務根本沒被啟動。單一
-compose 檔案沒有「只在用到的 profile 才插值」這種機制，所以 `LLM_SERVICE_TOKEN`
-最終跟這份檔案其餘變數一樣是 `${LLM_SERVICE_TOKEN:-}`（空值預設）——它重開的那個
-缺口（兩邊都不填時驗證形同虛設）就留在這裡誠實記著，不是用 compose 語法擋掉的。
+`LLM_SERVICE_TOKEN` 用空值預設 `${LLM_SERVICE_TOKEN:-}`，不用 `${VAR:?...}`：Compose 插值不分 profile，`:?` 會讓沒有密鑰的 `task dev` 直接失敗。代價是兩邊都不填時驗證形同虛設，部署時必須填。
 
 `SKILLHUB_CLEAN_MODE` 刻意在這四個服務裡完全沒出現——這個 profile 是多容器形狀，
 `cmd/worker` 自己會拒絕在該旗標開著時啟動（見[淨測試模式](../../docs/adr/README.md#淨測試模式)：clean mode 是單一行程），
@@ -670,23 +596,7 @@ compose 檔案沒有「只在用到的 profile 才插值」這種機制，所以
 `docker compose --profile app run platform-api maintenance <subcommand>` 之類的方式
 單次執行。
 
-### 已實測，含 base image digest 來源
-
-三個映像都已在本機建置成功並驗證跑得動（`docker build`／`docker run`／完整
-`docker compose --profile app up` 對照真正的 `postgres`／`seaweedfs`）。Base image
-digest 由 `docker pull` 後 `docker inspect --format '{{index .RepoDigests 0}}'`
-取得，做法與上面「Digest 更新程序」一節相同：
-
-| 映像 | Digest 來源 |
-| --- | --- |
-| `golang:1.27.5-bookworm` | 沿用 `devtools/Dockerfile` 已經釘的那個（同一個工具鏈版本） |
-| `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`（2026-09-04 `docker pull` 當下） |
-| `python:3.14-slim-bookworm` | `sha256:9ab8d9c8514b44f90cf0029dd42fdd7e9e211e639c8b995304cc04568dee900f`（同上） |
-| `node:24.21.0-bookworm-slim` | `sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553`（同上） |
-| `nginx:1.31-alpine-slim` | `sha256:3b171d7224b669faa3cc2137fea0a65301791df1ec1f271ebd2a2b7461f7fade`（同上） |
-
-映像大小（`docker images`，本機建置）：`skillhub/platform:local` 124 MB、
-`skillhub/llm:local` 216 MB、`skillhub/web:local` 21.3 MB。
+### Tag 與掃描
 
 **Tag 慣例：commit SHA，絕不用 `latest`**——理由與 `runtime-agent-sdk` 那條一致
 （見[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層) job 5 原文、本檔「Digest 更新程序」一節）：部署與回滾都要能指向明確的
@@ -695,8 +605,4 @@ commit SHA 為 tag 建置應用服務與 SeaweedFS，先跑 `tools/ci/stack-smok
 只在 main 的 push 且其餘閘門全綠時把同一組 tag 推上 GHCR。本機建置用 `:local`
 tag 驗證。
 
-**掃描與 attestation 不比照 `runtime-agent-sdk`**：那一節的 syft／grype／GHCR
-attestation 流水線是 SEC-002 對「會執行不受信任內容」的 Sandbox Runtime Image 的
-要求（鐵律 1）；`platform`／`llm`／`web` 是控制平面／能力提供者／靜態前端，不執行
-不受信任內容，本[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層) job 5 原文對它們也只要求 tag＋push，沒有 SBOM／掃描閘門的
-字面要求。是否比照辦理是尚未裁定的政策問題。
+服務映像由 [`tools/ci/scan-images.sh`](../../tools/ci/scan-images.sh) 掃描並阻擋可修的 Critical／High；SBOM attestation 只要求會執行不受信任內容的 `runtime-agent-sdk`。

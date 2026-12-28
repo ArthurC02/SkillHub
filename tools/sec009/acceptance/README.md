@@ -2,12 +2,7 @@
 
 [Sandbox 隔離與執行安全](../../../docs/adr/README.md#sandbox-隔離與執行安全) §5 指定的證據落點。每次執行一個 `YYYY-MM-DD-<node-id>/` 子目錄，內含 45 列（**現為 46 列**，見 [Sandbox 隔離與執行安全](../../../docs/adr/README.md#sandbox-隔離與執行安全) §2 的 2026-08-26 補記）判定表、`versions.txt` 與各測項輸出。保存期 ≥ 1 年。
 
-## 這個目錄現在有什麼
-
-| 子目錄 | 是什麼 | 是驗收嗎 |
-| --- | --- | --- |
-| [`2026-08-26-nested-dev-container/`](2026-08-26-nested-dev-container/) | Suite 1 的一部分，在一台 Windows 開發機的巢狀 gVisor 容器裡跑，外加 CI 的 gVisor leg 與 GHCR 稽核 | **不是。** 目錄名刻意不是 node-id，因為沒有節點 |
-| [`2026-09-05-nested-dev-container/`](2026-09-05-nested-dev-container/) | 同一套巢狀技術重跑 T1／T2（起因是 [`05` R-44](../../../docs/plans/05-pending-rulings.md) 要不要換 runtime image 的 base OS）。T1 抓到探針自己的一個 bug 並修好；T2 四項官方判準全過，一項腳本自帶的更嚴檢查未過且原因未能歸因，如實記為 `unknown` | **不是，理由同上；且兩支腳本都不吃受測 image**，回答不了「換了 base OS 之後這個映像本身在 gVisor 下行不行」 |
+目前沒有任何節點的驗收證據。
 
 ## 判定的規矩，一句話
 
