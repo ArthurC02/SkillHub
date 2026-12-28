@@ -3,15 +3,14 @@ import shutil
 
 
 root = Path("/tmp/caddy-tests")
-source = root / "caddytest/integration/h2listener_test.go"
-text = source.read_text()
-before = "\tlocalhost {\n\t\trespond "
-assert text.count(before) == 1
-source.write_text(
-    text.replace(
-        before, "\tlocalhost {\n\t\ttls /tmp/sni-certificate.pem /tmp/sni-key.pem\n\t\trespond "
+site = "\tlocalhost {\n"
+for name in ("h2listener_test.go", "handler_test.go", "listener_test.go"):
+    source = root / "caddytest/integration" / name
+    text = source.read_text()
+    assert text.count(site) == 1, name
+    source.write_text(
+        text.replace(site, site + "\t\ttls /tmp/sni-certificate.pem /tmp/sni-key.pem\n")
     )
-)
 
 source = root / "modules/logging/filewriter_test.go"
 text = source.read_text()
