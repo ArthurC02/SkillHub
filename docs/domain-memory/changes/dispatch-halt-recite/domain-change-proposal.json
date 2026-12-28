@@ -3,12 +3,12 @@
   "proposal_id": "dispatch-halt-recite",
   "proposer": "agent:coding-agent",
   "requirement_id": "SBX-002",
-  "status": "verified",
+  "status": "applied",
   "change_classification": "routine",
   "submitted_at": "2026-12-28T16:37:51.368473Z",
   "verified_at": "2026-12-28T16:37:52.185318Z",
-  "finalized_at": null,
-  "applied_at": null,
+  "finalized_at": "2026-12-28T16:37:53.618795Z",
+  "applied_at": "2026-12-28T16:37:59.853735Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "62c8eda660521bbc04c9ced9f85a0c958bb13d79",
@@ -122,5 +122,9 @@
   ],
   "supersedes": [
     "dispatch-halt-reprove-2026-10-17"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "755b09e4be19e2c1277ae016c37d106bad6bc888",
+    "registry_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a"
+  }
 }
