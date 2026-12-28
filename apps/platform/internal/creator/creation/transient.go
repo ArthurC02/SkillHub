@@ -9,14 +9,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"io"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
 )
 
 type TransientRequest struct {
@@ -126,12 +129,12 @@ func (s *Service) HandOffStep(ctx context.Context, a JobArgs, d *Diagram) {
 	if err == nil {
 		return
 	}
-	slog.Warn("creation: a step could not be handed off and is interrupted", "session_id", UUID(a.SessionID), "error", err)
+	slog.Warn("creation: a step could not be handed off and is interrupted", "session_id", pgconv.UUIDString(a.SessionID), "error", err)
 	interruptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), interruptTimeout)
 	defer cancel()
 	if interruptErr := s.InterruptedTransient(interruptCtx, a); interruptErr != nil {
 		slog.Error("creation: a step that could not be handed off was not interrupted; the stalled-session sweep will end it",
-			"session_id", UUID(a.SessionID), "hand_off_error", err, "error", interruptErr)
+			"session_id", pgconv.UUIDString(a.SessionID), "hand_off_error", err, "error", interruptErr)
 	}
 }
 
@@ -211,7 +214,7 @@ func (s *Service) Recover(ctx context.Context) error {
 	for _, row := range rows {
 		if err := s.recoverStalled(ctx, row); err != nil {
 			slog.Warn("creation: a stalled session was not recovered; the rest of the batch still is",
-				"session_id", UUID(row.ID), "error", err)
+				"session_id", pgconv.UUIDString(row.ID), "error", err)
 			failed = append(failed, err)
 		}
 	}

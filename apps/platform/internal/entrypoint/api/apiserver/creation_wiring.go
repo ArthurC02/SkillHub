@@ -4,19 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/entrypoint/wiring"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	ingest "github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
 	catalog "github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
 	registry "github.com/ArthurC02/skillhub/apps/platform/internal/skill/library"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 
 	"encoding/json"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 	run "github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution/readmodel"
 	eval "github.com/ArthurC02/skillhub/apps/platform/internal/trial/improvement"
-	"github.com/jackc/pgx/v5"
 )
 
 func wireCreationReads(s *creation.Service, versions *ingest.Service, search *catalog.Service) {
@@ -50,7 +54,7 @@ func wireCreationWrites(s *creation.Service, versions *ingest.Service, runs *run
 			provenance.ExistingSkillID = &id
 		}
 		result, err := versions.MaterializeGeneratedCandidate(ctx, ws, wiring.GeneratedSkillForIngest(draft), provenance, func(ctx context.Context, tx pgx.Tx, r ingest.Result) error {
-			return after(ctx, tx, creation.Candidate{SkillID: creation.UUID(r.Skill.ID), VersionID: creation.UUID(r.Version.ID)})
+			return after(ctx, tx, creation.Candidate{SkillID: pgconv.UUIDString(r.Skill.ID), VersionID: pgconv.UUIDString(r.Version.ID)})
 		})
 		if err == nil && result.Report.Blocked {
 			return creation.ErrInvalidCommand
@@ -66,7 +70,7 @@ func wireCreationWrites(s *creation.Service, versions *ingest.Service, runs *run
 		if err != nil {
 			return "", err
 		}
-		if !found || creation.UUID(r.SkillVersionID) != candidate.VersionID {
+		if !found || pgconv.UUIDString(r.SkillVersionID) != candidate.VersionID {
 			return "", creation.ErrNotFound
 		}
 		if !r.Terminal {
@@ -97,7 +101,7 @@ func wireCreationAdopt(s *creation.Service, forks *registry.Service) {
 		if err != nil {
 			return creation.Candidate{}, err
 		}
-		return creation.Candidate{SkillID: creation.UUID(sk.ID), VersionID: creation.UUID(ver.ID)}, nil
+		return creation.Candidate{SkillID: pgconv.UUIDString(sk.ID), VersionID: pgconv.UUIDString(ver.ID)}, nil
 	}
 }
 
@@ -111,6 +115,6 @@ func wireCreationTestCases(s *creation.Service, lab *testlab.Service) {
 		if err != nil {
 			return "", err
 		}
-		return creation.UUID(tc.ID), nil
+		return pgconv.UUIDString(tc.ID), nil
 	}
 }

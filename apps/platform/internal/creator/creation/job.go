@@ -4,16 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation/webfetch"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/metrics"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/shared/platformbudget"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"log/slog"
-	"math"
-	"time"
 )
 
 type JobArgs struct {
@@ -140,11 +143,14 @@ func (s *Service) Step(ctx context.Context, a JobArgs, diagram *Diagram) error {
 	watching := s.cancelWhenSessionMoves(callCtx, cancel, a)
 	req := s.stepRequest(a, started.revision, e, diagram)
 	req.MCPTools = mcpTools
+	req.Messages = fetchedMessages(req.Messages, fetched, s.masked)
+	callStarted := time.Now()
 	response, usage, callErr := s.callModel(callCtx, a, e, req, callDeadline)
+	durationMS := time.Since(callStarted).Milliseconds()
 	cancel()
 	<-watching
 	s.revokeAttemptKey(a.ReceiptID)
-	call := stepCall{carriedDiagram: diagram != nil, reply: response, usage: usage, callErr: callErr}
+	call := stepCall{carriedDiagram: diagram != nil, reply: response, usage: usage, callErr: callErr, sourceMessages: req.Messages, durationMS: &durationMS}
 	if callErr == nil {
 		call.found = s.searchAhead(ctx, identity.Workspace{ID: a.WorkspaceID}, response)
 	}
@@ -162,13 +168,18 @@ const (
 func (s *Service) settle(a JobArgs, call stepCall) error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.Billing.settleDeadline())
 	defer cancel()
+	var lastErr error
 	for {
 		err := s.finish(ctx, a, call)
 		if err == nil {
 			return nil
 		}
+		if ctx.Err() != nil {
+			return errors.Join(lastErr, err)
+		}
+		lastErr = err
 		slog.Warn("creation: a finished model call could not be settled yet; trying again",
-			"receipt_id", UUID(a.ReceiptID), "error", err)
+			"receipt_id", pgconv.UUIDString(a.ReceiptID), "error", err)
 		select {
 		case <-ctx.Done():
 			return err
@@ -180,9 +191,9 @@ func (s *Service) settle(a JobArgs, call stepCall) error {
 func (s *Service) revokeAttemptKey(receipt pgtype.UUID) {
 	ctx, cancel := context.WithTimeout(context.Background(), keyRevokeTimeout)
 	defer cancel()
-	if err := s.RevokeKey(ctx, UUID(receipt)); err != nil {
+	if err := s.RevokeKey(ctx, pgconv.UUIDString(receipt)); err != nil {
 		metrics.GatewayRevokeFailed.Inc()
-		slog.Warn("creation: the attempt's gateway key stays usable until it expires", "receipt_id", UUID(receipt), "error", err)
+		slog.Warn("creation: the attempt's gateway key stays usable until it expires", "receipt_id", pgconv.UUIDString(receipt), "error", err)
 	}
 }
 
@@ -192,6 +203,8 @@ type stepCall struct {
 	usage          *ModelUsage
 	callErr        error
 	found          *searchAnswer
+	sourceMessages []Message
+	durationMS     *int64
 }
 
 func (s *Service) startAttempt(ctx context.Context, a JobArgs, diagram *Diagram, fetched *fetchedPage) (*attempt, error) {
@@ -356,7 +369,7 @@ func (s *Service) attachFetched(p *Snapshot, fetched *fetchedPage) {
 	}
 	p.PendingFetchURL, p.ApprovedFetchURL = "", ""
 	p.Fetches = append(p.Fetches, fetched.record)
-	p.appendMessage("tool", webfetch.Observation(fetched.record, s.masked(fetched.text)))
+	p.appendMessage("tool", webfetch.Observation(fetched.record, ""))
 }
 
 func (s *Service) cancelWhenSessionMoves(ctx context.Context, cancel context.CancelFunc, a JobArgs) <-chan struct{} {
@@ -390,7 +403,7 @@ func sessionMoved(current gen.GetCreationSessionLivenessRow, err error) bool {
 
 func (s *Service) stepRequest(a JobArgs, revision int64, e envelope, diagram *Diagram) StepRequest {
 	p := e.Snapshot
-	req := StepRequest{SessionID: UUID(a.SessionID), Revision: revision, Messages: p.Messages, Brief: p.Brief, AcceptanceCriteria: p.AcceptanceCriteria, SampleInput: p.SampleInput, ChallengeCases: p.ChallengeCases, BriefConfirmed: p.BriefConfirmed, DiagramUnderstanding: p.DiagramUnderstanding, DiagramDescription: p.DiagramDescription, DiagramDescriptionConfirmed: p.DiagramDescriptionConfirmed, DiagramInterpretation: p.DiagramInterpretation, DiagramConfirmed: p.DiagramConfirmed, Diagram: diagram, References: []ReferenceSkill{}, AllowedTools: offeredTools(s, e), MaxOutputTokens: e.Limits.MaxOutputTokens}
+	req := StepRequest{SessionID: pgconv.UUIDString(a.SessionID), Revision: revision, Messages: p.Messages, Brief: p.Brief, AcceptanceCriteria: p.AcceptanceCriteria, SampleInput: p.SampleInput, ChallengeCases: p.ChallengeCases, BriefConfirmed: p.BriefConfirmed, DiagramUnderstanding: p.DiagramUnderstanding, DiagramDescription: p.DiagramDescription, DiagramDescriptionConfirmed: p.DiagramDescriptionConfirmed, DiagramInterpretation: p.DiagramInterpretation, DiagramConfirmed: p.DiagramConfirmed, Diagram: diagram, References: []ReferenceSkill{}, AllowedTools: offeredTools(s, e), MaxOutputTokens: e.Limits.MaxOutputTokens}
 	req.Draft, req.DraftValidation = draftForModel(p.Draft, e.PreviousDraft)
 	return req
 }
@@ -425,7 +438,7 @@ func (s *Service) callModel(ctx context.Context, a JobArgs, e envelope, req Step
 	if err = s.reserveCall(ctx, a.WorkspaceID, e.Limits.MaxCallCostUSD); err != nil {
 		return nil, knownZero, err
 	}
-	if req.GatewayKey, err = s.IssueKey(ctx, UUID(a.SessionID), UUID(a.ReceiptID), e.Limits.MaxCallCostUSD, e.Limits.activeStep()); err != nil {
+	if req.GatewayKey, err = s.IssueKey(ctx, pgconv.UUIDString(a.SessionID), pgconv.UUIDString(a.ReceiptID), e.Limits.MaxCallCostUSD, e.Limits.activeStep()); err != nil {
 		return nil, knownZero, err
 	}
 	if req.TimeoutSeconds, err = callTimeoutSeconds(time.Until(deadline)); err != nil {
@@ -541,6 +554,7 @@ func (s *Service) finish(ctx context.Context, a JobArgs, call stepCall) error {
 			return err
 		}
 	}
+	e.traceModel = traceModelCall(call)
 	if _, err = s.advance(ctx, tx, row, transition{state, "attempt_settled"}, e); err != nil {
 		return err
 	}
@@ -607,6 +621,7 @@ func (s *Service) attemptOutcome(ctx context.Context, row gen.CreationSession, e
 	if call.carriedDiagram && !validDiagramText(call.reply.DiagramDescription) {
 		return "", false, rejectedReply("carries no valid description of the uploaded diagram")
 	}
+	e.sourceMessages = call.sourceMessages
 	return s.proposal(ctx, row.Revision+1, e, call.reply, call.found)
 }
 
@@ -653,7 +668,7 @@ func (s *Service) logStepFailure(a JobArgs, callErr error) {
 	if callErr == nil {
 		return
 	}
-	slog.Warn("creation: step failed", "session", UUID(a.SessionID), "revision", a.Revision, "error", s.masked(callErr.Error()))
+	slog.Warn("creation: step failed", "session", pgconv.UUIDString(a.SessionID), "revision", a.Revision, "error", s.masked(callErr.Error()))
 }
 
 func (s *Service) queueNextStep(ctx context.Context, tx pgx.Tx, row gen.CreationSession, e *envelope) (State, error) {

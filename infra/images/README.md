@@ -30,9 +30,9 @@ Runtime Image 版本的唯一來源是 [`runtime-agent-sdk/Dockerfile`](runtime-
 
 ### Python 執行環境
 
-M2 基準試跑的 trace 原文是 `/bin/bash: line 75: python3: command not found`，而
+基準試跑的 trace 原文是 `/bin/bash: line 75: python3: command not found`，而
 `tools/content/seed-skills.json` 記錄 45 個目錄 Skill 中 **33 個 `deps_runtime = python`**
-（[content-baseline-report.md §6.3](../../docs/plans/mvp/m2/content-baseline-report.md)）。那 33 個
+。那 33 個
 Run 多數仍然「成功」，但**執行的不是 Skill 帶的腳本，而是模型對腳本的轉譯**——同一個
 Skill 在裝了 Python 的環境與這裡是兩種行為。
 
@@ -57,7 +57,7 @@ Python 依賴的相容性不是由版本推論；Runtime Image 變更後，必�
 
 規則是：**裝目錄 `deps` 欄位的聯集**，再套用本節的准入門檻；`deps` 是 Skill 宣告的需求，不是映像實際提供的清單。
 
-M2 全量基準（[content-baseline-report.md §13.4](../../docs/plans/mvp/m2/content-baseline-report.md)）
+全量基準
 發現 4 個 Skill 的腳本 import 了 `deps` 沒宣告的套件。**逐套件靜態掃描 45 個 pin commit
 套件樹後，實際短少的是 13 個 Skill、8 個套件**——§13.4 只看到 4 個，因為只有那 4 個在該批
 Dataset 上真的走到了 `ModuleNotFoundError`；其餘的沒被那組資料觸發，不代表沒有缺。
@@ -192,6 +192,8 @@ digest**、重掃、重新 attest `scanned_at`，並對可修的 Critical／High
 「registry 不是 GHCR」，而[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)選 GHCR 的理由正是 CI 本來就在這裡。哪天這兩件事變了，
 `cosign attach` 產出的 referrer 形狀相同，要搬的是驗證流程不是儲存格式。
 
+Suite 1 的映像稽核把實際 bundle 交給 `gh attestation verify`，固定來源 repository 與簽署 workflow，分別核對 SBOM 和漏洞 predicate，再使用驗證後的 statement 比對 subject digest 與掃描結果。未能驗證時不採信 bundle 內文；這個唯讀稽核不取代 Sandbox 新 Run 的准入接線。
+
 ### 為什麼是 syft ＋ grype，不是 trivy
 
 trivy 一個工具就能做 SBOM ＋ 掃描，少一個工具本來是優點。選 syft ＋ grype 的理由
@@ -206,7 +208,7 @@ image 裡有什麼」可以不一致——而 I-03 與 I-04 正是要求兩者�
 ## 門檻值（**已定案：見[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)第二部分**）
 
 SEC-002 的六項無值語句（威脅模型 Q18）已全部定值。屬本流水線的兩項是下面這兩個，
-[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的決策**採納了本檔原本的提案值**並補上批准者與時效；程式無需改動。
+[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的決策定值。
 
 **SBX-002 的最後一個未勾原因已由 SBX-011 解除**：I-03 的 SBOM 與 I-04 的
 `scanned_at` 現在是隨 GHCR digest 保存的 attestation，閘門 A 可用 digest 直接查詢，不再依賴
@@ -323,8 +325,7 @@ docker build -t "skillhub/runtime-agent-sdk:${IMAGE_VERSION}" infra/images/runti
 讀 tag（[runtime-image.yml](../../.github/workflows/runtime-image.yml) 的「Publish only a version the registry does not have yet」那步），所以
 `2026.08-2` → `2026.08-3` 這種**版本一起改**的發佈，是把新 digest 掛到一個**新 tag** 上，
 舊 digest 的 `2026.08-2` tag 原地不動、仍指得到、attestation 仍對應——它是**被取代的版本**，
-不是孤兒。下表因此**沒有新增列**。孤兒只在「版本沒改而重跑發佈」時產生（tag 被移到新
-digest，舊 digest 失去指向），第三列是那個情況最早的實例，其餘都在表裡。
+不是孤兒。
 
 > ⚠️ 但**被取代的版本會在 30 天後停止可用**：`rescan` job 同樣從 Dockerfile 讀版本
 > （同檔 rescan job 的「Resolve the published digest」那步），只重掃**當前**版本，所以 `2026.08-2` 的 `scanned_at` 不再更新，
@@ -349,35 +350,11 @@ digest，舊 digest 失去指向），第三列是那個情況最早的實例，
 | `sha256:4d7b24b4d4e7ec1f22f68b0e2d76977f4a2f449f9b166727e6e08096faded3ee` | `sha-b87601db3529` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `a9e27b6` 取代） |
 | `sha256:cc7a9ebf504a30ea3db6d1712a28e1855ebfb6ed626212ca40e429167db69f12` | `sha-a9e27b64e191` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `0210705` 取代） |
 | `sha256:6a99b373bf04cdbe2a08f34bc299fdfd7fd572d6729c00925a39c522d7b3abbf` | `sha-02107050e0e8` | SBOM ＋ 掃描 | `2026.08-3` 同版重推（被 `d0a6182` 取代；`2026.08-3` 現在解析到 `d0a6182` 的 `sha256:740f71e2…`） |
-| `sha256:9b7ae7c2aec02d580134efaae25d9c52809a38225df2ea2b7e6edaa59e127a7b` | `sha-c7a331180570` | SBOM ＋ 掃描 | `2026.08-7` 首次發佈，兩天後被 `07fae2e` 同版重推取代（`2026.08-7` 現在解析到 `sha256:3698f9ad…`）。**`UPGRADES.md` 的 `2026.08-7` 節記的就是這個 digest**；`-7` 從沒跑過四項實測、也從沒當過預設，所以沒有任何量測因此失效 |
+| `sha256:9b7ae7c2aec02d580134efaae25d9c52809a38225df2ea2b7e6edaa59e127a7b` | `sha-c7a331180570` | SBOM ＋ 掃描 | `2026.08-7` 首次發佈，兩天後被 `07fae2e` 同版重推取代（`2026.08-7` 現在解析到 `sha256:3698f9ad…`）；`-7` 從沒跑過四項實測、也從沒當過預設，所以沒有任何量測因此失效 |
 
-**第三列的成因已修，第四列的成因是刻意留著的**：path filter 已排除
-`infra/images/**/*.md`，所以純文件編輯不會再重推（第三列是那個缺口的唯一實例；第一、二列
-是同一個 exit 126 事故的前後兩半，與此無關）。但 `runtime-image.yml` **自己仍在自己的 path
-filter 裡**，所以連「只改 filter」這種編輯也會重建一次、把前一個 digest 孤立掉——第四列就是。
+同版重建不再推送，所以上表不會再長新列。
 
-這在 `8b16f56` 重新評估過，結論是維持現狀：拿掉它可以省下這種孤兒，但[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層)允許
-單人直推 main 而本專案確實這樣用，拿掉之後**一個改動 build 或閘門的 commit 會沒有任何東西
-驗它**——正是那一行 filter 存在的理由。一個有清理路徑的孤兒比一個沒被驗過的閘門便宜。
-
-**同版重建不再推送，這個取捨因此沒有代價。** 發佈步驟先查 registry 有沒有
-這個版本的 tag：有，就只跑閘門、不推送、不移 tag（job summary 會寫明）；只有新版本才會推。
-改 build 或閘門的 commit 仍然整套驗一次，只是不再把前一個 digest 孤立掉。**上表因此不會再長新列。**
-
-**後八列的證據直接取自 registry**：每次發佈都另推一個 `sha-<commit 前 12 碼>`
-tag，逐一 `docker buildx imagetools inspect` 之後，同一個版本底下只有最後一次發佈的 digest 仍被版本
-tag 指著，其餘就是孤兒。`8b16f56` 之後共 8 次同版重推：7 次在 `2026.08-3`，1 次在 `2026.08-7`。
-**`f3f8bb0` 不在其中**（09-11 的初稿誤列）：把版本升到 `-5` 的 `d4f3662` 那次沒有推上去（registry
-沒有它的 `sha-` tag），所以 `f3f8bb0` 是 `-5` 的第一次發佈，`-5` 至今仍解析到它的 `sha256:ba2bc95e…`
-——也就是[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)四項實測跑的那一個。
-
-**`2026.08-3` 首次發佈後的實測複核（當時 3 筆）**：①發佈後 `2026.08-2` 仍解析到
-`sha256:61ef902f…`（tag 未被移走，故未成孤兒）；②同批的純 `.md` commit（`68abae5`）**沒有
-觸發任何 workflow run**，path filter 如文件所述生效。**`8b16f56` 後複核：4 筆**——
-`2026.08-3` 現解析到 `sha256:774ec87b…`（＝`sha-8b16f56ee138`），前一個 digest 依上表入列。
-
-**這十二筆仍待負責人刪除**（本機 token 無 `delete:packages`，見下）。它們不是新問題，而是
-每次讀到這裡都應該順手處理掉的舊帳。
+**這十二筆仍待負責人刪除**（本機 token 無 `delete:packages`，見下）。
 
 **刪除方式**（本機 git credential 的 token scope 是 `gist, repo, workflow`，**沒有
 `delete:packages` 也沒有 `read:packages`**，因此連 version id 都查不到，留給負責人）：
@@ -387,44 +364,7 @@ Package settings／Manage versions** → 依上表的 tag 找到該 version → 
 `DELETE /user/packages/container/skillhub-runtime-agent-sdk/versions/{version_id}`
 （version id 先以 `GET …/versions` 查，該端點要 `read:packages`）。
 
-## 歷史掃描快照（`2026.08-3`）
-
-以下數字是 `2026.08-3` 的已保存掃描快照，不代表現行 image 的安全狀態。現行准入必須對部署指定的 immutable digest 核對 GHCR 上同一 subject digest 的 SBOM 與漏洞掃描 attestation；沒有對應 digest、attestation 或有效掃描結果時，不得以本節數字代替查證。
-
-syft v1.51.0 ＋ grype v0.117.0（漏洞庫 build `2026-08-16T06:14:30Z`，與 `2026.08-2` 那次
-**同一個 build**，所以下表是同條件比較），base digest
-`sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436`。
-
-| 等級 | `2026.08-1` | `2026.08-2`（含 python3） | `2026.08-3`（＋8 個純 Python 套件） |
-| --- | --- | --- | --- |
-| Critical | 7 | 8 | **8** |
-| High | 17 | 48 | **48** |
-| Medium | 57 | 118 | **118** |
-| Low | 8 | 13 | **13** |
-| Negligible | 58 | 94 | **94** |
-| Unknown | 16 | 16 | **16** |
-| **有修復版本者（I-06 閘門）** | 0 | 0 | **0（閘門通過）** |
-
-這張表只描述該快照的掃描結果；CI 發佈與 rescan 產生的 attestation 才是指定 digest 的現行證據。純 Python 依賴是否引入新的 finding，也必須以該次掃描結果判定。
-
-`2026.08-2` 相對 `2026.08-1` 增加的 1 Critical ＋ 31 High 全部來自 python3 帶進來的
-Debian 套件（`python3.11` 系列 6 件 ×4 個套件、`libexpat1` 4 件、`libsqlite3-0` 3 件、
-`libncursesw6` 1 件），全數無上游修復，逐項列入下方豁免清單。**pip 安裝的 17 個套件在
-其釘選版本上 0 件 Critical／High**——這正是「釘最新版而不是豁免」換來的結果。
-
-### 已處理：移除 npm 與 corepack
-
-第一次掃描時**可修**的 Critical／High 共 6 件，全部落在 base image 自帶的
-`/usr/local/lib/node_modules/npm/node_modules`——`tar`（Critical）、`brace-expansion`、
-`picomatch`、`sigstore`、`ip-address`。這些是 npm 自己的依賴，執行期沒有任何東西載入
-它們（entrypoint 是 `node /opt/skillhub/run.mjs`），而且沙箱 `--network none`，npm 本來
-就裝不了任何東西。
-
-已在 Dockerfile 的 install 步驟後移除 npm／npx／corepack。這比豁免正確：一個跑不受信任
-程式碼的沙箱裡放著套件管理器，就算它的依賴是乾淨的也是負債。移除後可修的 Critical／
-High 歸零，`import` SDK 的煙霧測試通過。
-
-### 豁免清單（無上游修復；`first_exempted_at` **2026-08-16**，複審日 **2026-11-14**）
+## 豁免清單（無上游修復；`first_exempted_at` **2026-08-16**，複審日 **2026-11-14**）
 
 複審日 ＝ `first_exempted_at` ＋ 90 天（見[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) I-06）。**重掃不會推遲它**——重掃更新的是
 掃描結論，`first_exempted_at` 跟著 CVE 走，只在該 CVE 首次進入本清單時寫一次。
@@ -444,18 +384,9 @@ High 歸零，`import` SDK 的煙霧測試通過。
 | **`libexpat1`** | 2.5.0-1+deb12u2 | — | CVE-2025-59375、CVE-2026-25210、CVE-2026-41080、CVE-2026-45186 |
 | **`libsqlite3-0`** | 3.40.1-2+deb12u2 | CVE-2025-7458 | CVE-2026-11822、CVE-2026-11824 |
 
-> `2026.08-3` **未新增任何列**，亦未移除任何列；`first_exempted_at` 與複審日不因本次
-> 升版變動（重掃不推遲複審日，見上）。
+> 升版不改 `first_exempted_at` 與複審日：重掃不推遲複審日。
 
-粗體四列是 `2026.08-2` 加 python3 帶進來的（`libexpat1`／`libsqlite3-0` 是 CPython 的依賴，
-`libncursesw6` 併入既有的 ncurses 列）。**它們的 `first_exempted_at` 同為 2026-08-16**——
-與既有各列同一天，純粹因為兩件事發生在同一天，不是沿用舊日期：這幾個 CVE 是今天第一次
-進入本清單，複審日照樣是首次日 ＋ 90 天。
-
-**加 python3 讓豁免清單長了四列，這是這個決定的一部分成本，不是意外**。四列的緩解理由與
-下段相同（沙箱層的隔離基線），但注意 `libexpat1`／`libsqlite3-0` 的攻擊面**確實變大了**：
-它們會解析工作負載讀進來的資料，而下段那些多半不會。這是接受的風險而不是被解決的問題，
-複審日到期時要一併重看。
+`libexpat1`／`libsqlite3-0` 會解析工作負載讀進來的資料，攻擊面比其他列大；這是接受的風險，複審日到期時一併重看。
 
 豁免理由：無可用修復，且緩解層與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的基線重疊（非 root、`CapDrop=ALL`、
 `no-new-privileges`、唯讀 rootfs、無主機掛載、`--network none`、gVisor）。**這是「無法
@@ -507,10 +438,9 @@ docker run --rm node:22-bookworm-slim@sha256:<與 Dockerfile FROM 相同> bash -
   pip3 freeze'
 # 把輸出貼進 constraints.txt，保留檔頭那段方法說明與已知發現（不要整篇重寫）。
 
-# package-lock.json：在乾淨目錄（不能有殘留 node_modules——見 UPGRADES.md `2026.08-8`
-# 那節「意外發現」，殘留目錄會讓 npm 重放舊解析結果而不是真的查 registry）跑一次
-# 真正的 `npm install`（不要用 --package-lock-only，同一節記錄了它在這個 npm 版本上
-# 遺漏 `libc` 欄位的方式相同，兩者都要靠下一步手動補）：
+# package-lock.json：在乾淨目錄（不能有殘留 node_modules——殘留目錄會讓 npm 重放舊解析結果而不是真的查 registry）跑一次
+# 真正的 `npm install`（不要用 --package-lock-only，它在這個 npm 版本上
+# 同樣遺漏 `libc` 欄位，兩者都要靠下一步手動補）：
 docker run --rm -v "$(pwd)/infra/images/runtime-agent-sdk:/work" -w /work \
   node:22-bookworm-slim@sha256:<與 Dockerfile FROM 相同> npm install --no-audit --no-fund
 
@@ -522,24 +452,69 @@ docker run --rm -v "$(pwd)/infra/images/runtime-agent-sdk:/work" -w /work \
 # 多裝一個永遠用不到的 native 二進位檔，不是正確性問題，但體積與供應鏈面都是白算的帳。
 ```
 
-驗證方法見 [`UPGRADES.md`](runtime-agent-sdk/UPGRADES.md) `2026.08-8` 節：`--no-cache --pull`
+驗證方法：`--no-cache --pull`
 建置兩次，比對兩邊的 Python `dist-info` 清單與 Node `package.json` 清單（`find … -exec node -e`
 印 `name@version`），diff 必須是空的。
 
 ## 服務映像（見[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層) job 5）
 
-`04` 丙-158：三個應用程式服務（`apps/platform`、`apps/llm`、`apps/web`）原本沒有映像，
-CI 的 `images` job 是空殼，平台自己「建得起來、部署得動」這件事從未被證明過。本節是三份
-Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。CI 的 `images` job 每次 build 三個，
-只在 main 推到 GHCR，tag 是 commit SHA。
+CI 的 `images` job 每次建置三個應用程式服務（`apps/platform`、`apps/llm`、`apps/web`），只在 main 推到 GHCR，tag 是 commit SHA。
 
 ### 三個映像各裝什麼
 
 | 映像 | 來源 | 內容 | 執行 |
 | --- | --- | --- | --- |
-| [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.4-bookworm`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian12:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
-| [`llm/`](llm/) | `apps/llm`（FastAPI＋uv，build context 是 `apps/llm` 本身，不是 repo root——`packages/api-stub-py` 那個本機路徑依賴只在 `dev` dependency group，`--no-dev` sync 用不到） | build stage 裝 `uv`（版本與 sha256 installer 校驗值取自 `tools/toolchain.yaml`，做法與 `devtools/Dockerfile` 相同），`uv sync --frozen --no-dev --no-editable` 到 `/opt/venv`——**`--no-editable` 是必要的**：預設的 editable 安裝是一個指回 build stage `/src/src` 的 `.pth` 檔，runtime stage 只複製 `/opt/venv` 的話 `import skillhub_llm` 會找不到套件（本批實測撞過這個） | `uvicorn skillhub_llm.app:app --host 0.0.0.0 --port 8000`，match `contracts/openapi/llm-internal.yaml` 的 `servers[0]`；`/healthz` 不需要 `LLM_SERVICE_TOKEN`，掛了 `HEALTHCHECK` |
+| [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.5-bookworm`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian12:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
+| [`llm/`](llm/) | `apps/llm`（FastAPI＋uv，build context 是 `apps/llm` 本身，不是 repo root——`packages/api-stub-py` 那個本機路徑依賴只在 `dev` dependency group，`--no-dev` sync 用不到） | build stage 從與 Python codegen 相同的釘選映像複製 `uv`，版本由工具鏈檢查與 `tools/toolchain.yaml` 對帳，`uv sync --frozen --no-dev --no-editable` 到 `/opt/venv`——**`--no-editable` 是必要的**：預設的 editable 安裝是一個指回 build stage `/src/src` 的 `.pth` 檔，runtime stage 只複製 `/opt/venv` 的話 `import skillhub_llm` 會找不到套件（本批實測撞過這個） | `uvicorn skillhub_llm.app:app --host 0.0.0.0 --port 8000`，match `contracts/openapi/llm-internal.yaml` 的 `servers[0]`；`/healthz` 不需要 `LLM_SERVICE_TOKEN`，掛了 `HEALTHCHECK` |
 | [`web/`](web/) | `apps/web` ＋ `packages/api-client-ts`（build context 是 repo root，因為 `apps/web` 的 `file:../../packages/api-client-ts` 依賴需要兩棵樹都在） | build stage 依序 `npm ci`＋`npm run build`（先 client 套件再 web，與 `Taskfile.yml` 的 `build:web`／`build:api-client` 一致；`npm run build` 本身會跑 `check-bundle-origins.mjs`，建置失敗代表 bundle 裡出現了預期外的絕對網址）；runtime stage 是 `nginx:1.31-alpine-slim`，只放編譯好的 `dist/` 與 [`nginx.conf`](web/nginx.conf) | 見下一節 |
+
+### 模型閘道
+
+[`gateway/`](gateway/) 直接採用釘定 digest 的 LiteLLM 穩定映像，不加修補層；安全更新靠換 digest。上游映像以非 root 帳號（UID 65532）執行，掛載的設定檔與所在目錄必須讓它讀得到。上游尚未收進修補、而掃描已阻擋時，才在這份 Dockerfile 補上修補層，上游收進後移除。安全更新依[依賴治理](../../docs/adr/README.md#開發自動化與依賴治理)不受一般冷卻期限制。
+
+開發 Compose 直接建置相同來源；正式 Compose 只接受同一 release 的已發佈 digest。免費協定驗證自行建置並使用不可變 ID，驗證 Go 的授權、預算、撤銷、搜尋攔截與費用紀錄；映像發佈必須等該 job 成功。每次 Image Scan 都阻擋映像可修的 Critical／High。這些不代替正式供應商、TLS 或真實節點驗收。
+
+### PostgreSQL
+
+開發 Compose 與搜尋閘道協定驗證都建置 [`postgres/`](postgres/)，沿用正式服務已採用的系統套件及執行檔修補。開發 Compose 仍只啟動既有核心服務，保留資料卷與連線設定；首次啟動需要建置映像。搜尋驗證使用專屬標籤與不可變 image ID，結束只回收本次建立的標籤。CI 原版資料庫 fixture 的 tag／digest 以同一 Dockerfile 的上游基底為準，與真正執行的自建映像分別紀錄；不以 fixture 的版本取代自建映像掃描。
+
+### SeaweedFS
+
+[`seaweedfs/`](seaweedfs/) 核對釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有網路、序列化相依套件重編預設執行檔，並升級穩定系統套件庫的 zlib。保留上游入口、使用者切換、設定、資料目錄與 Rust 輔助程式；編譯工具、Redis fixture 與測試產物不進正式映像。
+
+Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件範圍、可選後端 tags 與 Redis fixture；沿用 Prometheus 建置的 Go 結果彙整器，保存原始 exit code 與完整事件，再由出貨 stage 拒絕失敗或空跑結果。修補後的加密套件不再簽發沒有主體的憑證，因此副本裡「拒絕空主體」那條測試改為先正常簽發、再清空主體，斷言不變；上游測試自己改掉後移除這一步。上游自行停用、需要外部服務或略過的案例，不算實際後端驗收；根目錄的其他整合套件不在此範圍。
+
+開發 Compose、平台授權測試、stack smoke 與備份演練共用同一 Dockerfile。兩支演練腳本要求明確提供自建的 `SEAWEEDFS_IMAGE`，CI 在啟動前建置並以 commit SHA 作 tag；同一來源納入發佈與每次漏洞掃描的阻擋層。這些不代替真實節點的 TLS、既有實例升級與備份驗收。
+
+### Postgres Exporter
+
+[`postgres-exporter/`](postgres-exporter/) 從釘定的上游穩定版 commit 重建相同版本，使用 Repo 的 Go 工具鏈與修補後的既有 Go 相依套件。最終層保留上游的非 root 使用者、入口與 9187 埠，只替換執行檔，不帶編譯工具。
+
+`images-postgres-sandboxd` 建置後以隔離的真實 Postgres 驗證指標與錯誤密碼；`images-push` 沿用 main 全部閘門通過才發佈、commit SHA 作 tag 的規則。控制平面的 renderer 取得同一 release 的 `SKILLHUB_POSTGRES_EXPORTER_IMAGE` 與 digest，缺少已發佈映像就拒絕，不退回上游舊映像。`Image Scan` 對重建後的實際映像套用部署層的可修 Critical／High 阻擋。
+
+### Blackbox Exporter
+
+[`blackbox-exporter/`](blackbox-exporter/) 重建目前釘定的穩定版，保留原本的系統層、預設設定與 9115 埠，只替換以現行 Go 及已修補相依套件編譯的執行檔。CI 以隔離的 HTTP 與 TCP 端點驗證成功及失敗探測，發佈與 digest 解析沿用 Postgres Exporter 的同一 release 流程。部署前缺少釘定映像就拒絕啟動；實際自建映像在每次 `Image Scan` 阻擋可修 Critical／High，不只在上游排程報告。
+
+### Caddy
+
+[`caddy/`](caddy/) 核對穩定版的來源 commit 與模組 checksum，採用官方 `main.go` 的依賴式建置，保留正確版本與預設模組。修補既有 Go 相依套件與穩定系統套件庫的 zlib；編譯工具與測試憑證不進最終映像。
+
+完整上游測試在獨立副本執行；SNI 與 TLS 協定案例共用預先產生、涵蓋兩個測試名稱的憑證，消除背景簽發的競態，保留原斷言與協定組合。輪替權限案例先關閉 writer、等待背景壓縮收尾，再檢查唯一壓縮備份與目前檔案的原始權限預期。共用測試 helper 在載入設定後等待舊 HTTP listener 關閉，避免前例的伺服器接走新請求；不等待既有請求排空，保留案例內的 graceful reload 與程序內憑證快取。全部案例在同一流程各執行一次，沒有個別案例的程序隔離。出貨碼仍來自通過 checksum 與 `go mod verify` 的原始模組，測試 helper 不進正式執行檔。CI 驗證代理本文、identity／gzip／zstd、已路由回應的安全標頭、404 與上游不可用的 502；部署設定檢查也建置同一 Dockerfile。發佈與 digest 解析沿用同一 release 的服務映像流程，缺少釘定映像就拒絕啟動，每次掃描阻擋可修 Critical／High。這些不代替正式 TLS 與部署驗收。
+
+### Prometheus
+
+[`prometheus/`](prometheus/) 核對產品版本與 Go 模組版本指向的同一來源 commit、模組 checksum 及同一官方 release 的 UI archive；以現行 Go 和修補後的網路套件重建服務與 `promtool`，保留上游非 root 身分、資料目錄與預設設定。使用上游腳本產生內嵌 UI；測試後移除模組快取中的生成物並重新驗證，不覆寫掃描元件版本。
+
+建置執行發行模組內的全部 Go 測試，以結構化結果回報通過、略過、無測試套件及原始 exit code，失敗時拒絕建置；完整事件保留在 builder stage。測試命令清除建置器注入的 OTEL traces endpoint，讓 tracing 案例只受自己的顯式端點設定控制；SDK 與 TLS 驗證仍執行，出貨環境不受影響。未包含發行模組以外的子模組與 JavaScript 測試，上游選擇性或自行略過的案例不算通過。CI 以隔離資料卷驗證上游映像寫入的資料可由重建版讀取，另檢查新指標、錯誤查詢、規則通知、相同 UI 資產及 remote-read 長度邊界。這些不代替正式通知、長期資料升級與節點部署驗收。
+
+正式環境使用同一 release 的自建映像與 digest，未發佈就拒絕 render 或啟動；開發環境的 observability profile 直接建置相同 Dockerfile。部署設定以相同映像的 `promtool` 驗證，每次 Image Scan 阻擋可修 Critical／High。
+
+### Alertmanager
+
+[`alertmanager/`](alertmanager/) 核對目前釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有相依套件重建 `alertmanager` 與 `amtool`。UI 使用同一官方 release 的 checksum 釘定產物；生成 UI 與驗收測試所需的執行檔只暫放在模組快取，測試後移除並重新驗證模組。最終映像保留上游的非 root 設定、入口、儲存路徑與 UI，不帶編譯工具。
+
+完整上游測試在獨立來源副本執行，涵蓋 CLI、叢集、API 與 UI。並行回收案例同時等待儲存區清空、刪除回呼與回收回呼完成，保留原逾時及最終計數斷言；出貨執行檔仍從未修改的上游程式編譯。上游未設定郵件測試配置及自行略過的案例需獨立回報，不能當作正式 SMTP 證據。CI 另以隔離網路驗證 UI／gzip、錯誤 JSON、告警查詢與本機 webhook 的觸發／解除；部署設定檢查使用同一自建映像的 `amtool` 驗證正式模板。發佈、release digest 解析、啟動檢查與每次漏洞掃描沿用其他自建服務的流程；正式 SMTP／TLS 與節點驗收仍需實際環境證據。
 
 ### `web` 的反向代理：為什麼不是 `location /api/`
 
@@ -547,7 +522,7 @@ Dockerfile 與 `infra/compose/docker-compose.yml` 新 `app` profile 的說明。
 自己端出 `apps/web/dist`）與 `vite preview` 下成立，但**一般容器化部署（這個 `app`
 profile）沒有任何東西讓它成立，除非有東西幫忙**——`web` 這個 nginx 容器就是那個東西。
 
-原本設想是單一 `/api/` 前綴代理，但 `contracts/openapi/public.yaml` 沒有這個前綴：
+不能用單一 `/api/` 前綴代理，因為 `contracts/openapi/public.yaml` 沒有這個前綴：
 路徑是扁平的（`/skills`、`/runs/{id}`、`/auth/...`、`/me`……），只有四條真的在 `/api/`
 下面。更根本的問題是**同一個路徑同時是頁面與 API**：`GET /skills/{id}` 是 JSON，也是
 Skill 詳情頁 `/skills/$skillId`（`apps/web/src/app/router.tsx`）的網址；`GET /runs/{id}`
@@ -578,9 +553,8 @@ origin＋CORS 迴避；`cmd/api` 的 clean mode（`SKILLHUB_CLEAN_MODE=1`）用
 無條件轉發——不會被現有規則自動接住。新增路由時請一併檢查這件事。
 
 另外 `/healthz` 被 `nginx.conf` 佔用作容器自身的存活探針（回固定字串，不轉發），理由
-與位置寫在該檔——`GET /` 這種預設探針方式在沒有 `Accept: text/html` 時會被轉發到
-`platform-api`（它沒有 `/` 這條路由），量到的是上游死活而非 nginx 自己，本批實測撞過
-（容器一直卡 `unhealthy`，換成 `/healthz` 後才對）。副作用是這個 profile 下經
+與位置寫在該檔。`GET /` 在沒有 `Accept: text/html` 時會被轉發到
+`platform-api`，量到的是上游死活而非 nginx 自己。副作用是這個 profile 下經
 `web` 容器打 `/healthz` 拿到的是 nginx 的固定回應，不是 `platform-api` 自己的
 `/healthz`——需要探 API 本身請直接打它自己的埠（見下）。
 
@@ -609,17 +583,7 @@ SeaweedFS；要含這四個服務得 `docker compose --profile app up`。與既�
 決定，不是部署時要選的東西。其餘變數照 `.env.example` 的名字透穿（`${VAR:-}`，空值
 預設），與 `apps/platform` 原生跑在 host 上讀到的是同一組名字。
 
-**`LLM_SERVICE_TOKEN` 原本想比照做成 `${LLM_SERVICE_TOKEN:?set in .env}`**：
-`apps/llm`（`app.py` 的 `require_service_token`）用它擋掉除 `/healthz` 外的每一條
-路由，若兩邊都空字串，等於「雙方都沒填、驗證形同虛設」而不是「沒有驗證」，看起來
-正是 `${VAR:?...}` 要擋的那種假綠燈。**這個寫法本批實測後撤掉了**：Compose 對整份
-檔案的變數插值是一次做完、**不分 profile**——`docker compose -f
-infra/compose/docker-compose.yml up -d postgres seaweedfs`（`task dev` 本身的
-呼叫方式，automation.md 紅線 2 要求它在完全沒有任何密鑰的情況下也要能跑）在
-`:?` 版本下直接失敗，即使 `platform-api`／`llm` 兩個服務根本沒被啟動。單一
-compose 檔案沒有「只在用到的 profile 才插值」這種機制，所以 `LLM_SERVICE_TOKEN`
-最終跟這份檔案其餘變數一樣是 `${LLM_SERVICE_TOKEN:-}`（空值預設）——它重開的那個
-缺口（兩邊都不填時驗證形同虛設）就留在這裡誠實記著，不是用 compose 語法擋掉的。
+`LLM_SERVICE_TOKEN` 用空值預設 `${LLM_SERVICE_TOKEN:-}`，不用 `${VAR:?...}`：Compose 插值不分 profile，`:?` 會讓沒有密鑰的 `task dev` 直接失敗。代價是兩邊都不填時驗證形同虛設，部署時必須填。
 
 `SKILLHUB_CLEAN_MODE` 刻意在這四個服務裡完全沒出現——這個 profile 是多容器形狀，
 `cmd/worker` 自己會拒絕在該旗標開著時啟動（見[淨測試模式](../../docs/adr/README.md#淨測試模式)：clean mode 是單一行程），
@@ -632,33 +596,13 @@ compose 檔案沒有「只在用到的 profile 才插值」這種機制，所以
 `docker compose --profile app run platform-api maintenance <subcommand>` 之類的方式
 單次執行。
 
-### 已實測，含 base image digest 來源
-
-三個映像都已在本機建置成功並驗證跑得動（`docker build`／`docker run`／完整
-`docker compose --profile app up` 對照真正的 `postgres`／`seaweedfs`）。Base image
-digest 由 `docker pull` 後 `docker inspect --format '{{index .RepoDigests 0}}'`
-取得，做法與上面「Digest 更新程序」一節相同：
-
-| 映像 | Digest 來源 |
-| --- | --- |
-| `golang:1.27.4-bookworm` | 沿用 `devtools/Dockerfile` 已經釘的那個（同一個工具鏈版本） |
-| `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`（2026-09-04 `docker pull` 當下） |
-| `python:3.14-slim-bookworm` | `sha256:9ab8d9c8514b44f90cf0029dd42fdd7e9e211e639c8b995304cc04568dee900f`（同上） |
-| `node:24.21.0-bookworm-slim` | `sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553`（同上） |
-| `nginx:1.31-alpine-slim` | `sha256:3b171d7224b669faa3cc2137fea0a65301791df1ec1f271ebd2a2b7461f7fade`（同上） |
-
-映像大小（`docker images`，本機建置）：`skillhub/platform:local` 124 MB、
-`skillhub/llm:local` 216 MB、`skillhub/web:local` 21.3 MB。
+### Tag 與掃描
 
 **Tag 慣例：commit SHA，絕不用 `latest`**——理由與 `runtime-agent-sdk` 那條一致
 （見[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層) job 5 原文、本檔「Digest 更新程序」一節）：部署與回滾都要能指向明確的
 commit，`latest` 是會動的標的。`.github/workflows/ci.yml` 的 `images` job 以
-commit SHA 為 tag 建置這三個映像，先跑 `tools/ci/stack-smoke.sh`；`images-push`
+commit SHA 為 tag 建置應用服務與 SeaweedFS，先跑 `tools/ci/stack-smoke.sh`；`images-push`
 只在 main 的 push 且其餘閘門全綠時把同一組 tag 推上 GHCR。本機建置用 `:local`
 tag 驗證。
 
-**掃描與 attestation 不比照 `runtime-agent-sdk`**：那一節的 syft／grype／GHCR
-attestation 流水線是 SEC-002 對「會執行不受信任內容」的 Sandbox Runtime Image 的
-要求（鐵律 1）；`platform`／`llm`／`web` 是控制平面／能力提供者／靜態前端，不執行
-不受信任內容，本[Repo 結構、CI 與驗證層](../../docs/adr/README.md#repo-結構ci-與驗證層) job 5 原文對它們也只要求 tag＋push，沒有 SBOM／掃描閘門的
-字面要求。是否比照辦理是尚未裁定的政策問題。
+服務映像由 [`tools/ci/scan-images.sh`](../../tools/ci/scan-images.sh) 掃描並阻擋可修的 Critical／High；SBOM attestation 只要求會執行不受信任內容的 `runtime-agent-sdk`。

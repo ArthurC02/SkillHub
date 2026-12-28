@@ -34,6 +34,9 @@ files:
   workspaces.sql: identity
 
 queries:
+  ListCreationTraceEvents: creation
+  CreationTraceCoverage: creation
+  GetCuratedAncestor: registry
   CountQuotaRuns: run
   RunInWorkspace: run
   RunIDsInWorkspace: run

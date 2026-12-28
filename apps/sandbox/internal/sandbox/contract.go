@@ -33,7 +33,6 @@ const exitTokenBudget = 9
 const (
 	ClassProvision          = "provision"
 	ClassExecution          = "execution"
-	ClassCleanup            = "cleanup"
 	ClassCapabilityMismatch = "capability_mismatch"
 	ClassCancelled          = "cancelled"
 	ClassTimeout            = "timeout"

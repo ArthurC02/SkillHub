@@ -1,31 +1,11 @@
-export const DOCUMENTED_TEST_DSN = 'postgres://skillhub:skillhub@localhost:5432/skillhub_test?sslmode=disable'
 export const CI_POLL_MS = 60_000
 export const CI_GIVE_UP_MS = 60 * 60_000
 export const MUTATION_TIMEOUT_MS = 600_000
 const SUMMARY_LINES = 30
 export const MUTATION_TOOL = 'mutation_probe'
-export const TEST_DATABASE_NOTE = '[skillhub-guards] ran against the test database with SKILLHUB_REQUIRE_DB=1 and -count=1\n'
 
-const ARG = String.raw`(?:"[^"]*"|'[^']*'|\S+)`
-const GO_TEST = new RegExp(
-  String.raw`(^|[;&|(\n]|\$\(|\b(?:do|then|else)\b)(\s*)((?:[A-Za-z_]\w*=\S*\s+)*)((?:rtk\s+(?:proxy\s+)?)?go(?:\s+-C\s+${ARG})?\s+test\b)`, 'g')
-const COMMAND_END = /[;&|\n]/
 const FAILURE_LINE = /--- FAIL|^FAIL\b|^panic:|\(fail\)|FAILED|AssertionError|✗|×|Error:/
 const BUILD_FAILURE = /\[build failed\]|\[setup failed\]|error TS\d+|SyntaxError|cannot find package|\bundefined: /
-
-export const dsnFromEnvFile = (text: string): string | undefined =>
-  text.match(/^SKILLHUB_TEST_DATABASE_URL=["']?([^"'\r\n]+)["']?\s*$/m)?.[1]
-
-export const withTestDatabase = (command: string, dsn: string): string | undefined => {
-  if (!/apps[\\/]platform/.test(command) || /SKILLHUB_TEST_DATABASE_URL=/.test(command)) return undefined
-  const rewritten = command.replace(GO_TEST, (whole, separator, space, assignments, goTest, offset: number) => {
-    const rest = command.slice(offset + whole.length)
-    const end = rest.search(COMMAND_END)
-    const count = /\s-count[= ]/.test(end < 0 ? rest : rest.slice(0, end)) ? '' : ' -count=1'
-    return `${separator}${space}${assignments}SKILLHUB_TEST_DATABASE_URL='${dsn}' SKILLHUB_REQUIRE_DB=1 ${goTest}${count}`
-  })
-  return rewritten === command ? undefined : rewritten
-}
 
 export type CIVerdict = 'green' | 'red' | 'pending'
 

@@ -473,34 +473,6 @@ test("04 丙-14 with no version in the URL the page asks for one instead of dema
   expect(container.textContent).toContain("rows.csv");
 });
 
-test("the legacy run address preserves its object context in the canonical preflight URL", async () => {
-  stubPlatform();
-  window.history.pushState(
-    {},
-    "",
-    `/lab/run?skill=${SKILL}&version=${VERSION}&test_case=${TEST_CASE}`,
-  );
-  await act(async () => {
-    root = createRoot(container);
-    root.render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    );
-  });
-  await act(async () => {
-    await router.navigate({
-      to: "/lab/run",
-      search: { skill: SKILL, version: VERSION, test_case: TEST_CASE },
-    });
-  });
-
-  await waitFor(
-    () => router.state.location.pathname === `/skills/${SKILL}/test-cases/${TEST_CASE}/runs/new`,
-  );
-  expect(router.state.location.search).toEqual({ version: VERSION });
-});
-
 test("SEC-002 gate B: an exhausted allowance is not reported as a permission change", async () => {
   const platform = stubPlatform();
   await renderLab();

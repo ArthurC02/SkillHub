@@ -366,27 +366,27 @@ func matchRuntime(name string, c ProviderCapability, req Requirements) (RuntimeP
 		AgentIntegration: req.AgentIntegration,
 		Model:            req.Model,
 	}
-	var supported bool
+	var integrationMismatch bool
 	for _, rt := range c.Runtimes {
 		if rt.Runtime != req.Runtime || len(rt.Versions) == 0 {
 			continue
 		}
 		if len(rt.AgentIntegration) > 0 && !slices.Contains(rt.AgentIntegration, req.AgentIntegration) {
-			return RuntimeProfile{}, cannotRun(
-				fmt.Sprintf("%s runs %s but not in %s mode", name, req.Runtime, req.AgentIntegration),
-				fmt.Sprintf("%s 跑得動 %s，但不支援 %s 這個接法", name, req.Runtime, req.AgentIntegration))
+			integrationMismatch = true
+			continue
 		}
 
 		profile.RuntimeVersion = rt.Versions[len(rt.Versions)-1]
-		supported = true
-		break
+		return profile, nil
 	}
-	if !supported {
+	if integrationMismatch {
 		return RuntimeProfile{}, cannotRun(
-			fmt.Sprintf("%s does not support the %s runtime", name, req.Runtime),
-			fmt.Sprintf("%s 不支援 %s 這個執行環境", name, req.Runtime))
+			fmt.Sprintf("%s runs %s but not in %s mode", name, req.Runtime, req.AgentIntegration),
+			fmt.Sprintf("%s 跑得動 %s，但不支援 %s 這個接法", name, req.Runtime, req.AgentIntegration))
 	}
-	return profile, nil
+	return RuntimeProfile{}, cannotRun(
+		fmt.Sprintf("%s does not support the %s runtime", name, req.Runtime),
+		fmt.Sprintf("%s 不支援 %s 這個執行環境", name, req.Runtime))
 }
 
 func matchResourceCeilings(name string, c ProviderCapability, req Requirements) error {
@@ -565,7 +565,9 @@ func (s *Service) buildRunRequest(ctx context.Context, run gen.Run, attempt gen.
 		})
 	}
 
-	gatewayGrant, err := issueAttemptKey(ctx, s, run, attempt, AttemptKeyTerms{TTL: ttl, BudgetUSD: budgetUSD})
+	gatewayGrant, err := issueAttemptKey(ctx, s, run, attempt, AttemptKeyTerms{
+		TTL: ttl, BudgetUSD: budgetUSD,
+	})
 	if err != nil {
 		return RunRequest{}, err
 	}

@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-10-24T10:35:00.265291Z"
 sources:
-  - resource: "apps/platform/internal/trial/execution/service.go#L518-542"
+  - resource: "apps/platform/internal/trial/execution/service.go#L540-564"
     excerpt_sha256: "sha256:93fc41c9e61caed47c19d53aba63834e2aea46dc488f83b259aa084349b48e04"
   - resource: "apps/platform/internal/trial/execution/job.go#L175-182"
     excerpt_sha256: "sha256:4810ff4a644c9d8dd79c248465077894aab424b2f122ba150a3d761898a5d2af"

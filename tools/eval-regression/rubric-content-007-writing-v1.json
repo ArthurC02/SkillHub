@@ -1,6 +1,6 @@
 {
   "rubric_version": "content-007/writing/v1",
-  "source": "docs/plans/mvp/content/writing-rubrics.md §4",
+  "source": "curated writing criteria",
   "note": "Curated default rubrics for the five writing curated Skills. Every item's id is the id of the criterion it strengthens; the harness refuses a file where that is not true. Changing any text, weight or evidence flag here is a new rubric_version and therefore another regression (02:EVAL-013 clause 3).",
   "skills": {
     "humanizer": {

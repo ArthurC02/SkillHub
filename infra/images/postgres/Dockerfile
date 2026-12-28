@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS wal-g
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS wal-g
 
 ARG WALG_COMMIT=3e493188db28335fb93a45bd680c6ff8fc3028c1
 WORKDIR /src
@@ -8,7 +8,7 @@ RUN git init -q . \
     && git fetch -q --depth 1 https://github.com/wal-g/wal-g "$WALG_COMMIT" \
     && git checkout -q FETCH_HEAD
 RUN --mount=type=cache,target=/go/pkg/mod \
-    go get google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.59.0 golang.org/x/net@v0.62.0 \
+    go get google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.60.0 golang.org/x/net@v0.64.0 \
         go.opentelemetry.io/otel/sdk@v1.45.0 github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/wal-g ./main/pg
@@ -21,11 +21,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/gosu .
 
-FROM pgvector/pgvector:pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+FROM pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 openssl libssl3 \
         perl-base perl libperl5.36 perl-modules-5.36 libsasl2-2 libsasl2-modules-db apt libapt-pkg6.0 \
+        zlib1g login passwd libpam-modules libpam-modules-bin libpam-runtime libpam0g \
+        libc-bin libc-l10n libc6 locales bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=wal-g /out/wal-g /out/gosu /usr/local/bin/

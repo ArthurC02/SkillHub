@@ -6,11 +6,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
-	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 )
 
 type materializationWorkspaceRows struct {
@@ -87,7 +90,7 @@ func TestMaterializeRollsBackCandidateAndSessionWhenAcceptanceTestCaseFails(t *t
 	select {
 	case callbackWorkspaceID := <-callbackWorkspaces:
 		if callbackWorkspaceID != ws.ID {
-			t.Errorf("acceptance test case workspace = %s, want %s", creation.UUID(callbackWorkspaceID), creation.UUID(ws.ID))
+			t.Errorf("acceptance test case workspace = %s, want %s", pgconv.UUIDString(callbackWorkspaceID), pgconv.UUIDString(ws.ID))
 		}
 	default:
 		t.Fatal("acceptance test case callback was not called")

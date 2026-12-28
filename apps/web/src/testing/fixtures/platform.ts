@@ -43,7 +43,6 @@ import type {
   Publisher,
   PublicPublication,
 } from "../../features/publishing/publishing.service";
-import type { DownloadArtifact } from "../../features/packaging/packaging.service";
 import type { ActivityPage } from "../../features/activity/activity.service";
 import type { CheckKinds, Grader } from "../../features/evaluation/evaluation.service";
 import type { SkillImportLimits } from "../../features/creation/import.service";
@@ -997,40 +996,6 @@ export const OWN_BUNDLE = {
     },
   ],
 } satisfies BundleVersion;
-
-export const PLUGIN_DOWNLOAD_ARTIFACT = {
-  artifact_id: "55555555-5555-5555-5555-555555555555",
-  plugin: {
-    name: "pdf-toolkit",
-    version: "1.1.0",
-    members: [
-      { skill_id: SKILL, skill_version_id: VERSION, name: "summariser", version_number: 3 },
-      {
-        skill_id: SKILL_B,
-        skill_version_id: "22222222-2222-2222-2222-333333333333",
-        name: "splitter",
-        version_number: 1,
-      },
-    ],
-  },
-  target: "standard",
-  file_name: "pdf-toolkit-1.1.0-plugin.zip",
-  size_bytes: 8192,
-  content_hash: "sha256:plugin-aa",
-  manifest_hash: "sha256:plugin-bb",
-  status: "available",
-  servable: true,
-  serve_state: { value: "available", label: "可下載", note: "" },
-  version_state: {
-    value: "plugin",
-    label: "Plugin pdf-toolkit 1.1.0",
-    note: "這一份是一組小工具打成的 Agent Plugin，成員各自釘住一個版本，內容不會改變；含成員的 Agent 小工具、說明檔，以及成員用到且列在平台 MCP 工具清單上的 MCP 伺服器設定；不含其他宿主專屬元件。",
-  },
-  expires_at: "2099-01-01T00:00:00Z",
-  created_at: "2026-09-10T00:00:00Z",
-  download_count: 0,
-  includes_test_cases: false,
-} satisfies DownloadArtifact;
 
 export const VERSION_DIFF = {
   files: [

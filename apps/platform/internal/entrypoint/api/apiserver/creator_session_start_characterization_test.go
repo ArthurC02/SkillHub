@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
+
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
 )
 
@@ -66,7 +68,7 @@ func TestAStartThatLosesTheRaceToTheSameStartResumesTheWinner(t *testing.T) {
 	if got.err != nil {
 		t.Fatalf("losing start err = %v, want it to resume the winner", got.err)
 	}
-	if got.view.ID != creation.UUID(id) || got.view.State != "waiting_input" {
-		t.Errorf("losing start view = %s %s, want %s waiting_input", got.view.ID, got.view.State, creation.UUID(id))
+	if got.view.ID != pgconv.UUIDString(id) || got.view.State != "waiting_input" {
+		t.Errorf("losing start view = %s %s, want %s waiting_input", got.view.ID, got.view.State, pgconv.UUIDString(id))
 	}
 }

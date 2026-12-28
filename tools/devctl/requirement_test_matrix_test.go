@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const matrixFixtureSpec = "#### DISC-001：搜尋\n\n#### DISC-002：結果\n\n#### TEST-003：後 MVP 的東西\n"
+const matrixFixtureSpec = "#### DISC-001：搜尋\n\n#### DISC-002：結果\n\n#### TEST-003：未排入 的東西\n"
 
 func writeMatrixFixture(t *testing.T, matrix string) string {
 	t.Helper()
@@ -45,17 +45,17 @@ func TestRequirementTestMatrixRejectsDrift(t *testing.T) {
 		matrix string
 		want   string
 	}{{
-		name:   "an MVP requirement with no row",
+		name:   "a requirement with no row",
 		matrix: "| DISC-001 | 有測試 | `TestSomethingReal` |  |\n",
-		want:   "DISC-002 is MVP-required",
+		want:   "DISC-002 is required",
 	}, {
 		name:   "a test name nothing declares",
 		matrix: matrixBothRows + "| DISC-001 | 有測試 | `TestNobodyWrote` |  |\n",
 		want:   `names "TestNobodyWrote"`,
 	}, {
-		name:   "a post-MVP requirement smuggled in",
+		name:   "an unscheduled requirement smuggled in",
 		matrix: matrixBothRows + "| TEST-003 | 有測試 | `TestSomethingReal` |  |\n",
-		want:   "which docs/plans/02-specifications-and-acceptance-criteria.md marks 後 MVP",
+		want:   "which docs/plans/02-specifications-and-acceptance-criteria.md marks 未排入",
 	}, {
 		name:   "an id the spec has no heading for",
 		matrix: matrixBothRows + "| MADE-999 | 有測試 | `TestSomethingReal` |  |\n",
@@ -105,13 +105,13 @@ func TestRequirementTestMatrixAcceptsAFilePathAsTheProof(t *testing.T) {
 
 func TestRequirementTestMatrixReadsTheLiveTable(t *testing.T) {
 	t.Parallel()
-	required, postMVP, err := specRequirementIDs("../..")
+	required, unscheduled, err := specRequirementIDs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(required) != 100 || len(postMVP) != 12 {
-		t.Fatalf("the live spec reads as %d MVP-required and %d 後 MVP; the table is built for 100 and 12",
-			len(required), len(postMVP))
+	if len(required) != 109 || len(unscheduled) != 3 {
+		t.Fatalf("the live spec reads as %d required and %d 未排入; the table is built for 109 and 3",
+			len(required), len(unscheduled))
 	}
 	if problems := requirementTestMatrixProblems("../.."); len(problems) != 0 {
 		t.Fatalf("the live matrix has drifted: %v", problems)

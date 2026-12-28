@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -45,7 +47,7 @@ func referenceResolver(versions *ingest.Service, search *catalog.Service) func(c
 			return creation.Reference{}, creation.ReferenceSkill{}, referenceReadError(err)
 		}
 		fixed, content, err := versions.ReadCreationReference(ctx, ws, sid, vid)
-		ref := creation.Reference{SkillID: creation.UUID(fixed.SkillID), VersionID: creation.UUID(fixed.VersionID), Name: fixed.Name, Available: err == nil, Description: fixed.Description, Compatibility: fixed.Compatibility, AllowedTools: fixed.AllowedTools}
+		ref := creation.Reference{SkillID: pgconv.UUIDString(fixed.SkillID), VersionID: pgconv.UUIDString(fixed.VersionID), Name: fixed.Name, Available: err == nil, Description: fixed.Description, Compatibility: fixed.Compatibility, AllowedTools: fixed.AllowedTools}
 		if err == nil {
 			addCatalogFacts(ctx, search, &ref)
 		}

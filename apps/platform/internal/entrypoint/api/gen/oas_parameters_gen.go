@@ -52,8 +52,8 @@ type BrowseCatalogParams struct {
 	// skill. Absent = not filtered.
 	//
 	// The `capability` axis is shown but not filterable. Every measured skill in the catalogue came back
-	// `activated` (45/45 in the M2 baseline), so a control on it separates nothing; it becomes a filter
-	// when a `not_activated` row exists and not before.
+	// `activated` (45/45 in the baseline), so a control on it separates nothing; it becomes a filter when
+	// a `not_activated` row exists and not before.
 	Agent OptSkillFilterAgent `json:",omitempty,omitzero"`
 	// DISC-002's 來源層級 dimension, live since migration 0042. Absent = not filtered.
 	//
@@ -243,6 +243,12 @@ type GetCostTrendParams struct {
 
 // GetCreationSessionParams is parameters of getCreationSession operation.
 type GetCreationSessionParams struct {
+	SessionID uuid.UUID
+}
+
+// GetCreationTraceParams is parameters of getCreationTrace operation.
+type GetCreationTraceParams struct {
+	After     OptInt64 `json:",omitempty,omitzero"`
 	SessionID uuid.UUID
 }
 
@@ -584,8 +590,8 @@ type PublicSearchSkillsParams struct {
 	// skill. Absent = not filtered.
 	//
 	// The `capability` axis is shown but not filterable. Every measured skill in the catalogue came back
-	// `activated` (45/45 in the M2 baseline), so a control on it separates nothing; it becomes a filter
-	// when a `not_activated` row exists and not before.
+	// `activated` (45/45 in the baseline), so a control on it separates nothing; it becomes a filter when
+	// a `not_activated` row exists and not before.
 	Agent OptSkillFilterAgent `json:",omitempty,omitzero"`
 	// DISC-002's 來源層級 dimension, live since migration 0042. Absent = not filtered.
 	//
@@ -711,6 +717,13 @@ type SetSkillRedistributionParams struct {
 // SetSkillRestrictionParams is parameters of setSkillRestriction operation.
 type SetSkillRestrictionParams struct {
 	ID uuid.UUID
+}
+
+// StartGithubLoginParams is parameters of startGithubLogin operation.
+type StartGithubLoginParams struct {
+	// App-relative path, query and fragment to resume after login, at most 2048 UTF-8 bytes. Invalid or
+	// external targets fall back to the app URL.
+	ReturnTo OptString `json:",omitempty,omitzero"`
 }
 
 // StartRunParams is parameters of startRun operation.

@@ -29,7 +29,7 @@ func cleanModeCreationCapability() envx.Capability {
 		Needs:   []string{"CREATION_EXPOSED", "CREATION_LIMITS_JSON"},
 		Without: "刻意的狀態：/creation-sessions* 不掛載、GET /me 不列 creation_skill；LIMITS 缺任何一鍵時 API 拒絕開始會話（Limits.Valid）",
 		Fix: "值照 05 R-45 的裁定表（.env.example 帶著同一行 JSON）；CREATION_EXPOSED 與 GENERATE_SKILL_EXPOSED 一樣，" +
-			"在 01 §10 的 M5 邊界解除前不要設成 on。淨測試模式不需要那三個 Worker 內部變數：" +
+			"對外部署預設保持關閉（01 §10.2）。淨測試模式不需要那三個 Worker 內部變數：" +
 			"創作 worker 就跑在同一個行程裡",
 	}
 }
@@ -193,11 +193,11 @@ func exposureBoundaryCapabilities() []envx.Capability {
 	return []envx.Capability{
 		{
 			ID:    "generation_entry",
-			Name:  "M5 生成入口",
+			Name:  "生成入口",
 			Needs: []string{"GENERATE_SKILL_EXPOSED"},
 
 			Without: "刻意的狀態：POST /skills/generate 不掛載、GET /me 不列 generate_skill，畫面不畫出生成入口",
-			Fix: "不要在 01 §11.2 第一段漏斗量到讀數之前設成 on——這是 M5 對封測使用者的曝光邊界（01 §10），" +
+			Fix: "預設關閉（01 §10.2）；要對使用者開放生成才設成 on，" +
 				"不是一個等著被打開的功能",
 		},
 		{
@@ -207,7 +207,7 @@ func exposureBoundaryCapabilities() []envx.Capability {
 
 			Without: "刻意的狀態：有封測名單時，只有名單上的帳號能取得發佈物，公開位址在按鈕之前就說出這一點；" +
 				"發佈與公開閱讀不受影響",
-			Fix: "閘門與封測的結論出來之前不要設成 on——一個對所有人開放的下載入口就是一次沒有名單的封測",
+			Fix: "要讓未受邀的帳號也能下載才設成 on",
 		},
 	}
 }

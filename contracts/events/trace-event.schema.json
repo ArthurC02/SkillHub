@@ -91,11 +91,6 @@
       },
       "default": []
     },
-    "payload_object_key": {
-      "type": ["string", "null"],
-      "description": "Object storage key holding the full payload when it exceeded the inline size budget. When set, `payload` holds the truncated form and the relevant `truncated` flag is true.",
-      "default": null
-    },
     "payload": {
       "type": "object"
     }
@@ -244,7 +239,7 @@
 
     "mcpCallPayload": {
       "type": "object",
-      "description": "PLACEHOLDER. Remote MCP is out of the MVP first release (see AGENTS.md scope note), so only the type is reserved here to keep event_type stable when MCP lands. Payload shape is deliberately unconstrained and MUST NOT be relied on until it is specified; the masking and ordering rules of this contract still apply.",
+      "description": "PLACEHOLDER. Remote MCP is not scheduled, so only the type is reserved here to keep event_type stable when MCP lands. Payload shape is deliberately unconstrained and MUST NOT be relied on until it is specified; the masking and ordering rules of this contract still apply.",
       "$comment": "sensitivity: secret_bearing (whole object) - MCP arguments and results carry server credentials. Specify the shape in the batch that implements MCP collection (TRACE-003).",
       "properties": {
         "server": { "type": "string", "maxLength": 200 },
@@ -268,7 +263,7 @@
         },
         "truncated": {
           "type": "boolean",
-          "description": "True when this chunk was cut. The full text, if retained, is at the envelope's payload_object_key."
+          "description": "True when this chunk was cut."
         },
         "dropped_bytes": {
           "type": ["integer", "null"],
@@ -673,7 +668,6 @@
       "status": "skipped",
       "masked": true,
       "masked_fields": [],
-      "payload_object_key": null,
       "payload": {
         "server": "placeholder",
         "tool_name": "placeholder"

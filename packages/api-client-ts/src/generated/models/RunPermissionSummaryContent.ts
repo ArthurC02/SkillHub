@@ -65,9 +65,9 @@ export interface RunPermissionSummaryContent {
      */
     tools: Array<string>;
     /**
-     * Always empty in the MVP, and shown as empty rather than omitted. A
+     * Always empty, and shown as empty rather than omitted. A
      * missing row reads as a question nobody asked; an empty one states
-     * that the answer is none (remote MCP is out of first release).
+     * that the answer is none (remote MCP is not scheduled).
      * 
      */
     mcpServers: Array<string>;

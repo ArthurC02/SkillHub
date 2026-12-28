@@ -22,7 +22,7 @@ const baselineValidOwnerBody = "" +
 func writeBaseline(t *testing.T, owner string, quoterBodies ...string) string {
 	t.Helper()
 	root := t.TempDir()
-	ownerDir := filepath.Join(root, "docs", "plans", "mvp", "m0")
+	ownerDir := filepath.Join(root, "docs", "security")
 	if err := os.MkdirAll(ownerDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -149,10 +149,7 @@ func TestBaselineTallyReadsTheLiveGateDocuments(t *testing.T) {
 	t.Parallel()
 	for _, want := range []string{
 		"docs/plans/04-backlog-and-handoffs.md",
-		"docs/plans/mvp/m4/README.md",
-		"docs/plans/mvp/m4/beta-design.md",
-		"docs/plans/mvp/m4/release-checklist.md",
-		"docs/plans/mvp/m4/pdm-009-beta-proposal.md",
+		"docs/runbooks/deployment-checklist.md",
 	} {
 		found := false
 		for _, quoter := range baselineQuoters {
@@ -161,7 +158,7 @@ func TestBaselineTallyReadsTheLiveGateDocuments(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("%s states the gate threshold a person reads before opening the beta, and is not among the quoters", want)
+			t.Errorf("%s states the gate threshold a person reads before deploying, and is not among the quoters", want)
 		}
 	}
 }

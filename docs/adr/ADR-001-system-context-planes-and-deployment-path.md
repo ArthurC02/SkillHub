@@ -5,9 +5,9 @@
 
 ## 背景
 
-Skill Hub 讓創作者搜尋、試跑、改善及下載 Agent Skill，過程中必須處理不受信任的 Skill、Script、資料、外部模型呼叫與本機資源存取。系統不能以一般內容網站的方式設計：任何不受信任工作負載都可能危及帳號、核心資料與其他使用者，而產品同時要在單人／小團隊的開發速度下，於 MVP 階段驗證核心價值，並保留企業級治理與多區域執行的演進空間。
+Skill Hub 讓創作者搜尋、試跑、改善及下載 Agent Skill，過程中必須處理不受信任的 Skill、Script、資料、外部模型呼叫與本機資源存取。系統不能以一般內容網站的方式設計：任何不受信任工作負載都可能危及帳號、核心資料與其他使用者，而產品同時要在單人／小團隊的開發速度下，持續演進，並保留企業級治理與多區域執行的演進空間。
 
-這份決策要回答：系統的外部情境與適用範圍是什麼、架構要以哪些品質屬性排序、控制邏輯與不受信任執行如何分離、每個平面用什麼語言與框架、MVP 用多少部署單元起步以及依什麼訊號拆分、如何讓使用者在不上傳全部本機資料與工具的情況下試跑本機資源。
+這份決策要回答：系統的外部情境與適用範圍是什麼、架構要以哪些品質屬性排序、控制邏輯與不受信任執行如何分離、每個平面用什麼語言與框架、用多少部署單元起步以及依什麼訊號拆分、如何讓使用者在不上傳全部本機資料與工具的情況下試跑本機資源。
 
 ## 決策
 
@@ -26,7 +26,7 @@ Skill Hub 與下列外部角色／系統互動：
 | 目標 Agent | 安裝並使用 Skill Hub 匯出的 Skill |
 | 身分、Secrets、儲存與 O11y 服務 | 提供平台基礎能力 |
 
-MVP 範圍涵蓋 Skill 匯入、驗證、索引、搜尋與 Fork；Test Case、Cloud Sandbox、MCP 與 Trace；評估、改善、重新試跑與打包下載；個人 Workspace、基本用量與資料生命週期。團隊／企業 Workspace、多區域執行與資料駐留、多家 Sandbox Provider 與成本／政策路由、Marketplace／創作者收益及企業計費屬於未來演進，不在目前架構承諾範圍內。
+範圍涵蓋 Skill 匯入、驗證、索引、搜尋與 Fork；Test Case、Cloud Sandbox、MCP 與 Trace；評估、改善、重新試跑與打包下載；個人 Workspace、基本用量與資料生命週期。團隊／企業 Workspace、多區域執行與資料駐留、多家 Sandbox Provider 與成本／政策路由、Marketplace／創作者收益及企業計費屬於未來演進，不在目前架構承諾範圍內。
 
 ### 決策 2：架構品質屬性優先序
 
@@ -36,9 +36,9 @@ MVP 範圍涵蓋 Skill 匯入、驗證、索引、搜尋與 Fork；Test Case、C
 2. **可追溯與可重現**：每次 Run 可追溯 Skill Version、Test Case、Agent、模型、Provider、工具與環境。
 3. **可抽換性**：Sandbox、Agent Runtime、模型與外部來源不得滲透核心領域模型。
 4. **可靠與可恢復**：長時間 Run 在失敗、取消、逾時或服務重啟後可被安全處理。
-5. **租戶隔離準備**：資料與權限自 MVP 起以 Workspace 為邊界。
+5. **租戶隔離準備**：資料與權限一開始就以 Workspace 為邊界。
 6. **成本可計量**：模型、Sandbox、儲存、網路與 Artifact 成本能關聯至 Run 與 Workspace。
-7. **可演進性**：MVP 避免不必要微服務，同時保留明確拆分接縫。
+7. **可演進性**：避免不必要微服務，同時保留明確拆分接縫。
 8. **可理解性**：非技術使用者能完成主要旅程，專業使用者可取得足夠技術證據。
 
 ### 決策 3：四個架構平面與依賴方向
@@ -106,9 +106,9 @@ flowchart LR
 3. **佇列消費者只有 Go Worker**：Python 不消費佇列；Go Worker 以內部 HTTP 呼叫 Python（含逾時與取消傳遞），排程、重試與冪等由 Go 管理。
 4. **契約先行**：跨語言介面先寫 OpenAPI schema 再實作，CI 以 codegen 檢查 drift。
 
-### 決策 7：MVP 部署單元與環境
+### 決策 7：部署單元與環境
 
-MVP 建議部署單元：Web UI、Control Plane API（模組化單體）、Background Worker（匯入、索引、評估、打包與刪除）、Run Orchestrator Worker、Self-hosted Sandbox Worker／Execution Node、關聯式資料庫、物件儲存、Queue／Event Transport、搜尋能力、Secrets Store、Observability Stack、Python LLM 服務、模型閘道。部署單元不等同領域模組：多個模組可共存於同一程序，但依賴與資料所有權仍受決策 4 約束。Local Runner Client 不在 MVP 首發範圍，依決策 10 的邊界獨立啟動。
+部署單元：Web UI、Control Plane API（模組化單體）、Background Worker（匯入、索引、評估、打包與刪除）、Run Orchestrator Worker、Self-hosted Sandbox Worker／Execution Node、關聯式資料庫、物件儲存、Queue／Event Transport、搜尋能力、Secrets Store、Observability Stack、Python LLM 服務、模型閘道。部署單元不等同領域模組：多個模組可共存於同一程序，但依賴與資料所有權仍受決策 4 約束。Local Runner Client 不在 MVP 首發範圍，依決策 10 的邊界獨立啟動。
 
 四個環境：
 
@@ -139,7 +139,7 @@ Web／API 以無狀態方式水平擴展，狀態保存於受管資料層；Work
 
 ### 決策 10：Local Runner 作為本機資源的獨立 Provider
 
-使用者可提供本機工具絕對路徑與私有資料；Cloud Sandbox 位於遠端，不可能直接存取使用者電腦路徑，也不應要求使用者把工具與全部資料上傳。本機絕對路徑與選定私有資料由 Local Runner Provider 處理：Local Runner 安裝在使用者裝置，主動建立對 Skill Hub 的安全外連通道，並在裝置端再次取得使用者確認。Cloud UI 不得把本機路徑描述成 Cloud Sandbox 可直接存取的資源。此架構決策成立，但 Local Runner 實作不在 MVP 首發範圍，依後續需求訊號啟動；MVP 期間唯一生效的規則是上一句「不得誤導可存取本機路徑」。
+使用者可提供本機工具絕對路徑與私有資料；Cloud Sandbox 位於遠端，不可能直接存取使用者電腦路徑，也不應要求使用者把工具與全部資料上傳。本機絕對路徑與選定私有資料由 Local Runner Provider 處理：Local Runner 安裝在使用者裝置，主動建立對 Skill Hub 的安全外連通道，並在裝置端再次取得使用者確認。Cloud UI 不得把本機路徑描述成 Cloud Sandbox 可直接存取的資源。此架構決策成立，但 Local Runner 尚未實作；目前唯一生效的規則是上一句「不得誤導可存取本機路徑」。
 
 **信任模型**：Runner 具有獨立 Device Identity，不共用一般瀏覽器 Session Token；配對需要短效一次性碼或等效安全流程，可由使用者撤銷，失竊裝置可被停用；每次工作使用短效、限單次 Run 的簽署 Manifest；本機確認是獨立安全步驟，不能只由雲端 UI 的舊確認取代。
 
@@ -160,7 +160,7 @@ Web／API 以無狀態方式水平擴展，狀態保存於受管資料層；Work
 - 安全、可攜性與可觀察性成為架構的一級需求，後續技術選型可用一致品質屬性評估。
 - 降低不受信任工作負載影響平台資料的風險；Web/API 與 Run 可分別擴展和部署。
 - 每種語言用在生態最強處：Go 掌控狀態機與執行平面，Python 集中 LLM 邏輯，TypeScript 承擔真正有 UI 複雜度的體驗層。
-- 未來可引入多種 Sandbox Provider 或區域執行平面，控制 MVP 複雜度的同時保留明確拆分接縫。
+- 未來可引入多種 Sandbox Provider 或區域執行平面，控制複雜度的同時保留明確拆分接縫。
 - 使用者可保留私有資料和工具在本機；Local Runner 可作為標準 Provider 接入共同 Run 與 Trace 模型。
 
 ### 成本與限制
@@ -174,7 +174,7 @@ Web／API 以無狀態方式水平擴展，狀態保存於受管資料層；Work
 ## 待決策
 
 - 各品質屬性的量化 SLO，以及 RPO、RTO 與緊急變更流程。
-- 容量假設與容量估算；MVP 可接受的**啟動延遲**。**單次 Run 成本不在此列**——上限已定值並在派送前強制，跌破負債下限即拒絕。
+- 容量假設與容量估算；可接受的**啟動延遲**。**單次 Run 成本不在此列**——上限已定值並在派送前強制，跌破負債下限即拒絕。
 - Go↔Python 內部通訊維持 REST 或改 gRPC，待流量與串流需求確認。
 - 公開 Skill 頁面的 SEO 需求與 SSR 時點。
-- Local Runner 首批支援的作業系統與更新機制；是否需要內建額外程序隔離；高度敏感資料模式下允許回傳的 Trace 細節。**這三項是刻意延後而不是懸而未決**：Local Runner 已移出 MVP 首發，依需求訊號啟動時再決。
+- Local Runner 首批支援的作業系統與更新機制；是否需要內建額外程序隔離；高度敏感資料模式下允許回傳的 Trace 細節。**這三項是刻意延後而不是懸而未決**：Local Runner 尚未排入，啟動時再決。

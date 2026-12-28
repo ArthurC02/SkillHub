@@ -17,7 +17,8 @@ var docProseSkipDirs = map[string]bool{
 }
 
 var docProseSkipTrees = []string{
-	"docs/plans/mvp",
+	"tools/goldenset/generated-skills",
+	"tools/sec009/acceptance",
 	"tools/goldenset/corpus",
 }
 

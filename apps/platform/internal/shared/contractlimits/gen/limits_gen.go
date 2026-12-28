@@ -36,6 +36,7 @@ const (
 	CreationDiagramUncertaintyAnswerMaxLength                 = 2000
 	CreationDiagramUncertaintyQuestionMaxLength               = 2000
 	CreationSnapshotChallengeCasesMaxItems                    = 3
+	CreationTracePageEventsMaxItems                           = 100
 	CriterionCheckChildrenMaxItems                            = 50
 	CriterionCheckValuesItemMaxLength                         = 200
 	CriterionCheckValuesMaxItems                              = 20
@@ -53,6 +54,7 @@ const (
 	GenerateSkillRejectedAttemptsMaximum                      = 2
 	GenerateSkillResultAttemptsMaximum                        = 2
 	GenerationFailureAttemptsMaximum                          = 2
+	GetCreationTraceAfterMaximum                              = 9007199254740991
 	GrantCreditsBodyIdempotencyKeyMaxLength                   = 128
 	IngestTraceEventsBodyMaxItems                             = 1000
 	LiftDispatchHaltBodyNoteMaxLength                         = 1000
@@ -117,6 +119,7 @@ const (
 	SetSkillRedistributionBodyNoteMaxLength                   = 1000
 	SetSkillRestrictionBodyNoteMaxLength                      = 1000
 	SimulatedUserFactsMaxItems                                = 10
+	StartGithubLoginReturnToMaxBytes                          = 2048
 	SubmitFeedbackBodyBuildIdMaxLength                        = 64
 	SubmitFeedbackBodyMessageMaxLength                        = 2000
 	SubmitFeedbackBodyPagePathMaxLength                       = 512

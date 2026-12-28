@@ -20,7 +20,7 @@ import sys
 
 HERE = pathlib.Path(__file__).parent
 SEED = HERE / "seed-skills.json"
-NOTE = "PDM-002 nine-item review passed; see docs/plans/mvp/content/curated-skill-list.md"
+NOTE = "PDM-002 nine-item review passed; see tools/content/seed-skills.json checks"
 
 
 def _load(name: str):

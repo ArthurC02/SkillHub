@@ -206,6 +206,10 @@ var (
 		Name: "skillhub_orphan_scan_total",
 		Help: "Orphan scan passes per provider by outcome (RUN-007, O11Y-003).",
 	}, []string{labelProvider, labelResult})
+	OrphanScanFinished = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "skillhub_orphan_scan_finished_total",
+		Help: "Worker orphan scan attempts returned, including empty-provider scans and errors; this does not indicate success.",
+	})
 
 	OrphanSandbox = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "skillhub_orphan_sandbox_total",

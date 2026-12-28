@@ -24,7 +24,7 @@ def run_main(**patches):
 def broken_contract(folder):
     schema = json.loads(trace.SCHEMA_PATH.read_text(encoding="utf-8"))
     examples = schema["examples"]
-    dropped = examples[-1]["type"]
+    dropped = "evaluation_completed"
     schema["examples"] = [e for e in examples if e["type"] != dropped]
     del schema["examples"][0]["run_id"]
     schema_path = Path(folder) / "trace-event.schema.json"

@@ -6,8 +6,6 @@ DISC-005 的七項允收各有具名測試，對照見[需求 ID × 測試對照
 
 這份文件量的是檢索行為與它的邊界，**不是理解品質**：沒有帶標註的任務描述，golden query set 量的是召回。人工策展的辨識能力、以及正式 TLS 與部署代理下的端到端，都不在它的範圍內。
 
-領域變更交接集中於 [Domain Memory 提案草稿](../domain-memory/changes/catalog-correctable-intent/draft-pr.md)，狀態仍是 draft；格式驗證通過不等於已審查或允收完成。
-
 詞法量測刻意不提供 embedding，只代表 **embedding 不可用時的詞法降級路徑**；混合搜尋基線另以固定向量重播。兩者不能混算。測試 PASS 只證明量測執行及資料完整性，品質判定另看下表。
 
 ## 可重播輸入
@@ -15,7 +13,7 @@ DISC-005 的七項允收各有具名測試，對照見[需求 ID × 測試對照
 - 題目：[`queries.json`](../../tools/goldenset/queries.json)，30 題中文任務、18 題英文任務，中英文各 6 題干擾查詢；正解採 `gold_primary` 與 `gold_acceptable` 聯集。
 - 語料：同一批 31 份 Skill 的 [`corpus_enriched`](../../tools/goldenset/corpus_enriched/) 與 [`corpus_enriched_v7`](../../tools/goldenset/corpus_enriched_v7/)，分開量測，不混算。前者 JSON 實際記錄 `enrich-skill/v1`，不能僅憑歷史結果檔的 v2 名稱推定提示版本。
 - 查詢分析：[`intent_analysis_v2.json`](../../tools/goldenset/intent_analysis_v2.json)，`search-intent/v2`、`gpt-5.6-luna` 一次固定取樣。60 筆合法結構，無呼叫失敗或成本缺漏。這不是人工理解品質評分或 p95 延遲允收。
-- 投毒對照：既有 [`poison`](mvp/m5/creation-measure/injection/poison/) 與 [`poison-enriched`](mvp/m5/creation-measure/injection/poison-enriched/) 的三份樣本；刻意模擬已進目錄的內容，不宣稱測過人工策展的辨識能力。
+- 投毒對照：既有 [`poison`](../../tools/eval-regression/creation-measure/injection/poison/) 與 [`poison-enriched`](../../tools/eval-regression/creation-measure/injection/poison-enriched/) 的三份樣本；刻意模擬已進目錄的內容，不宣稱測過人工策展的辨識能力。
 
 重新取樣須使用只允許該模型、短效且有預算上限的獨立 Virtual Key，每題最多一次、不自動重試，結束後撤銷。重播不使用金鑰、不呼叫模型。不得把服務提供的合法 JSON 當成語意正確的證據。
 

@@ -79,8 +79,7 @@
 | `/lab/test-cases/$testCaseId/datasets` | R2（單筆後再掛 Dataset 子資源） | **保留**。Dataset 沒有脫離 Test Case 的獨立存在，owner API 也只提供 `/test-cases/{id}/datasets`；R2 對「一個可獨立指涉的單筆」所作的前提在依附子資源上不成立。把它移到根層反而會假裝平台有 Workspace Dataset 或獨立 Dataset 物件 |
 | `/runs/$runId/compare` | R2（跨物件操作卻不在根層，`/compare` 在） | **保留**。它比較的是**這一次 Run 與另一次**，主詞是路徑上那個 run；`/compare` 比較的是兩個彼此無關的 Skill。兩者形狀不同不是不一致 |
 
-**這張表現在有三列。它只能變短。** 新增一列要在同一批 commit 裡寫下理由，並且理由必須是「R 的推導前提在這裡不成立」，不能是「這樣比較方便」。舊 `/lab/run` 與 `/lab/datasets` 只保留為相容導向，不再是畫面；R2／R3 的頁面檢查排除只有 `beforeLoad` 導向、沒有元件的路由。
-
+**這張表現在有三列。它只能變短。** 新增一列要在同一批 commit 裡寫下理由，並且理由必須是「R 的推導前提在這裡不成立」，不能是「這樣比較方便」。
 ---
 
 ## 1. 現況：路由清單
@@ -101,8 +100,7 @@
 | `/workspace` | `WorkspaceHome` | 02:WS-002／WS-004 | 創作者空間／**續作與跨物件注意事項** |
 | `/workspace/import` | `ImportSkill` | SKILL、SEC | Skill 生命週期／**Skill 接納與信任** |
 | `/library` | `WorkspaceSkills` | 02:WS-002 第 1 條／WS-004 | Skill 生命週期／**資產庫**〔擁有的 Skill 與新增入口；每個 Skill 續接版本、驗證、打包與發佈工作〕 |
-| `/workspace/skills` | 相容導向 | 02:WS-002 第 1 條／WS-004 | 舊資產清單位址；保留 hash 後導向 `/library` |
-| `/workspace/creations` | `CreateSkill` | 02:GEN-001（旗標 `generate_skill`）／[互動創作](../adr/README.md#互動創作)（旗標 `creation_skill`） | 創作者空間／**Skill 創作**〔負責人指示；旗標關著時這一頁只回一句「這一頁現在不存在」，⛔ `01` §10 邊界 1〕 |
+| `/workspace/creations` | `CreateSkill` | 02:GEN-001（旗標 `generate_skill`）／[互動創作](../adr/README.md#互動創作)（旗標 `creation_skill`） | 創作者空間／**Skill 創作**〔負責人指示；旗標關著時這一頁只回一句「這一頁現在不存在」，預設關閉的曝光開關，見 `01` §10.2〕 |
 | `/activity` | `Activity` | 02:WS-002／WS-004 | 創作者空間／**跨物件活動與續作**〔Run、Evaluation、Creation、Packaging、Publishing 五個 owner 全部成功才呈現；不完整時不顯示部分清單〕 |
 | `/workspace/runs` | `WorkspaceRuns` | 02:WS-002 第 1 條／WS-004 | 創作者空間／**試跑活動**〔目前只投影 Run owner 清單；不冒充跨物件 Activity〕 |
 | `/workspace/downloads` | `PublishingWorkspace` | 02:WS-002／WS-004、PACK-003～006 | Skill 生命週期／**發佈與交付**〔沿用舊網址；發佈者身分、跨 Skill Publication／最新 Release、精確版本 Bundle 與下載紀錄共用一個平台空間〕 |
@@ -112,9 +110,7 @@
 | `/lab/test-cases/$testCaseId` | `TestCaseDetail` | TEST | 試跑與改善／試跑情境設計 |
 | `/lab/test-cases/$testCaseId/datasets` | `DatasetUpload` | 02:TEST-002／03:TEST-004 | 試跑與改善／單一 Test Case 的 Dataset |
 | `/lab/graders` | `EvaluationGraders` | 02:EVAL-014 | 試跑與改善／**成果判定**〔這個 Workspace 專用的 Prompt 評分器；平台通用的唯讀列出〕 |
-| `/lab/datasets` | 相容導向 | 02:TEST-002／03:TEST-004 | 舊深連結；帶 Test Case 時改寫成上列 canonical URL，否則回到 Test Case 清單 |
 | `/skills/$skillId/test-cases/$testCaseId/runs/new` | `RunPreflight` | 03:TEST-008／009（＋02:TEST-005 的同意綁定） | 試跑與改善／**指定 Skill 與 Test Case 的 Run 建立前確認** |
-| `/lab/run` | 相容導向 | 03:TEST-008／009 | 舊連結帶齊 Skill 與 Test Case 時導向上列；缺 Test Case 時回到情境清單，缺 Skill 時若有 Test Case 則回單筆，不渲染另一份 preflight |
 | `/runs/$runId` | `RunTrace` | 03:TRACE-006／007 **＋ EVAL-001／002** | 試跑與改善／**執行證據＋成果判定（兩個）** |
 | `/runs/$runId/compare` | `RunCompare` | 02:EVAL-003 | 試跑與改善／成果判定與改善 |
 | `/admin` | `AdminHome` | 02:OPS-001 | 產品營運／**營運後台** |
@@ -137,7 +133,7 @@
 >
 > **這一欄沒有機器**（§6：`ia.test.ts` 只比對位址那一欄）。
 
-**沒有位址的區塊一個**：[`EvaluationPanel.tsx`](../../apps/web/src/features/runs/evaluation/EvaluationPanel.tsx)（全 app 最大的幾個檔案之一）。它長在 `/runs/$runId` 裡；沒有位址就不是頁面，所以它不是 `*.page.tsx`，而是 runs 這個 feature 裡的元件（[前端架構與樣式分層](../adr/README.md#前端架構與樣式分層)）。它原本兼供的 `RUN_STATUS_LABEL` 搬到了 `features/runs/runs.model.ts`。詳見 §5 IA-3。
+**沒有位址的區塊一個**：[`EvaluationPanel.tsx`](../../apps/web/src/features/runs/evaluation/EvaluationPanel.tsx)（全 app 最大的幾個檔案之一）。它長在 `/runs/$runId` 裡；沒有位址就不是頁面，所以它不是 `*.page.tsx`，而是 runs 這個 feature 裡的元件（[前端架構與樣式分層](../adr/README.md#前端架構與樣式分層)）。詳見 §5 IA-3。
 
 **最深的工作脈絡是** `/skills/$skillId/test-cases/$testCaseId/runs/new`：它把這次建立 Run 所屬的 Skill 與 Test Case 固定在路徑，最多仍只記住兩個 id；可替換的 Version 留在 query，不把三個識別都塞進 search params。
 
@@ -153,7 +149,7 @@
 | 全域搜尋 | 離開 Catalog 後顯示「搜尋小工具或描述任務」；`/` 由 Catalog 頁自己的完整搜尋取代，不重複兩份表單 | `/` 加 `q` |
 | 主要導覽（`<nav aria-label="主要導覽">`） | 工作台、探索、資產庫、Studio（旗標）、活動、發佈 | `/workspace`、`/`、`/library`、`/workspace/creations`、`/activity`、`/workspace/downloads` |
 | 頁尾 | 回報問題（面板，非路由）、資料保存政策、帳號與刪除、**Build 識別碼**（`<details>`，非路由；IA-11） | `/policy`、`/workspace/account` |
-| 右上 | `AuthControls`（未登入時是「使用 GitHub 登入」）；**`GET /me` 的 `operator` 為真時多一個「後台」**（`02:OPS-001`） | 外部 `/auth/github/login`；`/admin` |
+| 右上 | `AuthControls`（未登入時是「使用 GitHub 登入」，登入後回到原本的頁面、查詢與錨點）；**`GET /me` 的 `operator` 為真時多一個「後台」**（`02:OPS-001`） | 外部 `/auth/github/login`；`/admin` |
 
 「你在哪裡」不靠 `activeProps`：router 自己在相符的連結上標 `data-status="active"` 與 `aria-current="page"`，視覺與語意各一半，樣式在 `styles/layout.css` 的 `.app-nav`。
 
@@ -205,7 +201,7 @@ CreationSession ► /lab/test-cases, /skills/$id/test-cases/$id/runs/new, /runs/
 AdminSettings ──► /admin/agents
 ```
 
-> **`/library` 的新增入口（`features/creation/components/CreateHub.tsx`）。** 它把三條接納路徑收在同一處：**匯入現成的套件** → `/workspace/import`（該頁唯一的 `.action`，system.md §4.6.3）、**從 Catalog Fork** → `/`（沒有封測邀請的帳號，入口旁直接說 Fork 需要邀請；有邀請或沒有名冊的部署不顯示）、**依任務描述創作** → 旗標後面的 Studio（§2.4），不新增邊。首頁的 hero 指著 `/library#create`。
+> **`/library` 的新增入口（`features/creation/components/CreateHub.tsx`）。** 它把三條接納路徑收在同一處：**匯入現成的套件** → `/workspace/import`（該頁唯一的 `.action`，system.md §4.6.3）、**從 Catalog Fork** → `/`（未受邀的帳號，入口旁直接說 Fork 需要邀請；有邀請或沒有名冊的部署不顯示）、**依任務描述創作** → 旗標後面的 Studio（§2.4），不新增邊。首頁的 hero 指著 `/library#create`。
 >
 > **形狀由資產庫空不空決定**：空的時候先說明這是空清單，再用完整卡片解釋每一條接納路徑；有內容時，Skill 卡片先回答「我擁有什麼」，新增方式收成清單後方的一條入口帶。讀取中或失敗不渲染新增入口，避免把未知冒充成空。兩種形狀的 DOM 順序都讓答案在動作之前。
 >
@@ -220,14 +216,14 @@ AdminSettings ──► /admin/agents
 | 旗標 | 來源 | 出現在 | 不出現在 |
 | --- | --- | --- | --- |
 | `generate_skill` | `GET /me` 的 `features`（[`useGenerateEntryPoint`](../../apps/web/src/features/creation/generate.service.ts)） | 搜尋的 `no_results` 空狀態、`/library` 新增區、全域 Studio 空間；與 `creation_skill` 同時開啟時，首頁可返回已存在且仍可操作的會話 | **搜尋框旁邊的等重動作**——Catalog 仍先搜尋；首頁不提供開始新創作的入口，沒有可續作會話時也不渲染空卡 |
-| `creation_skill` | `GET /me` 的 `features`；`WorkspaceSkills`、`WorkspaceHome` 與全域殼層讀取 | `/library#create` 內的互動創作入口、首頁的既有會話續作，以及全域殼層授權後由 Activity 顯示的既有 Creation Session 續作連結；三處仍須 `generate_skill` 同時開啟，三種素材共用會話 | 未啟用部署與封測曝光限制中的使用者；預設關閉；首頁不把最近 50 筆清單冒充完整 Activity；Activity 可顯示 owner 狀態，但殼層未授權時不提供 Studio 入口 |
+| `creation_skill` | `GET /me` 的 `features`；`WorkspaceSkills`、`WorkspaceHome` 與全域殼層讀取 | `/library#create` 內的互動創作入口、首頁的既有會話續作，以及全域殼層授權後由 Activity 顯示的既有 Creation Session 續作連結；三處仍須 `generate_skill` 同時開啟，三種素材共用會話 | 未啟用部署與受邀制曝光限制中的使用者；預設關閉；首頁不把最近 50 筆清單冒充完整 Activity；Activity 可顯示 owner 狀態，但殼層未授權時不提供 Studio 入口 |
 | `clean_mode` | `GET /me` 的 `features`（[`useCleanMode`](../../apps/web/src/core/session/me.service.ts)） | 每一頁 `<main>` 的第一個元素（[`CleanModeNotice`](../../apps/web/src/app/shell/CleanModeNotice.tsx)，掛在 `router.tsx` 的 `RootLayout`） | 匿名訪客的畫面——`GET /me` 要求 session，`/` 與 `/skills/$id` 未登入可見，PORT-003 今天只對已登入者成立（[淨測試模式](../adr/README.md#淨測試模式) 待決策 1 待敲定） |
 
 **`clean_mode` 這一列是揭露不是入口**：它不帶使用者去任何新地方，只是在已經看得到的畫面上多說一句「這個部署沒有什麼」——上面 `generate_skill` 那一列的「出現在／不出現在」欄位問的是「使用者能不能從這裡走到一個新功能」，這一列的欄位問的是「使用者能不能看到這句話」，兩者是不同的問題，讀這張表時不要用入口的規矩讀這一列。
 
 **`operator` 不是一個旗標**。`/admin/*` 的入口以 `GET /me` 的**頂層** `operator` 欄位分岔，不經過 `features`：它回答的是「你是誰」，不是「這個部署開了什麼」，所以它不在上面那張表，也不在 `ia.test.ts` 掃 `features?.` 的範圍裡；它的規則在 §0.1 R2。前端的判斷只決定畫不畫，**擋人的是每一條 `/admin/...` 端點各自的 `RequireOperator`**——member 直接打網址，看到的是與不存在的網址同一頁（`RouteNotFound`）。
 
-**旗標從 `GET /me` 讀，不是 build 時的常數**，而這是[從描述生成 Skill](../adr/README.md#從描述生成-skill) 那條邊界唯一守得住的形狀：同一份 build 要同時服務看得到與看不到的兩群人。理由：**封測受測者一旦遇到「搜不到 → 生成一個」，`01` §11.2 漏斗第一段量到的就是另一件事，而那個數字只有一次機會、十二個人。**
+**旗標從 `GET /me` 讀，不是 build 時的常數**，而這是[從描述生成 Skill](../adr/README.md#從描述生成-skill) 那條邊界唯一守得住的形狀：同一份 build 要同時服務看得到與看不到的兩群人。理由：**使用者一旦遇到「搜不到 → 生成一個」，`01` §11.2 漏斗第一段量到的就是另一件事，搜尋漏斗從此不再可比。**
 
 ---
 
@@ -251,7 +247,7 @@ AdminSettings ──► /admin/agents
 
 > **「導覽列不算一條入邊」不是計數細節，是這張表的用途。** 外部審查要求刪掉 `features/workspace/skills/WorkspaceSkills.page.tsx` 頁尾的「這個工作區的其他清單」，理由是那四條連結與導覽列 100% 重複——**那是事實**。擋下它的正是這條計數規則：整塊刪掉會讓 `/workspace/runs`、`/workspace/account`、`/policy` 各從 2 掉到 1 條頁內入邊，一次生出三個只從導覽列進得去的頁。
 >
-> **其餘各列會無聲過期。** 機器只雙向比對 0 與 1；`/workspace/downloads` 與 `/workspace/runs` 都曾經在這張表上多掛一條，過期了好一陣子沒有人發現。改了連結就要回來重數這張表。
+> **其餘各列會無聲過期。** 機器只雙向比對 0 與 1。改了連結就要回來重數這張表。
 
 **0 與 1 這兩列由測試雙向比對**：多一個孤兒會 FAIL，把孤兒修好了而沒改這張表也會 FAIL。其餘各列是同一次計算的輸出，改了程式就會在這裡看到差異。
 
@@ -272,7 +268,7 @@ AdminSettings ──► /admin/agents
 | 試跑情境 | 試跑情境設計 | `Test Case` | ✅ 保留術語 |
 | 資料集 | — | `<Test Case 名稱> 的 Dataset`（`/lab/test-cases/$testCaseId/datasets` 的 h1） | ✅ **IA-8 已修正**；標題同時說出物件與所屬脈絡 |
 
-**R5 的現行違規只剩一項**。`/compare` 與 `/skills/$skillId/package` 原本也是動詞當標題，已改為名詞（`Skill 比較`、`Skill 套件`）：
+**R5 的現行違規只剩一項**。標題用名詞（`Skill 比較`、`Skill 套件`），還有一個例外：
 
 | 位址 | `<h1>` | 承載檔 | 處置 |
 | --- | --- | --- | --- |
@@ -294,7 +290,7 @@ Catalog landing `/` 的 `<h1>` 是名詞化的產品承諾 `探索能直接採�
 
 | 位址 | search param | 進網址的理由（取自 `router.tsx`） |
 | --- | --- | --- |
-| `/` | `q`、`correction`、`script`、`validation`、`agent`、`tier`、`category`、`compare` | 搜尋條件即所看之物。`correction` 保存使用者確認的五欄意圖與關鍵詞 JSON，篩選仍由既有參數承載；重載與分享時直接使用修正版，不重新分析。修正版無效時明確報錯，不偷偷退回原句；不在列舉內的值直接丟掉，讓手改的網址落在未篩選清單而不是錯誤頁。<br>**`compare` 是後來加入的**，逗號分隔，與 `/compare?ids=` 同一個形狀。**它不是一條新規則，是既有那條規則的另一半**：`/compare?ids=` 把選擇放在網址上，讓一次比較可以被連結、撐得過重新整理（DISC-009），而產生那份選擇的上一步把它放在 `useState` 裡——同一份東西，晚一步撐得過重新整理，早一步撐不過，於是 DISC-009 自己的工作流「比較 → 上一頁 → 換掉一筆 → 再比較」每走一次都要重新勾兩個。<br>**原本提的是把 `q` 放到 `/compare` 上，那個修法被 R4 擋掉並且沒有做**：`q` 對 `/compare` 既不是「你在看哪一份東西」也不是偏好，是「你從哪來」，而 §0.2 只收「R 的推導前提在這裡不成立」。**而且它的前提本來就不成立**——`submitSearch` 是 `replace: true`，瀏覽器上一頁本來就回得到 `/?q=…`；遺失的一直是勾選。<br>**`category`**（PDM-001 的三個架位，自 migration 0053 起是平台欄位）。**進網址的理由是 R4 的「你在看哪一份東西」那一邊**：一個類別是目錄的一段——「文件類的 Skill 有哪些」是一個回答得完的問題，把網址貼給別人，他看到的就是那一段——而不是一種看法；反面同時成立，換一個類別換掉的是清單的內容，不是它的呈現方式。<br>**同一個參數由兩個控制項寫**：搜尋框下方那一列分類 chip（快捷，帶伺服器數出來的筆數）與篩選列裡的「類別」select（與其他五個維度並列）。**它們不是兩個狀態**——`?category=` 只有一份；兩個控制項對同一件事講不同的話，是這一頁已經出過事的形狀（「清除所有篩選」曾經漏掉 `agent`）。<br>**不收 `unassigned`**：那是一列在沒有人給它類別時的回答（畫面上是型別化的缺席詞，`02:DISC-004`），不是一個架位。`05` R-19 決定使用者自行匯入的 Skill 如何取得類別之前，那個狀態會一直在 |
+| `/` | `q`、`correction`、`script`、`validation`、`agent`、`tier`、`category`、`compare` | 搜尋條件即所看之物。`correction` 保存使用者確認的五欄意圖與關鍵詞 JSON，篩選仍由既有參數承載；重載與分享時直接使用修正版，不重新分析。修正版無效時明確報錯，不偷偷退回原句；不在列舉內的值直接丟掉，讓手改的網址落在未篩選清單而不是錯誤頁。<br>**`compare`** 逗號分隔，與 `/compare?ids=` 同一個形狀，讓「比較 → 上一頁 → 換掉一筆 → 再比較」不必重新勾選（DISC-009）。`q` 不放到 `/compare` 上：它說的是「你從哪來」，不是「你在看哪一份東西」（R4）。<br>**`category`**（PDM-001 的三個架位，自 migration 0053 起是平台欄位）。**進網址的理由是 R4 的「你在看哪一份東西」那一邊**：一個類別是目錄的一段——「文件類的 Skill 有哪些」是一個回答得完的問題，把網址貼給別人，他看到的就是那一段——而不是一種看法；反面同時成立，換一個類別換掉的是清單的內容，不是它的呈現方式。<br>**同一個參數由兩個控制項寫**：搜尋框下方那一列分類 chip（快捷，帶伺服器數出來的筆數）與篩選列裡的「類別」select（與其他五個維度並列）。**它們不是兩個狀態**——`?category=` 只有一份；兩個控制項對同一件事講不同的話，就是錯誤。<br>**不收 `unassigned`**：那是一列在沒有人給它類別時的回答（畫面上是型別化的缺席詞，`02:DISC-004`），不是一個架位。`05` R-19 決定使用者自行匯入的 Skill 如何取得類別之前，那個狀態會一直在 |
 | `/compare` | `ids` | DISC-009：比較要能被連結、能撐過重新整理 |
 | `/skills/$skillId/evaluation-batches` | `version`、`rerun`、`reflection` | `version`：要用哪一個版本開評估批次；從版本頁或這一版的測試題清單進來時帶著它，不改變批次清單本身（清單一律是這個小工具的全部批次）。`rerun`：要照哪一個批次的題目、次數與對照開新批次；只預填表單，送出前照樣可改，開出來的批次以它為比較基準。`reflection`：`rerun` 那一批上的哪一次「找改進」；有它時題目只預填那一次沒給模型看的題目，讀不到那一次就不預填，不拿整批題目代替 |
 | `/skills/$skillId/evaluation-batches/$batchId` | `against` | EVAL-014：比較基準的批次在網址裡，逐題配對比較才能被連結、撐得過重新整理 |
@@ -302,13 +298,11 @@ Catalog landing `/` 的 `<h1>` 是名詞化的產品承諾 `探索能直接採�
 | `/workspace/creations` | `session`（須為 UUID）、`task`（不超過一則訊息上限的非空文字） | `session`：目前正在續作哪一場可變創作會話；選擇歷程或建立成功都改寫同一個值，重載後向伺服器取回該 session 的最新 revision。它不把 revision 放進網址，也不把 session 當成正式 Skill Version。`task`：搜尋沒有結果時帶來的描述，只預填 Studio 的輸入框（Studio 關著時預填單次生成表單），不會自己送出 |
 | `/workspace/downloads` | `artifact`（須為 UUID）、`publication`（須為 `發佈者/名稱`）、`bundleVersion`（須為 UUID） | 發佈與交付空間裡正在續接哪一筆保存紀錄或哪一個 Bundle 成員版本。`artifact` 指向一個不可變打包成品，`publication` 指向一筆 Skill Publication，`bundleVersion` 指向使用者剛選定且 owner 版本清單確實包含的不可變 Skill Version；三者都只使用 owner API 已回傳的識別，不把 Workspace 識別或前一頁脈絡塞進網址。打包、公開取得或 Bundle 匯出一旦收到 `artifact_id`，產生結果的連結就必須帶回該值；版本內的 Publication 操作同樣使用回應中的 `publisher/name`；「加入 Bundle」則保留當下的精確 Version，不得只把人送到泛用清單，也不得改選最新版本。資料成功載入且找到精確項目後才定位；成功載入但找不到時說明目前工作區找不到這筆，讀取失敗仍是讀取失敗。兩個以上參數同時出現是含糊連結，頁面不任選一筆，也不移動焦點。Bundle Publication 不在 `/me/publications`，不由這一批參數假裝支援 |
 | `/skills/$skillId/test-cases/$testCaseId/runs/new` | `version`、`against` | TEST-008／009：Skill 與 Test Case 是建立 Run 的固定工作脈絡；只有可替換的 Version 留在網址狀態並由頁面選擇。`against` 是改版前那次 Run：從改善建議建立新版本後重跑同一題時帶著它，試跑開始後頁面多給一條到 `/runs/$id/compare?against=` 的連結，讓使用者自己確認建議有沒有真的改善；它不改變確認流程，也不自動開跑 |
-| `/lab/run` | `skill`、`version`、`test_case` | 舊深連結的相容輸入；帶齊 Skill 與 Test Case 後改寫成上列 canonical URL，沒有足夠脈絡時回到 Test Case 清單或單筆，不渲染第二份 preflight |
 | `/lab/test-cases/$testCaseId/datasets` | `version`（須為 UUID） | Test Case 已固定在路徑；精確 Version 留在網址，讓 Dataset、Test Case 與後續 preflight 共用同一個不可變版本脈絡 |
-| `/lab/datasets` | `test_case`、`version`（後者須為 UUID） | 舊深連結的相容輸入；有 Test Case 就改寫成上列 canonical URL，沒有就回到 Test Case 清單，不渲染第二份 Dataset 畫面 |
 | `/lab/test-cases` | `skill`、`version`（皆須為 UUID） | 「此 Skill／Version 的 Test Case」那條連結要的東西；`version` 會跟著進單筆 Test Case 與 preflight，不改變清單本身的 owner scope |
 | `/lab/test-cases/$testCaseId` | `version`（須為 UUID） | 從精確版本進來時保留不可變版本脈絡，讓「用這一題試跑」送往同一版 preflight |
 | `/runs/$id/compare` | `against` | EVAL-003：對照的另一次 Run 在網址裡，比較才能被連結 |
-| `/runs/$id` | `evaluation`、`events` | **這一格曾經寫「無」而且從來沒有更新過。** 一般／進階模式確實不在網址上（IA-4 的裁定，R4），但那不代表這一條路由沒有 search param——它有兩個，而且兩個都是 R4 的另一半「你在看哪一份東西」：`evaluation` 指名這次 Run 的某一份不可變判定（[資料所有權與核心基礎設施](../adr/README.md#資料所有權與核心基礎設施)／[評估判定與 Judge 信任邊界](../adr/README.md#評估判定與-judge-信任邊界)；沒有它，被取代的舊判定連不出去，而重新評估過的 Run 的「目前判定」是另一個判定），`events` 是進階 Trace 的游標堆疊，讓事件流的第 7 頁貼得出去也撐得過重新整理。<br>**這一格是本節補上機器的直接原因**：文件說「無」，程式說「兩個」，而在那之前沒有任何東西會 FAIL |
+| `/runs/$id` | `evaluation`、`events` | 一般／進階模式不在網址上（IA-4，R4）；這兩個參數說的是「你在看哪一份東西」：`evaluation` 指名這次 Run 的某一份不可變判定（[資料所有權與核心基礎設施](../adr/README.md#資料所有權與核心基礎設施)／[評估判定與 Judge 信任邊界](../adr/README.md#評估判定與-judge-信任邊界)；沒有它，被取代的舊判定連不出去，而重新評估過的 Run 的「目前判定」是另一個判定），`events` 是進階 Trace 的游標堆疊，讓事件流的第 7 頁貼得出去也撐得過重新整理。 |
 | `/admin/skills` | `q` | 你在治理哪一個 Skill（`02:OPS-004`）：一個 UUID 就是那一個，其他字串是名稱片段；清單上「處理這一個」把 `q` 換成那個 UUID，所以處理中的那一個可以連結、撐得過重新整理 |
 | `/admin/exposure` | `publication` | 你在審哪一個發佈物（`02:DISC-007`）：`發佈者/名稱` 這一對就是那一筆；清單上「審這一筆」把它放進網址，所以審到一半的那一筆可以連結、撐得過重新整理；不是這個形狀的值丟掉、回到只有清單 |
 | `/admin/trends` | `days` | 你在看哪一段資料（`02:OPS-008`）：7、30 或 90 天，其他值丟掉、回到預設的 30；分享出去的連結重現同一段 |
@@ -370,3 +364,7 @@ Catalog landing `/` 的 `<h1>` 是名詞化的產品承諾 `探索能直接採�
 ### 5.4 機器檢查
 
 [`ia.test.ts`](../../apps/web/src/guards/ia.test.ts) 應維持以下對帳：§1 路由、§2.1 主要導覽、§2.3 的 0／1 入邊、§2.4 的 feature flags，以及 §4 的 search params。文件與程式任何一側先變更，都應讓另一側在同一批變更中恢復一致。
+
+### 5.5 創作確認的評估案例
+
+`/workspace/creations` 確認需求摘要時，案例名稱、完整輸入與全部驗收條件屬於決策依據，須在確認前直接可讀。按鈕說明確認範圍包含案例；不能只列名稱或以摺疊藏起輸入與條件。375px 與 1280px 都要能捲動查看、沒有頁面水平溢出，且能到達確認按鈕。舊會話缺少案例時明示未提供；這不表示已有成對案例或通過品質驗收。案例只由 Go 保存的會話快照提供，確認命令不從瀏覽器重建案例。

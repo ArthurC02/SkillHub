@@ -158,7 +158,6 @@ func documentCheckers() []namedChecker {
 		{"skill-line", skillLineProblems},
 		{"sql-logic", sqlLogicProblems},
 		{"context-map", contextMapProblems},
-		{"milestone-tally", milestoneTallyProblems},
 		{"backlog-tally", backlogTallyProblems},
 		{"baseline-tally", baselineTallyProblems},
 		{"immutability-proof", immutabilityProofProblems},

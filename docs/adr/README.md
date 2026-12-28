@@ -2,9 +2,19 @@
 
 這裡保存 Skill Hub 的架構決策。**一個主題一份，內容永遠是現行版本**：決策變了就改寫那一份，歷史由 git 保存，不留補記、日期與刪除線。出現新主題才新增一份，編號取最大號 + 1，刪除過的編號不再使用。
 
-**只有這些 ADR 與本索引寫 ADR 編號或檔名。** 其他文件、程式、測試、設定與契約寫規則本身；需要讓讀者看見決策理由時，連到本頁的主題標題（`docs/adr/README.md#<主題>`）。里程碑當時的機器輸出、量測結果與第三方語料照原樣保存。這條由 `automation-check` 的 `adr-citations` 強制。
+**只有這些 ADR 與本索引寫 ADR 編號或檔名。** 其他文件、程式、測試、設定與契約寫規則本身；需要讓讀者看見決策理由時，連到本頁的主題標題（`docs/adr/README.md#<主題>`）。機器輸出、量測結果與第三方語料照原樣保存。這條由 `automation-check` 的 `adr-citations` 強制。
 
 每份 ADR 的形狀是背景、決策、影響，以及仍未回答的待決策。
+
+## 起步閱讀組
+
+不需要依序讀完。先讀下面三個主題建立系統模型，再依任務加讀：
+
+1. [系統情境、平面與部署路徑](#系統情境平面與部署路徑)：系統邊界與兩個平面。
+2. [資料所有權與核心基礎設施](#資料所有權與核心基礎設施)：誰擁有什麼資料。
+3. [Run 編排與非同步工作流程](#run-編排與非同步工作流程)：Run 如何流動。
+
+依任務加讀：身分與權限讀[身分、Workspace、准入與額度](#身分workspace准入與額度)；安全執行讀 [Sandbox 隔離與執行安全](#sandbox-隔離與執行安全)與[模型閘道與可觀測性](#模型閘道與可觀測性)；契約與打包讀[打包、授權溯源與散布](#打包授權溯源與散布)；Platform 內部讀[Platform Bounded Context 與 Context Map](#platform-bounded-context-與-context-map)與[Query 與寫入所有權](#query-與寫入所有權)；前端讀[前端架構與樣式分層](#前端架構與樣式分層)與[設計系統、信任訊號與畫面用語](#設計系統信任訊號與畫面用語)。
 
 ## 系統情境、平面與部署路徑
 
@@ -28,7 +38,7 @@
 
 ## 身分、Workspace、准入與額度
 
-[ADR-006](./ADR-006-identity-workspace-admission-and-allowances.md)｜登入與 Session、Workspace Scope、封測准入與配額的強制點。
+[ADR-006](./ADR-006-identity-workspace-admission-and-allowances.md)｜登入與 Session、Workspace Scope、受邀制准入與配額的強制點。
 
 ## 打包、授權溯源與散布
 

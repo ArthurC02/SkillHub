@@ -105,6 +105,10 @@ func committedProblems(root, rangeSpec string, out io.Writer) ([]string, error) 
 			return stepFindings{problems, warnings, err}
 		},
 		func() stepFindings {
+			problems, warnings, err := committedLintProblems(root, rangeSpec, goLintCommand)
+			return stepFindings{problems, warnings, err}
+		},
+		func() stepFindings {
 			warnings, err := committedDecisionCommentWarnings(root, rangeSpec, newDecisionJudge(root))
 			return stepFindings{warnings: warnings, err: err}
 		},

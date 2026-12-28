@@ -60,7 +60,7 @@ func evidenceRepoCiting(t *testing.T, citedPath, content string, withoutHash boo
 	}
 	var citation map[string]any
 	_, body, _ := strings.Cut(cited, "{")
-	if err := json.Unmarshal([]byte("{"+body), &citation); err != nil {
+	if err := json.NewDecoder(strings.NewReader("{" + body)).Decode(&citation); err != nil {
 		t.Fatalf("cite printed %q: %v", cited, err)
 	}
 	if withoutHash {
@@ -207,7 +207,7 @@ func TestACitationAddedInAPushThatIsNotCheckedOutIsChecked(t *testing.T) {
 	}
 	var citation map[string]any
 	_, body, _ := strings.Cut(cited, "{")
-	if err := json.Unmarshal([]byte("{"+body), &citation); err != nil {
+	if err := json.NewDecoder(strings.NewReader("{" + body)).Decode(&citation); err != nil {
 		t.Fatalf("cite printed %q: %v", cited, err)
 	}
 	files := map[string]string{"src/c.py": "fact = 1\n"}

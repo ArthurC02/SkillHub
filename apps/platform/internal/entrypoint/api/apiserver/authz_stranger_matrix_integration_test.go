@@ -158,6 +158,8 @@ var strangerRoutes = []strangerCase{
 		unprobed: "interactive creation is behind a deployment flag this world does not turn on"},
 	{pattern: "GET /creation-sessions/{session_id}/events",
 		unprobed: "interactive creation is behind a deployment flag this world does not turn on"},
+	{pattern: "GET /creation-sessions/{session_id}/trace",
+		unprobed: "interactive creation is behind a deployment flag this world does not turn on"},
 	{pattern: "POST /creation-sessions/{session_id}/actions",
 		unprobed: "interactive creation is behind a deployment flag this world does not turn on"},
 	{pattern: "POST /internal/trace/{token}",

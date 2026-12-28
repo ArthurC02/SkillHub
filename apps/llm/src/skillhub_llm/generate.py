@@ -42,7 +42,7 @@ logger = logging.getLogger("skillhub_llm.generate")
 router = APIRouter()
 
 GENERATE_SKILL_MODEL = os.getenv("GENERATE_SKILL_MODEL") or "skillhub-generate"
-GENERATE_SKILL_PROMPT_VERSION = "generate-skill/v7"
+GENERATE_SKILL_PROMPT_VERSION = "generate-skill/v9"
 
 # budget-ceiling: generate.LLM_TIMEOUT_SECONDS
 LLM_TIMEOUT_SECONDS = 120.0

@@ -653,9 +653,8 @@ const (
 
 func generateExposedFromEnv() bool {
 	return onOffFlag("GENERATE_SKILL_EXPOSED",
-		"GENERATE_SKILL_EXPOSED=on; the M5 generation entry point is visible. "+
-			"01 §11.2's first funnel segment must have a reading first",
-		"GENERATE_SKILL_EXPOSED is neither `on` nor `off`; the M5 generation entry point stays hidden")
+		"GENERATE_SKILL_EXPOSED=on; the generation entry point is visible",
+		"GENERATE_SKILL_EXPOSED is neither `on` nor `off`; the generation entry point stays hidden")
 }
 
 func publicationDownloadsOpenFromEnv() bool {

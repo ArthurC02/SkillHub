@@ -15,7 +15,8 @@
 
 - 每個 attempt 必須遵守非 root、唯讀 rootfs、drop capabilities、不得暴露宿主敏感路徑或 Docker 管理 socket 給工作負載、資源上限與網路 default-deny 基線；必要的工作目錄交接依服務實作處理，Secrets 不進 log。
 - 生產執行節點使用 Linux gVisor `runsc`、digest-pinned runtime image 與部署期出口控制；本機 runc／Docker 綠燈不等於部署安全性。
-- SEC-009 逃逸與 SBX-010 隔離驗收未通過前，只有具名受邀的封測使用者可以提交 Skill 執行，不得開放公開註冊；權威條款見 [Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) 與 [SEC-009 工具](../../tools/sec009/README.md)。
+- SEC-009 逃逸與 SBX-010 隔離驗收未通過前，只有具名受邀的使用者可以提交 Skill 執行，不得開放公開註冊；權威條款見 [Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) 與 [SEC-009 工具](../../tools/sec009/README.md)。
+- **隔離證明留在 gVisor**：一條測試搬到沒有隔離的後端後，如果變得空洞或誤導，就不准搬；仍在測同一件事的才是驅動契約，可以搬。
 - 契約、runtime image 與 generated 輸出屬序列化區域，不在本卡自行改動或繞過驗證。
 
 ## 驗證入口

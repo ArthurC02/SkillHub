@@ -201,6 +201,10 @@ type GetCreationSessionRes interface {
 	getCreationSessionRes()
 }
 
+type GetCreationTraceRes interface {
+	getCreationTraceRes()
+}
+
 type GetCreditBalanceRes interface {
 	getCreditBalanceRes()
 }
@@ -619,6 +623,10 @@ type SetSkillRedistributionRes interface {
 
 type SetSkillRestrictionRes interface {
 	setSkillRestrictionRes()
+}
+
+type StartGithubLoginRes interface {
+	startGithubLoginRes()
 }
 
 type StartRunRes interface {

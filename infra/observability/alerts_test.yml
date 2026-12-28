@@ -239,6 +239,8 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "120x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 6h
@@ -254,6 +256,8 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "89x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 5h59m
@@ -263,6 +267,9 @@ tests:
         exp_samples:
           - labels: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing",process="worker",instance="worker-a",job="platform",severity="warning"}'
             value: 1
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 2h
+        exp_samples: []
 
   - name: capacity ninety days is outside the risk boundary
     interval: 1m
@@ -271,6 +278,8 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "90x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 6h
@@ -283,12 +292,17 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "0x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "0x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 6h
         exp_samples:
           - labels: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing",process="worker",instance="worker-a",job="platform",severity="warning"}'
             value: 1
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 2h
+        exp_samples: []
 
   - name: capacity a healthy worker replica cannot hide another at risk
     interval: 1m
@@ -297,8 +311,12 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "89x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-b"}'
         values: "120x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-b"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 6h
@@ -313,6 +331,8 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "89x360 120x40"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 6h
@@ -323,11 +343,13 @@ tests:
         eval_time: 6h1m
         exp_samples: []
 
-  - name: capacity API defaults cannot hide a missing worker observation
+  - name: capacity a worker size cannot replace missing restore days
     interval: 1m
     input_series:
       - series: 'skillhub_restore_budget_days_left{job="platform",process="api",instance="api-a"}'
         values: "0x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
         eval_time: 1h59m
@@ -338,10 +360,65 @@ tests:
           - labels: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing",process="worker",severity="warning"}'
             value: 1
 
-  - name: capacity a missing scrape still reports unknown
+  - name: capacity missing both worker samples reports unknown
     interval: 1m
     input_series: []
     promql_expr_test:
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 2h
+        exp_samples:
+          - labels: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing",process="worker",severity="warning"}'
+            value: 1
+
+  - name: capacity an infinite estimate without worker size reports unknown until size returns
+    interval: 1m
+    input_series:
+      - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
+        values: >-
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "_x121 100x279"
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 1h59m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 2h
+        exp_samples:
+          - labels: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing",process="worker",severity="warning"}'
+            value: 1
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 2h1m
+        exp_samples: []
+
+  - name: capacity an API size cannot replace the worker size sample
+    interval: 1m
+    input_series:
+      - series: 'skillhub_database_bytes{job="platform",process="api",instance="api-a"}'
+        values: "100x400"
+      - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
+        values: >-
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf
+          +Inf +Inf
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
+        eval_time: 1h59m
+        exp_samples: []
       - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
         eval_time: 2h
         exp_samples:
@@ -357,6 +434,8 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "120 stale _x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100 stale _x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
         eval_time: 2h
@@ -374,6 +453,8 @@ tests:
         values: "0x400"
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "_x121 120x280"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "_x121 100x280"
     promql_expr_test:
       - expr: 'ALERTS{alertname="CapacityNotObserved",alertstate="firing"}'
         eval_time: 2h
@@ -389,6 +470,8 @@ tests:
     input_series:
       - series: 'skillhub_restore_budget_days_left{job="platform",process="worker",instance="worker-a"}'
         values: "120x400"
+      - series: 'skillhub_database_bytes{job="platform",process="worker",instance="worker-a"}'
+        values: "100x400"
     promql_expr_test:
       - expr: 'ALERTS{alertname="DatabaseNearRestoreBudget",alertstate="firing"}'
         eval_time: 6h
@@ -1336,8 +1419,26 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: "超過 30 分鐘讀不到模型閘道的平台總預算"
-              description: "讀不到時「八成預算」的提早告警不會響。查 platform-worker 的 observe_model_budget 工作錯誤， 以及閘道管理端點與管理金鑰是否可用。"
+              summary: "模型閘道的平台總預算尚未確認或觀測已過時"
+              description: "尚未有成功讀取，或最後一次成功讀取已超過 30 分鐘。讀不到時「八成預算」的提早告警無法判斷。 查 platform-worker 的 observe_model_budget 工作錯誤，以及閘道管理端點與管理金鑰是否可用。"
+
+  - name: a zero initial platform budget read remains unobserved
+    interval: 1m
+    input_series:
+      - series: 'skillhub_model_platform_budget_read_timestamp_seconds{job="platform", process="worker"}'
+        values: "_x60 0x10"
+    alert_rule_test:
+      - eval_time: 64m
+        alertname: ModelPlatformBudgetUnobserved
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: ModelPlatformBudgetUnobserved
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "模型閘道的平台總預算尚未確認或觀測已過時"
+              description: "尚未有成功讀取，或最後一次成功讀取已超過 30 分鐘。讀不到時「八成預算」的提早告警無法判斷。 查 platform-worker 的 observe_model_budget 工作錯誤，以及閘道管理端點與管理金鑰是否可用。"
 
   - name: a queue whose oldest run waited exactly ten minutes does not warn
     interval: 1m
@@ -1413,3 +1514,53 @@ tests:
             exp_annotations:
               summary: "Run 佇列沒有可用觀測"
               description: "worker 讀不到佇列時會撤下舊值；沒有觀測不代表沒有人在排隊，上面兩條佇列告警因此都不會響。先查 worker 的讀取錯誤與資料庫連線。"
+
+  - name: orphan scan never finishes on a live worker while api records outcomes
+    interval: 1m
+    input_series:
+      - series: 'up{job="platform",process="worker"}'
+        values: "1x30"
+      - series: 'skillhub_orphan_scan_finished_total{job="platform",process="worker"}'
+        values: "0x30"
+      - series: 'skillhub_orphan_scan_finished_total{job="platform",process="api"}'
+        values: "0+1x30"
+      - series: 'skillhub_orphan_scan_total{job="platform",process="api",provider="sandbox",result="error"}'
+        values: "0+1x30"
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing"}'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing"}'
+        eval_time: 11m
+        exp_samples:
+          - labels: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing",severity="critical"}'
+            value: 1
+
+  - name: empty-provider orphan scans finish every five minutes without provider outcomes
+    interval: 5m
+    input_series:
+      - series: 'up{job="platform",process="worker"}'
+        values: "1x12"
+      - series: 'skillhub_orphan_scan_finished_total{job="platform",process="worker"}'
+        values: "0+1x12"
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="OrphanScanNotRunning"}'
+        eval_time: 60m
+        exp_samples: []
+
+  - name: orphan scan alert fires after worker scans stop finishing
+    interval: 1m
+    input_series:
+      - series: 'up{job="platform",process="worker"}'
+        values: "1x31"
+      - series: 'skillhub_orphan_scan_finished_total{job="platform",process="worker"}'
+        values: "0 1 1x30"
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing"}'
+        eval_time: 19m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing"}'
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing",severity="critical"}'
+            value: 1

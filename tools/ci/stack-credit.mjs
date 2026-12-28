@@ -544,7 +544,7 @@ try {
   const datasetContents = "name,value\nexample,1\n";
   if (typeof createdTestCase.test_case_id === "string") {
     await page.goto(
-      `${base}/lab/datasets?test_case=${createdTestCase.test_case_id}`,
+      `${base}/lab/test-cases/${createdTestCase.test_case_id}/datasets`,
       { waitUntil: "networkidle" },
     );
   }
@@ -730,7 +730,7 @@ try {
     typeof createdTestCase.test_case_id === "string"
   ) {
     await page.goto(
-      `${base}/lab/run?skill=${imported.skill_id}&version=${imported.version_id}&test_case=${createdTestCase.test_case_id}`,
+      `${base}/skills/${imported.skill_id}/test-cases/${createdTestCase.test_case_id}/runs/new?version=${imported.version_id}`,
       { waitUntil: "networkidle" },
     );
   }
@@ -807,7 +807,7 @@ try {
   }
 
   if (typeof forked.skill_id === "string") {
-    await page.goto(base + "/workspace/skills", { waitUntil: "networkidle" });
+    await page.goto(base + "/library", { waitUntil: "networkidle" });
     const forkedSkillCard = page
       .locator(`a[href="/skills/${forked.skill_id}"]`)
       .locator("xpath=ancestor::li[contains(@class, 'skill-card')]");

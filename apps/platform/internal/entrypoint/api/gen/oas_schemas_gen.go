@@ -5073,8 +5073,12 @@ type CreationSnapshot struct {
 	// The example input proposed with the brief and confirmed by the same confirm_brief; it is the prompt
 	// of the candidate's Test Case. Empty until proposed.
 	SampleInput OptString `json:"sample_input"`
-	// Inputs the sample does not exercise, written by a second call that sees only the brief, the criteria
-	// and the sample; confirmed by the same confirm_brief, each becomes its own Test Case at materialize.
+	// Evaluation inputs written from the brief, criteria and sample, covering necessary clarification and
+	// direct answering. The same confirm_brief confirms their inputs and criteria; each becomes its own
+	// Test Case at materialize. New proposals need at least two valid, different inputs. Legacy sessions
+	// with missing cases return to case generation before confirmation or a new candidate; selecting an
+	// existing immutable candidate does not regenerate it. Model classification is not proof that the case
+	// criteria are semantically correct.
 	ChallengeCases []CreationChallengeCase `json:"challenge_cases"`
 	BriefConfirmed bool                    `json:"brief_confirmed"`
 	ModelChanged   OptCreationModelChange  `json:"model_changed"`
@@ -5648,6 +5652,667 @@ func (s *CreationSnapshotPendingAction) UnmarshalText(data []byte) error {
 		return nil
 	case CreationSnapshotPendingActionConfirmFetch:
 		*s = CreationSnapshotPendingActionConfirmFetch
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/CreationTraceDetails
+type CreationTraceDetails struct {
+	SchemaVersion CreationTraceDetailsSchemaVersion `json:"schema_version"`
+	Steps         int                               `json:"steps"`
+	ToolCalls     int                               `json:"tool_calls"`
+	// Known cumulative session spend converted at the current Credit rate; not a complete total while
+	// usage_unknown is true, and not a debit ledger.
+	KnownCostCredits NilInt                `json:"known_cost_credits"`
+	UsageUnknown     bool                  `json:"usage_unknown"`
+	Model            OptCreationTraceModel `json:"model"`
+}
+
+// GetSchemaVersion returns the value of SchemaVersion.
+func (s *CreationTraceDetails) GetSchemaVersion() CreationTraceDetailsSchemaVersion {
+	return s.SchemaVersion
+}
+
+// GetSteps returns the value of Steps.
+func (s *CreationTraceDetails) GetSteps() int {
+	return s.Steps
+}
+
+// GetToolCalls returns the value of ToolCalls.
+func (s *CreationTraceDetails) GetToolCalls() int {
+	return s.ToolCalls
+}
+
+// GetKnownCostCredits returns the value of KnownCostCredits.
+func (s *CreationTraceDetails) GetKnownCostCredits() NilInt {
+	return s.KnownCostCredits
+}
+
+// GetUsageUnknown returns the value of UsageUnknown.
+func (s *CreationTraceDetails) GetUsageUnknown() bool {
+	return s.UsageUnknown
+}
+
+// GetModel returns the value of Model.
+func (s *CreationTraceDetails) GetModel() OptCreationTraceModel {
+	return s.Model
+}
+
+// SetSchemaVersion sets the value of SchemaVersion.
+func (s *CreationTraceDetails) SetSchemaVersion(val CreationTraceDetailsSchemaVersion) {
+	s.SchemaVersion = val
+}
+
+// SetSteps sets the value of Steps.
+func (s *CreationTraceDetails) SetSteps(val int) {
+	s.Steps = val
+}
+
+// SetToolCalls sets the value of ToolCalls.
+func (s *CreationTraceDetails) SetToolCalls(val int) {
+	s.ToolCalls = val
+}
+
+// SetKnownCostCredits sets the value of KnownCostCredits.
+func (s *CreationTraceDetails) SetKnownCostCredits(val NilInt) {
+	s.KnownCostCredits = val
+}
+
+// SetUsageUnknown sets the value of UsageUnknown.
+func (s *CreationTraceDetails) SetUsageUnknown(val bool) {
+	s.UsageUnknown = val
+}
+
+// SetModel sets the value of Model.
+func (s *CreationTraceDetails) SetModel(val OptCreationTraceModel) {
+	s.Model = val
+}
+
+type CreationTraceDetailsSchemaVersion int
+
+const (
+	CreationTraceDetailsSchemaVersion1 CreationTraceDetailsSchemaVersion = 1
+)
+
+// AllValues returns all CreationTraceDetailsSchemaVersion values.
+func (CreationTraceDetailsSchemaVersion) AllValues() []CreationTraceDetailsSchemaVersion {
+	return []CreationTraceDetailsSchemaVersion{
+		CreationTraceDetailsSchemaVersion1,
+	}
+}
+
+// Ref: #/components/schemas/CreationTraceEvent
+type CreationTraceEvent struct {
+	Revision   int64                      `json:"revision"`
+	EventType  string                     `json:"event_type"`
+	State      NilCreationTraceEventState `json:"state"`
+	OccurredAt time.Time                  `json:"occurred_at"`
+	Details    OptCreationTraceDetails    `json:"details"`
+}
+
+// GetRevision returns the value of Revision.
+func (s *CreationTraceEvent) GetRevision() int64 {
+	return s.Revision
+}
+
+// GetEventType returns the value of EventType.
+func (s *CreationTraceEvent) GetEventType() string {
+	return s.EventType
+}
+
+// GetState returns the value of State.
+func (s *CreationTraceEvent) GetState() NilCreationTraceEventState {
+	return s.State
+}
+
+// GetOccurredAt returns the value of OccurredAt.
+func (s *CreationTraceEvent) GetOccurredAt() time.Time {
+	return s.OccurredAt
+}
+
+// GetDetails returns the value of Details.
+func (s *CreationTraceEvent) GetDetails() OptCreationTraceDetails {
+	return s.Details
+}
+
+// SetRevision sets the value of Revision.
+func (s *CreationTraceEvent) SetRevision(val int64) {
+	s.Revision = val
+}
+
+// SetEventType sets the value of EventType.
+func (s *CreationTraceEvent) SetEventType(val string) {
+	s.EventType = val
+}
+
+// SetState sets the value of State.
+func (s *CreationTraceEvent) SetState(val NilCreationTraceEventState) {
+	s.State = val
+}
+
+// SetOccurredAt sets the value of OccurredAt.
+func (s *CreationTraceEvent) SetOccurredAt(val time.Time) {
+	s.OccurredAt = val
+}
+
+// SetDetails sets the value of Details.
+func (s *CreationTraceEvent) SetDetails(val OptCreationTraceDetails) {
+	s.Details = val
+}
+
+type CreationTraceEventState string
+
+const (
+	CreationTraceEventStateQueued              CreationTraceEventState = "queued"
+	CreationTraceEventStateWorking             CreationTraceEventState = "working"
+	CreationTraceEventStateWaitingInput        CreationTraceEventState = "waiting_input"
+	CreationTraceEventStateWaitingConfirmation CreationTraceEventState = "waiting_confirmation"
+	CreationTraceEventStateDraftReady          CreationTraceEventState = "draft_ready"
+	CreationTraceEventStateCandidateReady      CreationTraceEventState = "candidate_ready"
+	CreationTraceEventStateSaved               CreationTraceEventState = "saved"
+	CreationTraceEventStateCancelled           CreationTraceEventState = "cancelled"
+	CreationTraceEventStateFailed              CreationTraceEventState = "failed"
+	CreationTraceEventStateNeedsReupload       CreationTraceEventState = "needs_reupload"
+)
+
+// AllValues returns all CreationTraceEventState values.
+func (CreationTraceEventState) AllValues() []CreationTraceEventState {
+	return []CreationTraceEventState{
+		CreationTraceEventStateQueued,
+		CreationTraceEventStateWorking,
+		CreationTraceEventStateWaitingInput,
+		CreationTraceEventStateWaitingConfirmation,
+		CreationTraceEventStateDraftReady,
+		CreationTraceEventStateCandidateReady,
+		CreationTraceEventStateSaved,
+		CreationTraceEventStateCancelled,
+		CreationTraceEventStateFailed,
+		CreationTraceEventStateNeedsReupload,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CreationTraceEventState) MarshalText() ([]byte, error) {
+	switch s {
+	case CreationTraceEventStateQueued:
+		return []byte(s), nil
+	case CreationTraceEventStateWorking:
+		return []byte(s), nil
+	case CreationTraceEventStateWaitingInput:
+		return []byte(s), nil
+	case CreationTraceEventStateWaitingConfirmation:
+		return []byte(s), nil
+	case CreationTraceEventStateDraftReady:
+		return []byte(s), nil
+	case CreationTraceEventStateCandidateReady:
+		return []byte(s), nil
+	case CreationTraceEventStateSaved:
+		return []byte(s), nil
+	case CreationTraceEventStateCancelled:
+		return []byte(s), nil
+	case CreationTraceEventStateFailed:
+		return []byte(s), nil
+	case CreationTraceEventStateNeedsReupload:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CreationTraceEventState) UnmarshalText(data []byte) error {
+	switch CreationTraceEventState(data) {
+	case CreationTraceEventStateQueued:
+		*s = CreationTraceEventStateQueued
+		return nil
+	case CreationTraceEventStateWorking:
+		*s = CreationTraceEventStateWorking
+		return nil
+	case CreationTraceEventStateWaitingInput:
+		*s = CreationTraceEventStateWaitingInput
+		return nil
+	case CreationTraceEventStateWaitingConfirmation:
+		*s = CreationTraceEventStateWaitingConfirmation
+		return nil
+	case CreationTraceEventStateDraftReady:
+		*s = CreationTraceEventStateDraftReady
+		return nil
+	case CreationTraceEventStateCandidateReady:
+		*s = CreationTraceEventStateCandidateReady
+		return nil
+	case CreationTraceEventStateSaved:
+		*s = CreationTraceEventStateSaved
+		return nil
+	case CreationTraceEventStateCancelled:
+		*s = CreationTraceEventStateCancelled
+		return nil
+	case CreationTraceEventStateFailed:
+		*s = CreationTraceEventStateFailed
+		return nil
+	case CreationTraceEventStateNeedsReupload:
+		*s = CreationTraceEventStateNeedsReupload
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Observations of one Go-approved creation step; its provider may make several internal model calls.
+// The service reply is not authoritative session state, and this is not a per-call model audit log.
+// Ref: #/components/schemas/CreationTraceModel
+type CreationTraceModel struct {
+	Outcome CreationTraceModelOutcome `json:"outcome"`
+	// A requested tool is not proof it was executed.
+	RequestedTool CreationTraceModelRequestedTool `json:"requested_tool"`
+	// Observed creation-step invocation time, including gateway setup and the provider workflow; null when
+	// not observed.
+	DurationMs NilInt64 `json:"duration_ms"`
+	// Known aggregate model cost for this step converted at the current Credit rate, distinct from
+	// catalogue search or total session cost; null is unknown, not a debit ledger.
+	CostCredits NilInt `json:"cost_credits"`
+}
+
+// GetOutcome returns the value of Outcome.
+func (s *CreationTraceModel) GetOutcome() CreationTraceModelOutcome {
+	return s.Outcome
+}
+
+// GetRequestedTool returns the value of RequestedTool.
+func (s *CreationTraceModel) GetRequestedTool() CreationTraceModelRequestedTool {
+	return s.RequestedTool
+}
+
+// GetDurationMs returns the value of DurationMs.
+func (s *CreationTraceModel) GetDurationMs() NilInt64 {
+	return s.DurationMs
+}
+
+// GetCostCredits returns the value of CostCredits.
+func (s *CreationTraceModel) GetCostCredits() NilInt {
+	return s.CostCredits
+}
+
+// SetOutcome sets the value of Outcome.
+func (s *CreationTraceModel) SetOutcome(val CreationTraceModelOutcome) {
+	s.Outcome = val
+}
+
+// SetRequestedTool sets the value of RequestedTool.
+func (s *CreationTraceModel) SetRequestedTool(val CreationTraceModelRequestedTool) {
+	s.RequestedTool = val
+}
+
+// SetDurationMs sets the value of DurationMs.
+func (s *CreationTraceModel) SetDurationMs(val NilInt64) {
+	s.DurationMs = val
+}
+
+// SetCostCredits sets the value of CostCredits.
+func (s *CreationTraceModel) SetCostCredits(val NilInt) {
+	s.CostCredits = val
+}
+
+type CreationTraceModelOutcome string
+
+const (
+	CreationTraceModelOutcomeClarification                CreationTraceModelOutcome = "clarification"
+	CreationTraceModelOutcomeConfirmBrief                 CreationTraceModelOutcome = "confirm_brief"
+	CreationTraceModelOutcomeConfirmDiagram               CreationTraceModelOutcome = "confirm_diagram"
+	CreationTraceModelOutcomeConfirmDiagramDescription    CreationTraceModelOutcome = "confirm_diagram_description"
+	CreationTraceModelOutcomeConfirmDiagramInterpretation CreationTraceModelOutcome = "confirm_diagram_interpretation"
+	CreationTraceModelOutcomeDraft                        CreationTraceModelOutcome = "draft"
+	CreationTraceModelOutcomeToolIntent                   CreationTraceModelOutcome = "tool_intent"
+	CreationTraceModelOutcomeFailed                       CreationTraceModelOutcome = "failed"
+	CreationTraceModelOutcomeUnusable                     CreationTraceModelOutcome = "unusable"
+)
+
+// AllValues returns all CreationTraceModelOutcome values.
+func (CreationTraceModelOutcome) AllValues() []CreationTraceModelOutcome {
+	return []CreationTraceModelOutcome{
+		CreationTraceModelOutcomeClarification,
+		CreationTraceModelOutcomeConfirmBrief,
+		CreationTraceModelOutcomeConfirmDiagram,
+		CreationTraceModelOutcomeConfirmDiagramDescription,
+		CreationTraceModelOutcomeConfirmDiagramInterpretation,
+		CreationTraceModelOutcomeDraft,
+		CreationTraceModelOutcomeToolIntent,
+		CreationTraceModelOutcomeFailed,
+		CreationTraceModelOutcomeUnusable,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CreationTraceModelOutcome) MarshalText() ([]byte, error) {
+	switch s {
+	case CreationTraceModelOutcomeClarification:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeConfirmBrief:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeConfirmDiagram:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeConfirmDiagramDescription:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeConfirmDiagramInterpretation:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeDraft:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeToolIntent:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeFailed:
+		return []byte(s), nil
+	case CreationTraceModelOutcomeUnusable:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CreationTraceModelOutcome) UnmarshalText(data []byte) error {
+	switch CreationTraceModelOutcome(data) {
+	case CreationTraceModelOutcomeClarification:
+		*s = CreationTraceModelOutcomeClarification
+		return nil
+	case CreationTraceModelOutcomeConfirmBrief:
+		*s = CreationTraceModelOutcomeConfirmBrief
+		return nil
+	case CreationTraceModelOutcomeConfirmDiagram:
+		*s = CreationTraceModelOutcomeConfirmDiagram
+		return nil
+	case CreationTraceModelOutcomeConfirmDiagramDescription:
+		*s = CreationTraceModelOutcomeConfirmDiagramDescription
+		return nil
+	case CreationTraceModelOutcomeConfirmDiagramInterpretation:
+		*s = CreationTraceModelOutcomeConfirmDiagramInterpretation
+		return nil
+	case CreationTraceModelOutcomeDraft:
+		*s = CreationTraceModelOutcomeDraft
+		return nil
+	case CreationTraceModelOutcomeToolIntent:
+		*s = CreationTraceModelOutcomeToolIntent
+		return nil
+	case CreationTraceModelOutcomeFailed:
+		*s = CreationTraceModelOutcomeFailed
+		return nil
+	case CreationTraceModelOutcomeUnusable:
+		*s = CreationTraceModelOutcomeUnusable
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// A requested tool is not proof it was executed.
+type CreationTraceModelRequestedTool string
+
+const (
+	CreationTraceModelRequestedToolEmpty           CreationTraceModelRequestedTool = ""
+	CreationTraceModelRequestedToolSearchCatalog   CreationTraceModelRequestedTool = "search_catalog"
+	CreationTraceModelRequestedToolSearchKnowledge CreationTraceModelRequestedTool = "search_knowledge"
+	CreationTraceModelRequestedToolFetchURL        CreationTraceModelRequestedTool = "fetch_url"
+	CreationTraceModelRequestedToolValidateDraft   CreationTraceModelRequestedTool = "validate_draft"
+	CreationTraceModelRequestedToolUnsupported     CreationTraceModelRequestedTool = "unsupported"
+)
+
+// AllValues returns all CreationTraceModelRequestedTool values.
+func (CreationTraceModelRequestedTool) AllValues() []CreationTraceModelRequestedTool {
+	return []CreationTraceModelRequestedTool{
+		CreationTraceModelRequestedToolEmpty,
+		CreationTraceModelRequestedToolSearchCatalog,
+		CreationTraceModelRequestedToolSearchKnowledge,
+		CreationTraceModelRequestedToolFetchURL,
+		CreationTraceModelRequestedToolValidateDraft,
+		CreationTraceModelRequestedToolUnsupported,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CreationTraceModelRequestedTool) MarshalText() ([]byte, error) {
+	switch s {
+	case CreationTraceModelRequestedToolEmpty:
+		return []byte(s), nil
+	case CreationTraceModelRequestedToolSearchCatalog:
+		return []byte(s), nil
+	case CreationTraceModelRequestedToolSearchKnowledge:
+		return []byte(s), nil
+	case CreationTraceModelRequestedToolFetchURL:
+		return []byte(s), nil
+	case CreationTraceModelRequestedToolValidateDraft:
+		return []byte(s), nil
+	case CreationTraceModelRequestedToolUnsupported:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CreationTraceModelRequestedTool) UnmarshalText(data []byte) error {
+	switch CreationTraceModelRequestedTool(data) {
+	case CreationTraceModelRequestedToolEmpty:
+		*s = CreationTraceModelRequestedToolEmpty
+		return nil
+	case CreationTraceModelRequestedToolSearchCatalog:
+		*s = CreationTraceModelRequestedToolSearchCatalog
+		return nil
+	case CreationTraceModelRequestedToolSearchKnowledge:
+		*s = CreationTraceModelRequestedToolSearchKnowledge
+		return nil
+	case CreationTraceModelRequestedToolFetchURL:
+		*s = CreationTraceModelRequestedToolFetchURL
+		return nil
+	case CreationTraceModelRequestedToolValidateDraft:
+		*s = CreationTraceModelRequestedToolValidateDraft
+		return nil
+	case CreationTraceModelRequestedToolUnsupported:
+		*s = CreationTraceModelRequestedToolUnsupported
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/CreationTracePage
+type CreationTracePage struct {
+	SessionID   uuid.UUID              `json:"session_id"`
+	Revision    int64                  `json:"revision"`
+	State       CreationTracePageState `json:"state"`
+	Events      []CreationTraceEvent   `json:"events"`
+	TotalEvents int64                  `json:"total_events"`
+	// All events through this revision whose optional details were not retained.
+	DetailsMissing int64 `json:"details_missing"`
+	// Whether the immutable revision journal has one event for every revision; not a claim of full
+	// model-call evidence or correct output.
+	HistoryComplete bool  `json:"history_complete"`
+	NextAfter       int64 `json:"next_after"`
+	HasMore         bool  `json:"has_more"`
+}
+
+// GetSessionID returns the value of SessionID.
+func (s *CreationTracePage) GetSessionID() uuid.UUID {
+	return s.SessionID
+}
+
+// GetRevision returns the value of Revision.
+func (s *CreationTracePage) GetRevision() int64 {
+	return s.Revision
+}
+
+// GetState returns the value of State.
+func (s *CreationTracePage) GetState() CreationTracePageState {
+	return s.State
+}
+
+// GetEvents returns the value of Events.
+func (s *CreationTracePage) GetEvents() []CreationTraceEvent {
+	return s.Events
+}
+
+// GetTotalEvents returns the value of TotalEvents.
+func (s *CreationTracePage) GetTotalEvents() int64 {
+	return s.TotalEvents
+}
+
+// GetDetailsMissing returns the value of DetailsMissing.
+func (s *CreationTracePage) GetDetailsMissing() int64 {
+	return s.DetailsMissing
+}
+
+// GetHistoryComplete returns the value of HistoryComplete.
+func (s *CreationTracePage) GetHistoryComplete() bool {
+	return s.HistoryComplete
+}
+
+// GetNextAfter returns the value of NextAfter.
+func (s *CreationTracePage) GetNextAfter() int64 {
+	return s.NextAfter
+}
+
+// GetHasMore returns the value of HasMore.
+func (s *CreationTracePage) GetHasMore() bool {
+	return s.HasMore
+}
+
+// SetSessionID sets the value of SessionID.
+func (s *CreationTracePage) SetSessionID(val uuid.UUID) {
+	s.SessionID = val
+}
+
+// SetRevision sets the value of Revision.
+func (s *CreationTracePage) SetRevision(val int64) {
+	s.Revision = val
+}
+
+// SetState sets the value of State.
+func (s *CreationTracePage) SetState(val CreationTracePageState) {
+	s.State = val
+}
+
+// SetEvents sets the value of Events.
+func (s *CreationTracePage) SetEvents(val []CreationTraceEvent) {
+	s.Events = val
+}
+
+// SetTotalEvents sets the value of TotalEvents.
+func (s *CreationTracePage) SetTotalEvents(val int64) {
+	s.TotalEvents = val
+}
+
+// SetDetailsMissing sets the value of DetailsMissing.
+func (s *CreationTracePage) SetDetailsMissing(val int64) {
+	s.DetailsMissing = val
+}
+
+// SetHistoryComplete sets the value of HistoryComplete.
+func (s *CreationTracePage) SetHistoryComplete(val bool) {
+	s.HistoryComplete = val
+}
+
+// SetNextAfter sets the value of NextAfter.
+func (s *CreationTracePage) SetNextAfter(val int64) {
+	s.NextAfter = val
+}
+
+// SetHasMore sets the value of HasMore.
+func (s *CreationTracePage) SetHasMore(val bool) {
+	s.HasMore = val
+}
+
+func (*CreationTracePage) getCreationTraceRes() {}
+
+type CreationTracePageState string
+
+const (
+	CreationTracePageStateQueued              CreationTracePageState = "queued"
+	CreationTracePageStateWorking             CreationTracePageState = "working"
+	CreationTracePageStateWaitingInput        CreationTracePageState = "waiting_input"
+	CreationTracePageStateWaitingConfirmation CreationTracePageState = "waiting_confirmation"
+	CreationTracePageStateDraftReady          CreationTracePageState = "draft_ready"
+	CreationTracePageStateCandidateReady      CreationTracePageState = "candidate_ready"
+	CreationTracePageStateSaved               CreationTracePageState = "saved"
+	CreationTracePageStateCancelled           CreationTracePageState = "cancelled"
+	CreationTracePageStateFailed              CreationTracePageState = "failed"
+	CreationTracePageStateNeedsReupload       CreationTracePageState = "needs_reupload"
+)
+
+// AllValues returns all CreationTracePageState values.
+func (CreationTracePageState) AllValues() []CreationTracePageState {
+	return []CreationTracePageState{
+		CreationTracePageStateQueued,
+		CreationTracePageStateWorking,
+		CreationTracePageStateWaitingInput,
+		CreationTracePageStateWaitingConfirmation,
+		CreationTracePageStateDraftReady,
+		CreationTracePageStateCandidateReady,
+		CreationTracePageStateSaved,
+		CreationTracePageStateCancelled,
+		CreationTracePageStateFailed,
+		CreationTracePageStateNeedsReupload,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s CreationTracePageState) MarshalText() ([]byte, error) {
+	switch s {
+	case CreationTracePageStateQueued:
+		return []byte(s), nil
+	case CreationTracePageStateWorking:
+		return []byte(s), nil
+	case CreationTracePageStateWaitingInput:
+		return []byte(s), nil
+	case CreationTracePageStateWaitingConfirmation:
+		return []byte(s), nil
+	case CreationTracePageStateDraftReady:
+		return []byte(s), nil
+	case CreationTracePageStateCandidateReady:
+		return []byte(s), nil
+	case CreationTracePageStateSaved:
+		return []byte(s), nil
+	case CreationTracePageStateCancelled:
+		return []byte(s), nil
+	case CreationTracePageStateFailed:
+		return []byte(s), nil
+	case CreationTracePageStateNeedsReupload:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *CreationTracePageState) UnmarshalText(data []byte) error {
+	switch CreationTracePageState(data) {
+	case CreationTracePageStateQueued:
+		*s = CreationTracePageStateQueued
+		return nil
+	case CreationTracePageStateWorking:
+		*s = CreationTracePageStateWorking
+		return nil
+	case CreationTracePageStateWaitingInput:
+		*s = CreationTracePageStateWaitingInput
+		return nil
+	case CreationTracePageStateWaitingConfirmation:
+		*s = CreationTracePageStateWaitingConfirmation
+		return nil
+	case CreationTracePageStateDraftReady:
+		*s = CreationTracePageStateDraftReady
+		return nil
+	case CreationTracePageStateCandidateReady:
+		*s = CreationTracePageStateCandidateReady
+		return nil
+	case CreationTracePageStateSaved:
+		*s = CreationTracePageStateSaved
+		return nil
+	case CreationTracePageStateCancelled:
+		*s = CreationTracePageStateCancelled
+		return nil
+	case CreationTracePageStateFailed:
+		*s = CreationTracePageStateFailed
+		return nil
+	case CreationTracePageStateNeedsReupload:
+		*s = CreationTracePageStateNeedsReupload
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -12916,6 +13581,26 @@ type GetCreationSessionUnprocessableEntity Error
 
 func (*GetCreationSessionUnprocessableEntity) getCreationSessionRes() {}
 
+type GetCreationTraceBadRequest Error
+
+func (*GetCreationTraceBadRequest) getCreationTraceRes() {}
+
+type GetCreationTraceForbidden Error
+
+func (*GetCreationTraceForbidden) getCreationTraceRes() {}
+
+type GetCreationTraceInternalServerError Error
+
+func (*GetCreationTraceInternalServerError) getCreationTraceRes() {}
+
+type GetCreationTraceNotFound Error
+
+func (*GetCreationTraceNotFound) getCreationTraceRes() {}
+
+type GetCreationTraceUnauthorized Error
+
+func (*GetCreationTraceUnauthorized) getCreationTraceRes() {}
+
 type GetCreditStatementBadRequest Error
 
 func (*GetCreditStatementBadRequest) getCreditStatementRes() {}
@@ -14193,9 +14878,9 @@ func (s *ImportedSkill) SetFindings(val CategorizedFindings) {
 // Ref: #/components/schemas/ImprovementSuggestion
 type ImprovementSuggestion struct {
 	SuggestionID uuid.UUID `json:"suggestion_id"`
-	// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced in the MVP — remote
-	// MCP is out of first release — and exists so the value does not have to be added to a live enum
-	// later, the same placement TRACE-003 already uses.
+	// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced — remote MCP is not
+	// scheduled — and exists so the value does not have to be added to a live enum later, the same
+	// placement TRACE-003 already uses.
 	Category ImprovementSuggestionCategory `json:"category"`
 	// What went wrong. Model-written; render as inert text.
 	Problem string `json:"problem"`
@@ -14311,9 +14996,9 @@ func (s *ImprovementSuggestion) SetAppliedSkillVersionID(val OptUUID) {
 
 func (*ImprovementSuggestion) decideSuggestionRes() {}
 
-// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced in the MVP — remote
-// MCP is out of first release — and exists so the value does not have to be added to a live enum
-// later, the same placement TRACE-003 already uses.
+// Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never produced — remote MCP is not
+// scheduled — and exists so the value does not have to be added to a live enum later, the same
+// placement TRACE-003 already uses.
 type ImprovementSuggestionCategory string
 
 const (
@@ -16448,6 +17133,51 @@ func (s *MovePlatformAgentFindingReqStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+// NewNilCreationTraceEventState returns new NilCreationTraceEventState with value set to v.
+func NewNilCreationTraceEventState(v CreationTraceEventState) NilCreationTraceEventState {
+	return NilCreationTraceEventState{
+		Value: v,
+	}
+}
+
+// NilCreationTraceEventState is nullable CreationTraceEventState.
+type NilCreationTraceEventState struct {
+	Value CreationTraceEventState
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilCreationTraceEventState) SetTo(v CreationTraceEventState) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilCreationTraceEventState) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilCreationTraceEventState) SetToNull() {
+	o.Null = true
+	var v CreationTraceEventState
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilCreationTraceEventState) Get() (v CreationTraceEventState, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilCreationTraceEventState) Or(d CreationTraceEventState) CreationTraceEventState {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilDateTime returns new NilDateTime with value set to v.
 func NewNilDateTime(v time.Time) NilDateTime {
 	return NilDateTime{
@@ -17531,6 +18261,98 @@ func (o OptCreationReferenceTier) Get() (v CreationReferenceTier, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptCreationReferenceTier) Or(d CreationReferenceTier) CreationReferenceTier {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCreationTraceDetails returns new OptCreationTraceDetails with value set to v.
+func NewOptCreationTraceDetails(v CreationTraceDetails) OptCreationTraceDetails {
+	return OptCreationTraceDetails{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreationTraceDetails is optional CreationTraceDetails.
+type OptCreationTraceDetails struct {
+	Value CreationTraceDetails
+	Set   bool
+}
+
+// IsSet returns true if OptCreationTraceDetails was set.
+func (o OptCreationTraceDetails) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreationTraceDetails) Reset() {
+	var v CreationTraceDetails
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreationTraceDetails) SetTo(v CreationTraceDetails) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreationTraceDetails) Get() (v CreationTraceDetails, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreationTraceDetails) Or(d CreationTraceDetails) CreationTraceDetails {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCreationTraceModel returns new OptCreationTraceModel with value set to v.
+func NewOptCreationTraceModel(v CreationTraceModel) OptCreationTraceModel {
+	return OptCreationTraceModel{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreationTraceModel is optional CreationTraceModel.
+type OptCreationTraceModel struct {
+	Value CreationTraceModel
+	Set   bool
+}
+
+// IsSet returns true if OptCreationTraceModel was set.
+func (o OptCreationTraceModel) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreationTraceModel) Reset() {
+	var v CreationTraceModel
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreationTraceModel) SetTo(v CreationTraceModel) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreationTraceModel) Get() (v CreationTraceModel, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreationTraceModel) Or(d CreationTraceModel) CreationTraceModel {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -29479,8 +30301,8 @@ type RunPermissionSummaryContent struct {
 	// The agent's own tools, inside the sandbox and nowhere else. There is no per-tool grant to disclose
 	// because there is none to make: the isolation boundary is the container, not a tool list.
 	Tools []string `json:"tools"`
-	// Always empty in the MVP, and shown as empty rather than omitted. A missing row reads as a question
-	// nobody asked; an empty one states that the answer is none (remote MCP is out of first release).
+	// Always empty, and shown as empty rather than omitted. A missing row reads as a question nobody
+	// asked; an empty one states that the answer is none (remote MCP is not scheduled).
 	McpServers []string                           `json:"mcp_servers"`
 	Network    RunPermissionSummaryContentNetwork `json:"network"`
 	// Names only, never values (iron rule 11, NFR-002). The values are per-run short-lived credentials
@@ -29903,7 +30725,7 @@ func (s *RunPermissionSummaryContentScriptsStatus) UnmarshalText(data []byte) er
 }
 
 // The free-tier allowance (PDM-010). Four limits in one place so a user can see all of them at once;
-// `concurrent` is the one that has been enforced since M2 and is listed here rather than left to be
+// `concurrent` is the one that has been enforced longest and is listed here rather than left to be
 // discovered by hitting it.
 //
 // The proposed values are not ratified — PDM-010 asks the owner to pick between 20 and 20+30 for the
@@ -33092,9 +33914,9 @@ type SkillCompatibility struct {
 	//  - `unverified` — this (version, image) pair was never measured.
 	Runtime Labelled `json:"runtime"`
 	// The image `capability` and `runtime` were measured on, e.g. `skillhub/runtime-agent-sdk:2026.08-1`.
-	// A digest reference is the preferred form; the M2 baseline predates the publishing pipeline and its
-	// rows record the tag they genuinely ran under rather than a digest invented to fit. Absent exactly
-	// when nothing was measured, so there is no image to name.
+	// A digest reference is the preferred form; the baseline predates the publishing pipeline and its rows
+	// record the tag they genuinely ran under rather than a digest invented to fit. Absent exactly when
+	// nothing was measured, so there is no image to name.
 	RuntimeImage OptString `json:"runtime_image"`
 	// When the measurement ran. Absent when unmeasured.
 	MeasuredAt OptDateTime `json:"measured_at"`
@@ -35226,6 +36048,13 @@ func (s *SourceSibling) SetPath(val OptString) {
 
 // StartGithubLoginFound is response for StartGithubLogin operation.
 type StartGithubLoginFound struct{}
+
+func (*StartGithubLoginFound) startGithubLoginRes() {}
+
+// StartGithubLoginSeeOther is response for StartGithubLogin operation.
+type StartGithubLoginSeeOther struct{}
+
+func (*StartGithubLoginSeeOther) startGithubLoginRes() {}
 
 type StartRunBadRequest Error
 

@@ -27,7 +27,7 @@ func TestEvaluationRecordOfPreservesThePersistentEvaluation(t *testing.T) {
 		FeedbackComment: &value, CreatedAt: at, UpdatedAt: at, Status: "completed",
 		JudgePromptVersion: &value, RubricVersion: &value, EvidenceComplete: true,
 		DeterministicFindings: []byte("findings"), CostUsd: cost, CostSource: &value,
-		CostIsLowerBound: true, EvaluatedAt: at, SupersededAt: at,
+		EvaluatedAt: at, SupersededAt: at,
 	}
 
 	got := evaluationRecordOf(row)
@@ -63,7 +63,7 @@ func assertEvaluationRecordEvidenceAndCost(t *testing.T, got EvaluationRecord, r
 	t.Helper()
 	if !got.EvidenceComplete || !bytes.Equal(got.CriterionResults, row.CriterionResults) ||
 		!bytes.Equal(got.DeterministicFindings, row.DeterministicFindings) ||
-		got.CostUSD != cost || got.CostSource != value || !got.CostIsLowerBound {
+		got.CostUSD != cost || got.CostSource != value {
 		t.Fatalf("evaluationRecordOf() evidence/cost = %+v, want criteria/findings/cost preserved", got)
 	}
 }

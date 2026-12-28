@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-11-07T19:36:24.856168Z"
 sources:
-  - resource: "apps/platform/internal/shared/skillpkg/skillpkg.go#L992-992"
+  - resource: "apps/platform/internal/shared/skillpkg/skillpkg.go#L1005-1005"
     excerpt_sha256: "sha256:5dbdb75edec1a3a8e8f7fb69365c02b7fc488fa1aefe9a138059dc64921f88c6"
   - resource: "apps/platform/internal/trial/improvement/apply.go#L243-245"
     excerpt_sha256: "sha256:bb47a3c61f4d6f44328e70b203c9860b51b7773b4f3169ba7c9ba2e443ca3cdf"

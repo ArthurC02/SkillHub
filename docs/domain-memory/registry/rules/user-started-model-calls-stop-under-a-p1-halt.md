@@ -7,9 +7,9 @@ verified:
 sources:
   - resource: "apps/platform/internal/trial/design/cost.go#L22-37"
     excerpt_sha256: "sha256:6df644766cd397f4d57227d46082b1eb508bcbc096b2a7fa0ba43fb6a635b63b"
-  - resource: "apps/platform/internal/creator/creation/job.go#L459-461"
+  - resource: "apps/platform/internal/creator/creation/job.go#L469-471"
     excerpt_sha256: "sha256:3f7684b057cdb1f15bb4f1130f90075c7504a2c745b24184a0ab12cebdd21266"
-  - resource: "apps/platform/internal/creator/creation/job.go#L637-642"
+  - resource: "apps/platform/internal/creator/creation/job.go#L648-653"
     excerpt_sha256: "sha256:40352e3aaee09c5e33a426829b41a169b70e2bb148976f1edf54f28a2482c3e9"
   - resource: "apps/platform/internal/trial/execution/halt.go#L35-49"
     excerpt_sha256: "sha256:d230881335bad2a2fccc01812cfdaf34794d0fd3c247b3ab0973dc5ef85d14d3"

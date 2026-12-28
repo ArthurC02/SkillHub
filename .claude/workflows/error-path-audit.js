@@ -96,7 +96,7 @@ const CONTEXT = [
 ].join('\n')
 
 phase('Read')
-log(`${lines.length} lines; creation/generate/ excluded (01 §10 ⛔ 1); run line excluded (already 04 丙-143～148)`)
+log(`${lines.length} lines; creation/generate/ excluded (01 §10.2); run line excluded (already 04 丙-143～148)`)
 
 const results = await pipeline(
   lines,

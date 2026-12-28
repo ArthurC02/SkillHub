@@ -97,5 +97,4 @@ On the machine with no registry, from the repository root:
 Then: node tools/cleanmode/start.mjs
 
 What this does not answer: whether that machine will execute what Go produces.
-Go writes an unsigned executable into the temp directory and runs it - see
-docs/plans/mvp/m6/environment-probe.md Q2.`);
+Go writes an unsigned executable into the temp directory and runs it - see`);

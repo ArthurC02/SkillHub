@@ -1,8 +1,8 @@
 # 需求 ID × 測試對照表
 
-`03` 的 `RELEASE-001` 要的就是這張表：MVP 必要的每一個需求 ID，對到證明它的具名測試，或說出為什麼沒有。
+每一個需求 ID，對到證明它的具名測試，或說出為什麼沒有。
 
-主語是 `02` 裡**沒有標「後 MVP」**的需求 ID。標了後 MVP 的（`TEST-003`、`TEST-004`、`SEC-004`）不在這張表上，寫上去會被擋。
+主語是 `02` 裡**沒有標「未排入」**的需求 ID。標了未排入的（`TEST-003`、`TEST-004`、`SEC-004`）不在這張表上，寫上去會被擋。
 
 `automation-check` 的 `requirement-test-matrix` 逐列對帳：ID 不得漏列或多列、狀態必須是下面五個詞之一、每個反引號裡的名字必須真的出現在某個測試檔裡（或本身就是一個存在的檔案路徑）、`有測試` 的列不得有缺口、其餘四種狀態的列必須寫出缺口。
 
@@ -11,7 +11,7 @@
 | `有測試` | 該 ID 的允收準則都有具名測試在證明 |
 | `部分` | 一部分準則有測試，另一部分沒有——缺口那一欄說出是哪一部分 |
 | `待真機` | 剩下那半只能在生產同規格節點上量，不是測試能證的 |
-| `待真人` | 剩下那半是人工審閱或人的回應時間 |
+| `待人工審閱` | 剩下那半是人工審閱 |
 | `未實作` | 功能本身還不存在，所以測試也不會有 |
 
 **這張表不是允收本身**：一列寫 `有測試` 只代表有東西在問那個問題，不代表那個問題被問對了。測試本身的品質由 `istqb-test-design` 與突變證明守。
@@ -79,7 +79,7 @@
 | CONTENT-002 | 有測試 | `TestLicenseProvenancePrecedence`、`TestOperatorRedistributionVerdictIsGovernedLikeTheHold` | |
 | CONTENT-003 | 部分 | `TestDependencyExtraction` | 候選清單本身（repo URL、pin SHA、九項檢查值、來源多樣性）是一份策展文件 |
 | CONTENT-004 | 部分 | `TestEachGateRefusesAPackageAndSaysWhich`、`TestOperatorRedistributionVerdictIsGovernedLikeTheHold` | monorepo 逐目錄判定授權、逐 repo 查核日期與方法的紀錄沒有測試 |
-| CONTENT-005 | 待真人 | | 白話摘要的人工審核工序；`tools/content/review_summaries.py` 沒有任何測試檔，證據是一份一次性報告 |
+| CONTENT-005 | 待人工審閱 | | 白話摘要的人工審核工序；`tools/content/review_summaries.py` 沒有任何測試檔，證據是一份一次性報告 |
 | CONTENT-006 | 部分 | `TestCategorizeSeparatesBySeverity`、`TestSecretsBlockWithoutEchoingValue`、`TestEmbeddedCodeIsDisclosed` | 精選檢查④「無 eval／動態下載／外連 subprocess」是一次人工掃描的讀數；現有 45 筆的判定被 `tools/content/seed-packages.sha256` 釘住（`import_seed.py --pack-only` 每次比對，不合 exit 2），所以缺的不是今天這批，是**新增或換掉一筆時沒有機械量測會重跑** |
 | CONTENT-007 | 有測試 | `TestOnlyCuratedTestCasesTravelAndTheRestAreNamed` | |
 | CONTENT-008 | 部分 | `TestCurationTierNeedsBothHalvesOfTheRecord` | 「未通過者不得標記為精選」在程式裡沒有前提條件——`PUT /admin/skills/{id}/tier` 只要求 operator 身分，不查有沒有一次「符合」的基準 Run；這條是綁人的程序規則，證據是一份實測報告 |
@@ -101,7 +101,7 @@
 | GEN-010 | 有測試 | `TestSavingNeedsAConfirmedUnblockedDraftWithTheSameHash`、`TestAnExistingCandidateIsSavedWithoutMaterializingAgain` | |
 | GEN-011 | 有測試 | `TestCreationBatchForeignSessionIDIsNotAnOracle` | |
 | GEN-013 | 未實作 | | 創作端的知識缺口檢查、`references/`／`assets/` 產出與隨附的正反評估案例都還沒有 |
-| GEN-014 | 部分 | `a turn that asks the person ends there, succeeded, with the questions as its answer`、`TestGeneralModeCarriesTheQuestionsARunEndedWith`、`TestAnsweringARunsQuestionsStartsTheRunThatContinuesIt`、`TestAConversationStopsAtTheOperatorsRoundLimit`、`submitting sends a picked option and a typed answer in question order, then opens the new run` | 執行時的搜尋工具還沒有 |
+| GEN-014 | 部分 | `a turn that asks the person ends there, succeeded, with the questions as its answer`、`TestGeneralModeCarriesTheQuestionsARunEndedWith`、`TestAnsweringARunsQuestionsStartsTheRunThatContinuesIt`、`TestAConversationStopsAtTheOperatorsRoundLimit`、`submitting sends a picked option and a typed answer in question order, then opens the new run` | 執行端提問工具要等新的執行映像成為預設 |
 | GEN-012 | 有測試 | `TestCreationBudgetOutOfBandNamesTheBand`、`TestCreationLimitsEndpoint`、`TestCreationMeasureFifteenSessionsAgainstSingleShot` | |
 
 ## 可攜與乾淨測試模式
@@ -157,13 +157,13 @@
 | NFR-005 | 部分 | `TestEveryMeasurementTheObservabilityRequirementNamesReachesAScrape`、`TestStatusClassSplitsEveryRangeTheProviderRecorderActsOn`、`TestObserveSinceMeasuresTheElapsedTimeNotTheWallClock`、`TestTheBacklogObserverPublishesEachBacklogsAgeAndReportsTheOnesItCouldNotRead` | 第 2 條的七項量測都有測試證明它們以對的名稱與標籤抓得到；還沒有測試斷言它們在對的呼叫點被寫入（`skill/discovery/service.go:152`、`trial/execution/statemachine.go:250`／`259`／`261`、`trial/execution/provider.go:302`） |
 | NFR-006 | 有測試 | `TestProviderContract`、`TestProviderRefusalIsClassifiedAndNotRetried` | |
 | NFR-007 | 有測試 | `NFR-007: 搜尋 → 詳情 → 打包，全程鍵盤可達`、`NFR-007: 沒選檔案就按上傳，說的是下一步而不是錯誤碼`、`NFR-007: 空白的回報被擋下來時說得出要補什麼` | |
-| NFR-008 | 待真機 | | 負載測試工具與第一次實測尚未完成（`03` §26）；可用性與自動恢復要等部署拓撲裁定（`05` R-100） |
+| NFR-008 | 待真機 | | 負載測試工具與第一次實測尚未完成（`03`〈容量與高可用〉）；可用性與自動恢復要等部署拓撲裁定（`05` R-100） |
 
 ## 安全
 
 | 需求 ID | 狀態 | 具名測試 | 缺口 |
 | --- | --- | --- | --- |
-| SEC-001 | 待真人 | | 威脅模型交付物的內容完整性是人工審閱，repo 內沒有對帳這份文件結構的機制 |
+| SEC-001 | 待人工審閱 | | 威脅模型交付物的內容完整性是人工審閱，repo 內沒有對帳這份文件結構的機制 |
 | SEC-002 | 部分 | `TestAPackageThatCouldNotBeScannedIsNotTreatedAsACleanOne`、`TestABlockedPackageIsRefusedAndNamesWhatBlockedIt`、`TestAPoolThatMayRecoverIsToldApartFromOneThatCouldNeverRunTheRequest` | 46 項基線全數 pass 要在生產同規格節點上驗；程式層只證得了已落地的判斷邏輯 |
 | SEC-003 | 有測試 | `TestFetchRefusesHostResolvingToLoopback`、`TestFetchRefusesMetadataAddressBothSpellings`、`TestFetchRedirectLimit` | |
 | SEC-005 | 有測試 | `TestRevokeIsIdempotent`、`TestPresignedGrantIsShortLivedUnforgeableAndSingleDirection` | |
@@ -180,3 +180,17 @@
 | 需求 ID | 狀態 | 具名測試 | 缺口 |
 | --- | --- | --- | --- |
 | O11Y-004 | 有測試 | `TestCollectionIsOffWithoutARetentionPeriod`、`TestQueryScriptBuckets`、`TestAFreshlyMintedSessionIdIsOfferedNotUsed` | |
+
+## 發佈、曝光審核與平台 Agent
+
+| 需求 ID | 狀態 | 具名測試 | 缺口 |
+| --- | --- | --- | --- |
+| PACK-003 | 部分 | `TestAPublisherNameFollowsTheSkillNameRuleAndRefusesReservedWords`、`TestAnAccountRegistersOnePublisherAndANameIsTakenOnceSiteWide` | 允收準則還沒有逐條對到測試 |
+| PACK-004 | 部分 | `TestThePublicAddressIsReadableWithoutSigningInAndFollowsATakedownAtOnce`、`TestRepublishingAddsAReleaseAndThePublicationKeepsItsName`、`TestADeletedSkillsPublicationNameIsHeldForNinetyDaysThenReleased` | 允收準則還沒有逐條對到測試 |
+| PACK-005 | 部分 | `TestABundleExportsAsAPluginThatImportsBackAsTheSameSkills`、`TestABundleWithAMemberWhoseLicenseCannotBeRedistributedIsRefusedAndNamesIt` | 允收準則還沒有逐條對到測試 |
+| PACK-006 | 部分 | `TestAcquiringAPublicationRecordsADownloadInTheAcquirersOwnWorkspace`、`TestUninvitedAccountsAcquireOnlyWhenTheDeploymentOpensDownloads`、`TestAnUnofferedPublicationCannotBeAcquiredAndSaysWhyAsItsAddressDoes` | 允收準則還沒有逐條對到測試 |
+| DISC-007 | 部分 | `TestAnApprovedReleaseEntersSearchAndTheDetailPageForAnyone`、`TestANewReleaseIsNotExposedUntilReviewedAndTakesTheOldOneDownWithIt`、`TestExposureReviewsAreForOperatorsOnly` | 允收準則還沒有逐條對到測試 |
+| OPS-010 | 部分 | `TestTheMaintenanceFactsNameTablesAndJobsSoACiteCanReachThem` | 允收準則還沒有逐條對到測試 |
+| OPS-011 | 部分 | `TestTheAuditLogTellsAnAgentFromAPersonAndRefusesBoth`、`TestTheAgentBrakeStopsRunsAndHoldsUntilReleased`、`TestTheDailySpendCapStopsARunBeforeAKeyIsIssued` | 允收準則還沒有逐條對到測試 |
+| OPS-012 | 部分 | `TestAReportedProblemIsOneFindingAcrossDaysUntilItRecoversAndReopens`、`TestOperatorsReadAnAgentRunWithItsStepsAndWhatEachCost` | 允收準則還沒有逐條對到測試 |
+| OPS-013 | 部分 | `TestAnAgentProposesOnlyARegisteredActionWithItsPreviewAndOnceWhileItIsLive`、`TestAnOperatorDecidesAWaitingProposalOnceAndNotAfterItExpires` | 允收準則還沒有逐條對到測試 |

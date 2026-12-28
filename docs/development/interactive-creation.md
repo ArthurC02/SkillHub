@@ -1,6 +1,6 @@
 # 互動式 Skill 創作：開發與驗證
 
-依據[互動創作](../adr/README.md#互動創作)的決策。實作授權見 [01 §10](../plans/01-goals-and-plan.md)；啟用參數已由 [05 R-45](../plans/05-pending-rulings.md) 定值，值見〈設定與預設〉。
+依據[互動創作](../adr/README.md#互動創作)的決策。啟用參數已由 [05 R-45](../plans/05-pending-rulings.md) 定值，值見〈設定與預設〉。
 
 ## 已接通的路徑
 
@@ -45,8 +45,23 @@ Catalog 參考畫面列出選定不可變版本的描述、相容性與工具需
 
 Clean mode 由同一程序內的 Go Worker 服務接收瞬時圖像，仍不讓 API 呼叫 Python。此模式的設定與曝光規則相同。
 
+## 私人創作步驟紀錄
+
+`GET /creation-sessions/{session_id}/trace` 由創作 owner 讀取同一份修訂事件，沿用會話的 Workspace、曝光與邀請檢查，不建立 Run，也不寫入 Run 的 Trace 表。狀態修訂與新增的步驟資料在同一筆交易提交；重送不增加事件，事件仍隨會話到期或帳號清除而刪除。更新 Go 前先執行新增追蹤欄位的 migration；舊進程留下空細節仍可讀，既有事件不回填。
+
+每頁最多一百筆，以 `after` 修訂游標讀取；會話修訂與該頁資料來自同一個讀取快照。`history_complete` 只表示每個修訂是否都有事件，不表示所有模型內部呼叫、細節或費用都完整。`details_missing` 計算當時未保留細節的事件；舊事件的未知狀態回為 `null`，不以現在的快照補造過去。無法解讀的步驟資料回讀取錯誤，不補成空清單或零費用。
+
+新增資料只有數字、固定的回覆種類與工具名稱，沒有提示原文、訊息、網頁內文、草稿、模型自由文字或憑證。工具欄位記的是「提出請求」，不冒充實際執行；耗時涵蓋閘道準備與能力服務的整個步驟，不是純供應商延遲。同一步裡可能有多次模型呼叫，這份資料不冒充逐次模型稽核。費用為當時已知的觀察，未知值保留未知；累積已知費用也不當成完整總額。取消後遲到的結算不改寫舊修訂，實際扣款仍以 Credit 紀錄為準。
+
+創作畫面的「步驟紀錄」沿用 Run 的惰性文字呈現元件，但保留創作自己的識別與讀取 API；展開後才讀取，依游標翻頁、重讀，切換會話或修訂不沿用前一份證據。讀取或格式無法確認時撤下舊資料，保留重試入口；舊狀態、細節、未知費用與歷史缺口各自明示。公開費用沿用現有 Credit 費率換算，未知不變成零，換算值不當作當年扣點或可逐項相加的帳本。
+
+## Run 費用的結算
+
+Run 清理只在所有 attempt 的費用都完整且有效時結算；頁數上限造成的未讀完資料、缺少價格、負數或非有限價格，以及單頁、跨頁或跨 attempt 的加總溢位都保留為未知。已讀到的有效 token 與價格片段仍可作觀察，但不成為最終扣款或改派可用預算。完整價格恢復後沿用既有冪等結算，不自動回補或改寫歷史帳目；舊費用資料的完整性不能僅從結算標記推論。
+
 ## 可重現的免費證據
 
+- Python `test_creation_context.py` 與 Go `creation_python_context_integration_test.go`：必要規則不足優先回問、混合修法不進入重寫、問題順序與單次診斷用量；Go 測試走真正 FastAPI／LangGraph 與本機模型替身，只證明傳輸及能力回應，不證明會話持久化或真模型品質。
 - Python `apps/llm/tests/test_creation.py`：多輪與工具 observation、需求更正、圖像只傳一次、strict schema、截斷、未知費用、關閉 LangSmith tracing、取消傳至模型 await。
 - Go `creation_integration_test.go`：真實 PostgreSQL、正式 API／Worker composition root、HTTP 模型替身；驗證需求確認 → 草稿驗證 → 私人候選 → 保存同一版本，以及圖像不落地、命令重播、過期 revision、跨 Workspace、參考重新授權、取消與刪除競態、預算耗盡不再排程、重啟保留未知費用且不重播。
 - Web `creation.test.tsx`：三種素材的實際 API payload、會話恢復、確認動作、未知費用、409 保留輸入、網路重試沿用識別碼、曝光關閉不掛載。
@@ -57,7 +72,7 @@ Go 資料庫測試只可指定 localhost 且名稱結尾為 `_test` 的可拋棄
 
 **跨程序傳輸不得省略空值**：Go 的 `GeneratedSkill` 若把空字串與空檔案陣列 `omitempty` 掉，Python 會拒絕下一輪請求；契約要求的欄位一律照送。
 
-付費量測的跑法、逐輪結果與解讀在 [creation-measure/README](../plans/mvp/m5/creation-measure/README.md) 與[報告](../plans/mvp/m5/creation-measure/report.md)，不在這裡。
+付費量測的跑法、逐輪結果與解讀在 [creation-measure/README](../../tools/eval-regression/creation-measure/README.md)，不在這裡。
 
 ## 迴圈的護欄
 
@@ -71,13 +86,31 @@ Go 資料庫測試只可指定 localhost 且名稱結尾為 `_test` 的可拋棄
 - `raise_budget`：額度被拒的會話可提高預算後從 `waiting_input` 繼續，區間由 `/creation-sessions/limits` 公布，超出回 422 並寫出區間。
 - 拒絕與退回的判定在 Go；Python 只回輸出形狀的 `reason` 碼（`diagram_incomplete`），句子一律由 Go 出；`creation.py` 裡沒有中文。
 
-**review 相最多三次呼叫**：有未達成評估時，`ReviewDiagnosis` 先判 `target`（body／criteria／sample_input）；body 的修法另做純文字重寫，再產生結構化決策，重寫結果覆蓋 `draft` 或 `validate_draft` 工具意圖中的本文。非 body 的修法不重寫本文，回 `confirm_brief` 讓人重新確認。判斷採最近一次評估，略過其後的靜態驗證等工具訊息；更新的達成結果不會被更早的失敗覆蓋。
+**review 相最多三次呼叫**：有未達成評估時，`ReviewDiagnosis` 先判 `target`（context／body／files／criteria／sample_input）。缺少作者或指定來源才能提供的必要規則時，context 優先回 `clarification`，保留問題順序，只回報這一次診斷的用量，不進入重寫或另一個決策呼叫；Go 仍擁有會話狀態與排程。body／files 的修法另做重寫，再產生結構化決策；criteria／sample_input 的修法回 `confirm_brief` 讓人重新確認。判斷採最近一次評估，略過其後的靜態驗證等工具訊息；更新的達成結果不會被更早的失敗覆蓋。
+
+**必要資料不足可以再問**：提示不限制只能澄清一次，也不以通用費率或自行假設補上作者尚未給的規則。作者已提供的規則與資料保留在 `references/`／`assets/`，可重現計算放進 `scripts/`。評估案例同時要求「缺必要資訊時詢問」與「資訊完整或可推導時直接完成」；分類與不同輸入已有結構檢查，仍未證明案例的語意正確。
+
+**評估案例的完整性**：案例生成器的結構要求 `expected_interaction` 為 question 或 direct_answer；有效且輸入不同的兩類都存在才回傳整組，最多三題。分類經內部契約傳給 Go，保存在私人會話快照，後續請求也保留。Go 在確認需求、接納 draft／validate_draft 與建立新候選前，檢查所有案例的有效分類、至少一題該追問與一題直接回答，以及不同的輸入。缺少分類、類別不齊或案例不完整的舊會話先補齊並重新確認，不以舊確認沿用新的案例；不支援的舊分類在服務請求中視為未知，保留案例內容，避免反覆被請求 schema 拒絕。選定已存在的不可變候選不重建版本。案例寫入沿既有 Test Case hook 與候選共用交易；缺少 writer 或任一題寫入失敗都不留下部分候選。補齊工作仍受既有期限、預算與步數限制。
+
+這些是模型分類主張與結構檢查；分類及驗收條件的語意正確性、實際品質仍須量測，不能以欄位或案例數量冒充已驗證。對外的單筆、清單、動作回覆與 SSE 都沿用同一份投影，只提供原有的案例名稱、輸入及條件，分類欄位不進 public API，也不修改歷史 Test Case 或版本。
+
+**起草前的來源盤點**：模型在既有起草與重寫呼叫中提供 `source_assessment.rules`，列出任務需要的規則、公式、級距、對照表與判準。Go 在接納 draft／validate_draft 前核對引文：來源須為作者訊息、已同意且成功抓取的網頁本文，或真人已確認的流程圖；模型自己的文字、搜尋列表與網頁 metadata 不算來源。規則還須指向草稿實際附上的 `references/` 或 `assets/` 檔案，本文也須提及該路徑。缺來源就先問作者，不保存新草稿、不替換已確認需求；多個問題以完整句子分批詢問。缺少盤點欄位不視為已查核，只有明示空清單才主張任務不需要這類規則。
+
+查核摘要綁定草稿及來源輸入，僅保存在私人 envelope；草稿、作者回答或抓取來源變動時要重查。舊草稿在建立新候選前重新核對；已存在的不可變候選仍可直接選取。盤點沿用既有起草／重寫呼叫，不另加專用模型呼叫；不把原始對話包進 Skill，也不新增公開欄位，補問仍受既有步數、期限與預算限制。這只證明提供的引文與檔案能核對，模型是否漏列規則、引文是否支持該規則、檔案內容與分類的語意正確性仍須量測。
+
+**確認前看得到評估案例**：需求摘要卡列出每個案例名稱、完整輸入與全部驗收條件，確認按鈕說明範圍包含這些案例。舊會話缺少案例時明示未提供；確認仍只送 revision 命令，由 Go 使用已保存的快照。新建 Test Case 使用「評估案例：」名稱，既有 Test Case 不改名。
 
 **回合時間線保留決策因果**：試跑判定、系統追問、使用者回答與模型建議依訊息順序串接。追問保留具體條件與原因；中間的工具訊息不切斷回答與修訂建議，新試跑則結束上一輪的待答關係。時間線不代表已保存；保存仍是使用者的明確動作。
 
 ## 工具：連網、檢索與 Re-Use
 
 **`fetch_url`（[`05` R-47](../plans/05-pending-rulings.md)）連網前一定問人**：`proposal` 的 `fetch_url` 分支只設 `PendingFetchURL` 並回 `confirm_fetch`，抓取發生在 Worker 的 job 裡、在呼叫模型之前，結果以 JSON 觀察追加。`creation/webfetch` 的 `webfetch.New` 在 dial 時擋私有／loopback／link-local，redirect ≤ 3、15 秒、256 KB、只收 `text/*`、去標籤後 8000 字；4xx 與被拒連線是 blocked **不重試**，DNS／逾時／5xx 重試一次。`allowedTools` 只在 Worker（`s.Fetch != nil`）給這個工具。
+
+**網頁內文只供當次使用**：工作中與結束後的會話快照、命令收據只保留抓取紀錄。Go 為當次模型請求複製訊息，再放入遮罩後的內文；來源核對也只使用這份當次資料，不把內文寫回快照。下一步僅有紀錄，不能沿用先前內文或未經再次同意自動重抓。成功、模型失敗與取消都遵守相同保存邊界。
+
+舊會話的讀取與命令重播會清掉抓取工具訊息中的內文，保留作者訊息、其他工具內容及其餘 metadata。資料清理 migration 對快照與收據做相同移除，可重複執行，保留狀態、revision 與其他欄位，也涵蓋已刪除帳號。部署時先停止舊版 Worker，套用 migration 並換上新版 API／Worker後再恢復工作，避免舊程序重新寫入內文；migration 不改寫既有備份，備份依既有復原與清除程序處理。
+
+免費證據由 `fetch_context_test.go` 與 `creation_fetch_privacy_integration_test.go` 提供：當次遮罩與來源核對、訊息副本隔離、後續步驟不重抓、模型失敗與取消、舊資料讀取及重播，以及含 NUL 內文的冪等清理。literal escape、未知 metadata、作者內容與其他欄位保留，這些回歸測試不替代真實部署驗收。
 
 **檢索一律走 `discovery.CreationKnowledgeIDs`**，它就是公開的 hybrid 搜尋（SQL `ListHybridSearchCandidates` 取三條候選腿，Go `fuseHybridCandidates`／`rankHybridDocuments` 融合、截斷與排序）去掉沒有向量的列：向量命中依距離排序，加上一筆全覆蓋的詞彙命中；沒有 embedding 時詞彙獨答並標記 degraded。詞彙腿是 `search_documents.bigram`（拉丁字詞＋中文字元 bigram），**覆蓋列不受截斷、排在向量命中之前**。意圖與改寫過的 `queries` 各自排名後以 RRF（`FuseRanked`）合併。兩個距離常數不同用途：`CreationMaxDistance`（＝ `MaxCosineDistance` 0.75）給創作搜尋與首則訊息的目錄查詢，`CreationDuplicateDistance`（0.55）給保存前的查重守門。`MaxSearchRounds` ＝ 2，空手兩回就撤掉搜尋工具。費用計入會話的 `SpentUSD`。
 
@@ -115,4 +148,4 @@ Go 資料庫測試只可指定 localhost 且名稱結尾為 `_test` 的可拋棄
 
 ## 尚待量測與核准
 
-功能接線與代理模擬證據不等於產品完成，也不替代真人使用、模型品質、正式隔離部署或曝光驗收。真人採用率、三種輸入的完整量測、與單次生成的效果比較，仍須依各項允收收齊；不得以局部證據勾選 GEN-016～023。現行殘項以 [04](../plans/04-backlog-and-handoffs.md) 為準，功能與時序證據保留在[結案範圍與證據](../plans/mvp/m5/creation-measure/report-enrichment-closure-2026-09-25.md)、[多輪會話報告](../plans/mvp/m5/creation-measure/report-live-enrichment-2026-09-25.md)與[評估驅動重寫報告](../plans/mvp/m5/creation-measure/report-review-rewrite-2026-09-25.md)。
+功能接線與代理模擬證據不等於產品完成，也不替代模型品質、正式隔離部署或曝光驗收。真人採用率、三種輸入的完整量測、與單次生成的效果比較，仍須依各項允收收齊；不得以局部證據勾選 GEN-016～023。現行殘項以 [04](../plans/04-backlog-and-handoffs.md) 為準。

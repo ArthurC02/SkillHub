@@ -103,9 +103,21 @@ paths:
       operationId: startGithubLogin
       summary: Begin GitHub OAuth login
       security: []
+      parameters:
+        - name: return_to
+          in: query
+          required: false
+          description: |-
+            App-relative path, query and fragment to resume after login, at most
+            2048 UTF-8 bytes. Invalid or external targets fall back to the app URL.
+          schema:
+            type: string
+            x-max-bytes: 2048
       responses:
         "302":
           description: Redirect to GitHub authorization, with a one-shot state cookie.
+        "303":
+          description: Login unavailable; redirect to the app with login_error.
   /auth/github/callback:
     get:
       operationId: finishGithubLogin
@@ -592,7 +604,7 @@ paths:
       summary: Generate a Skill from a task description, a diagram, or both, optionally guided by existing Skills (GEN-001, GEN-005, GEN-006)
       description: |
         Requires a session and an invite. **Mounted only where the deployment
-        turns the M5 exposure flag on**; everywhere else this route
+        turns generation on**; everywhere else this route
         does not exist — it answers whatever an unregistered path under /skills
         answers (405 today, because DELETE /skills/{id} matches the shape; the
         sameness is the point, not the number) — and `GET /me` does not list
@@ -2370,9 +2382,8 @@ paths:
         full reindex does not bring it back.
 
         Authorization is the ordinary workspace scope, which for curated catalog
-        entries means the operator who owns the catalog workspace. Taking down
-        content in someone else's workspace needs an operator role the MVP does
-        not define yet.
+        entries means the operator who owns the catalog workspace. Someone
+        else's content is restricted through the operator routes instead.
       parameters:
         - name: id
           in: path
@@ -2472,7 +2483,7 @@ paths:
       operationId: grantCredits
       summary: Put Credit into an account (CRED-007)
       description: |
-        Operator only. MVP connects no payment gateway, so an operator entry is
+        Operator only. No payment gateway is connected, so an operator entry is
         the whole of "top up" — and it is also how a beta participant's reward
         is issued, which is why this route exists before any billing does.
 
@@ -8209,6 +8220,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /creation-sessions/{session_id}/trace:
+    parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCreationTrace
+      summary: Private creation revision evidence
+      description: |
+        Creation-owned events, scoped to the caller's live session and the same
+        exposure and invitation guards as its snapshot. No Run is invented.
+        Details contain only numeric observations and fixed outcome/tool names;
+        prompts, messages, fetched text and credentials are never copied here.
+        Absent details mean the historical event has no retained step evidence.
+        A null historical event state was not retained as a recognized state;
+        it is never replaced with the session's current state.
+        history_complete describes revision continuity, not model accuracy or
+        the availability of every observation. Unknown cost is never zero.
+      parameters:
+        - name: after
+          in: query
+          schema:
+            {
+              type: integer,
+              format: int64,
+              minimum: 0,
+              maximum: 9007199254740991,
+              default: 0,
+            }
+      responses:
+        "200":
+          description: At most 100 events from a consistent session revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreationTracePage" }
+        "400":
+          description: Invalid session identifier or cursor.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: A session is required.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Invitation required.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Absent, expired, foreign or unexposed session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Retained evidence could not be read; no empty-success fallback.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /creation-sessions/{session_id}/actions:
     parameters:
       -
@@ -8320,7 +8393,7 @@ components:
         different things to someone choosing a skill. Absent = not filtered.
 
         The `capability` axis is shown but not filterable. Every measured
-        skill in the catalogue came back `activated` (45/45 in the M2
+        skill in the catalogue came back `activated` (45/45 in the
         baseline), so a control on it separates nothing; it becomes a filter
         when a `not_activated` row exists and not before.
     SkillFilterTier:
@@ -10875,7 +10948,7 @@ components:
           description: |
             The image `capability` and `runtime` were measured on, e.g.
             `skillhub/runtime-agent-sdk:2026.08-1`. A digest reference is the
-            preferred form; the M2 baseline predates the publishing pipeline and
+            preferred form; the baseline predates the publishing pipeline and
             its rows record the tag they genuinely ran under rather than a digest
             invented to fit. Absent exactly when nothing was measured, so there is
             no image to name.
@@ -12083,9 +12156,9 @@ components:
           type: array
           items: { type: string }
           description: |
-            Always empty in the MVP, and shown as empty rather than omitted. A
+            Always empty, and shown as empty rather than omitted. A
             missing row reads as a question nobody asked; an empty one states
-            that the answer is none (remote MCP is out of first release).
+            that the answer is none (remote MCP is not scheduled).
         network:
           type: object
           required: [mode, allow]
@@ -12863,7 +12936,7 @@ components:
           enum: [skill, runtime, mcp, tool, dataset]
           description: |
             Which layer the problem is in (EVAL-002 第 2 條). `mcp` is never
-            produced in the MVP — remote MCP is out of first release — and
+            produced — remote MCP is not scheduled — and
             exists so the value does not have to be added to a live enum later,
             the same placement TRACE-003 already uses.
         problem:
@@ -13981,7 +14054,7 @@ components:
       description: |
         The free-tier allowance (PDM-010). Four limits in one place so a user can
         see all of them at once; `concurrent` is the one that has been enforced
-        since M2 and is listed here rather than left to be discovered by hitting
+        longest and is listed here rather than left to be discovered by hitting
         it.
 
         The proposed values are not ratified — PDM-010 asks the owner to pick
@@ -14266,7 +14339,7 @@ components:
         challenge_cases:
           type: "array"
           maxItems: 3
-          description: "Inputs the sample does not exercise, written by a second call that sees only the brief, the criteria and the sample; confirmed by the same confirm_brief, each becomes its own Test Case at materialize."
+          description: "Evaluation inputs written from the brief, criteria and sample, covering necessary clarification and direct answering. The same confirm_brief confirms their inputs and criteria; each becomes its own Test Case at materialize. New proposals need at least two valid, different inputs. Legacy sessions with missing cases return to case generation before confirmation or a new candidate; selecting an existing immutable candidate does not regenerate it. Model classification is not proof that the case criteria are semantically correct."
           items:
             $ref: "#/components/schemas/CreationChallengeCase"
         brief_confirmed:
@@ -14371,6 +14444,137 @@ components:
         previous_draft:
           $ref: "#/components/schemas/CreationDraft"
 
+    CreationTraceModel:
+      type: object
+      description: Observations of one Go-approved creation step; its provider may make several internal model calls. The service reply is not authoritative session state, and this is not a per-call model audit log.
+      additionalProperties: false
+      required: [outcome, requested_tool, duration_ms, cost_credits]
+      properties:
+        outcome:
+          type: string
+          enum:
+            [
+              clarification,
+              confirm_brief,
+              confirm_diagram,
+              confirm_diagram_description,
+              confirm_diagram_interpretation,
+              draft,
+              tool_intent,
+              failed,
+              unusable,
+            ]
+        requested_tool:
+          type: string
+          enum:
+            [
+              "",
+              search_catalog,
+              search_knowledge,
+              fetch_url,
+              validate_draft,
+              unsupported,
+            ]
+          description: A requested tool is not proof it was executed.
+        duration_ms:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+          description: Observed creation-step invocation time, including gateway setup and the provider workflow; null when not observed.
+        cost_credits:
+          type: [integer, "null"]
+          minimum: 0
+          description: Known aggregate model cost for this step converted at the current Credit rate, distinct from catalogue search or total session cost; null is unknown, not a debit ledger.
+    CreationTraceDetails:
+      type: object
+      additionalProperties: false
+      required:
+        [schema_version, steps, tool_calls, known_cost_credits, usage_unknown]
+      properties:
+        schema_version: { type: integer, enum: [1] }
+        steps: { type: integer, minimum: 0 }
+        tool_calls: { type: integer, minimum: 0 }
+        known_cost_credits:
+          type: [integer, "null"]
+          minimum: 0
+          description: Known cumulative session spend converted at the current Credit rate; not a complete total while usage_unknown is true, and not a debit ledger.
+        usage_unknown: { type: boolean }
+        model:
+          $ref: "#/components/schemas/CreationTraceModel"
+    CreationTraceEvent:
+      type: object
+      additionalProperties: false
+      required: [revision, event_type, state, occurred_at]
+      properties:
+        revision: { type: integer, format: int64, minimum: 1 }
+        event_type: { type: string }
+        state:
+          type: [string, "null"]
+          enum:
+            [
+              queued,
+              working,
+              waiting_input,
+              waiting_confirmation,
+              draft_ready,
+              candidate_ready,
+              saved,
+              cancelled,
+              failed,
+              needs_reupload,
+              null,
+            ]
+        occurred_at: { type: string, format: date-time }
+        details:
+          $ref: "#/components/schemas/CreationTraceDetails"
+    CreationTracePage:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          session_id,
+          revision,
+          state,
+          events,
+          total_events,
+          details_missing,
+          history_complete,
+          next_after,
+          has_more,
+        ]
+      properties:
+        session_id: { type: string, format: uuid }
+        revision: { type: integer, format: int64, minimum: 1 }
+        state:
+          type: string
+          enum:
+            [
+              queued,
+              working,
+              waiting_input,
+              waiting_confirmation,
+              draft_ready,
+              candidate_ready,
+              saved,
+              cancelled,
+              failed,
+              needs_reupload,
+            ]
+        events:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/CreationTraceEvent" }
+        total_events: { type: integer, format: int64, minimum: 0 }
+        details_missing:
+          type: integer
+          format: int64
+          minimum: 0
+          description: All events through this revision whose optional details were not retained.
+        history_complete:
+          type: boolean
+          description: Whether the immutable revision journal has one event for every revision; not a claim of full model-call evidence or correct output.
+        next_after: { type: integer, format: int64, minimum: 0 }
+        has_more: { type: boolean }
     CreationSession:
       type: "object"
       additionalProperties: false

@@ -42,7 +42,7 @@ UPDATE evaluations SET
     evaluated_at = now(),
     updated_at = now()
 WHERE id = $13 AND workspace_id = $14 AND status = 'pending'
-RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
+RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
 `
 
 type CompleteEvaluationParams struct {
@@ -99,7 +99,6 @@ func (q *Queries) CompleteEvaluation(ctx context.Context, arg CompleteEvaluation
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -173,7 +172,7 @@ VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8
 )
-RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
+RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
 `
 
 type CreateEvaluationParams struct {
@@ -218,7 +217,6 @@ func (q *Queries) CreateEvaluation(ctx context.Context, arg CreateEvaluationPara
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -391,7 +389,7 @@ UPDATE evaluations SET
     evaluated_at = now(),
     updated_at = now()
 WHERE id = $4 AND workspace_id = $5 AND status = 'pending'
-RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
+RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
 `
 
 type FailEvaluationParams struct {
@@ -430,7 +428,6 @@ func (q *Queries) FailEvaluation(ctx context.Context, arg FailEvaluationParams) 
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -503,7 +500,7 @@ func (q *Queries) GetBatchReflection(ctx context.Context, arg GetBatchReflection
 }
 
 const getCurrentEvaluation = `-- name: GetCurrentEvaluation :one
-SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
+SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
 WHERE run_id = $1 AND workspace_id = $2 AND superseded_at IS NULL
 `
 
@@ -534,7 +531,6 @@ func (q *Queries) GetCurrentEvaluation(ctx context.Context, arg GetCurrentEvalua
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -545,7 +541,7 @@ func (q *Queries) GetCurrentEvaluation(ctx context.Context, arg GetCurrentEvalua
 }
 
 const getEvaluation = `-- name: GetEvaluation :one
-SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
+SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -576,7 +572,6 @@ func (q *Queries) GetEvaluation(ctx context.Context, arg GetEvaluationParams) (E
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -587,7 +582,7 @@ func (q *Queries) GetEvaluation(ctx context.Context, arg GetEvaluationParams) (E
 }
 
 const getEvaluationRevision = `-- name: GetEvaluationRevision :one
-SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
+SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
 WHERE id = $1 AND run_id = $2 AND workspace_id = $3
 `
 
@@ -619,7 +614,6 @@ func (q *Queries) GetEvaluationRevision(ctx context.Context, arg GetEvaluationRe
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -956,7 +950,7 @@ func (q *Queries) ListEvaluationActivityFacts(ctx context.Context, workspaceID p
 }
 
 const listEvaluationRevisions = `-- name: ListEvaluationRevisions :many
-SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
+SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
 WHERE run_id = $1 AND workspace_id = $2
 ORDER BY created_at DESC, id DESC
 `
@@ -994,7 +988,6 @@ func (q *Queries) ListEvaluationRevisions(ctx context.Context, arg ListEvaluatio
 			&i.DeterministicFindings,
 			&i.CostUsd,
 			&i.CostSource,
-			&i.CostIsLowerBound,
 			&i.EvaluatedAt,
 			&i.SupersededAt,
 			&i.SuggestionOutcome,
@@ -1335,7 +1328,7 @@ func (q *Queries) ListSuggestionsAppliedToVersion(ctx context.Context, arg ListS
 }
 
 const lockCurrentEvaluation = `-- name: LockCurrentEvaluation :one
-SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
+SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
 WHERE run_id = $1 AND workspace_id = $2 AND superseded_at IS NULL
 FOR UPDATE
 `
@@ -1367,7 +1360,6 @@ func (q *Queries) LockCurrentEvaluation(ctx context.Context, arg LockCurrentEval
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -1378,7 +1370,7 @@ func (q *Queries) LockCurrentEvaluation(ctx context.Context, arg LockCurrentEval
 }
 
 const lockEvaluation = `-- name: LockEvaluation :one
-SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
+SELECT id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability FROM evaluations
 WHERE id = $1 AND workspace_id = $2
 FOR UPDATE
 `
@@ -1410,7 +1402,6 @@ func (q *Queries) LockEvaluation(ctx context.Context, arg LockEvaluationParams) 
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,
@@ -1533,7 +1524,7 @@ UPDATE evaluations SET
     feedback_comment = $2,
     updated_at = now()
 WHERE id = $3 AND workspace_id = $4
-RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, cost_is_lower_bound, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
+RETURNING id, workspace_id, run_id, overall, summary, criterion_results, judge_model, feedback_helpful, feedback_comment, created_at, updated_at, status, judge_prompt_version, rubric_version, evidence_complete, deterministic_findings, cost_usd, cost_source, evaluated_at, superseded_at, suggestion_outcome, injection_check, injection_probability
 `
 
 type SetEvaluationFeedbackParams struct {
@@ -1570,7 +1561,6 @@ func (q *Queries) SetEvaluationFeedback(ctx context.Context, arg SetEvaluationFe
 		&i.DeterministicFindings,
 		&i.CostUsd,
 		&i.CostSource,
-		&i.CostIsLowerBound,
 		&i.EvaluatedAt,
 		&i.SupersededAt,
 		&i.SuggestionOutcome,

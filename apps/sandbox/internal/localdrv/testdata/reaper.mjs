@@ -3,7 +3,7 @@
 // stands in for run.mjs — it spawns one grandchild and then stays alive
 // itself, so a test can kill *this* process through the driver and check
 // whether the grandchild survived it, the same shape
-// docs/plans/mvp/m6/report-local-driver.md §2 measured.
+// the driver contract measured.
 //
 // `detached: true` here is load-bearing, not incidental, and was arrived at
 // the hard way (by a test that stayed green through a mutated,

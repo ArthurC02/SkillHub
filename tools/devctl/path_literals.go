@@ -37,6 +37,7 @@ const (
 
 	agentsMdFile = "AGENTS.md"
 	goalsPlanDoc = "docs/plans/01-goals-and-plan.md"
+	workItemsDoc = "docs/plans/03-work-items.md"
 
 	cmdGen = "gen"
 

@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -168,38 +166,4 @@ func TestRequirementRefsSaysSoWhenItHasLostItsSubject(t *testing.T) {
 			t.Fatal("a missing spec was accepted")
 		}
 	})
-}
-
-func TestRequirementRefsNamesARequirementNoWorkItemCarries(t *testing.T) {
-	t.Parallel()
-	carried := "- [x] 引用一次（允收：`02:DISC-001`）\n"
-	root := writeRefFixture(t, "### PACK-001：打包\n\n允收準則：無。\n\n", carried)
-	problems := requirementRefProblems(root)
-	if len(problems) != 0 {
-		t.Fatalf("a fully carried plan was rejected: %v", problems)
-	}
-
-	orphaned := writeRefFixture(t, "", carried)
-	spec, err := os.ReadFile(filepath.Join(orphaned, filepath.FromSlash(requirementSpec)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeAt(t, orphaned, requirementSpec, string(spec)+"### PACK-001：打包\n\n允收準則：無。\n\n")
-	problems = requirementRefProblems(orphaned)
-	if len(problems) != 1 || !strings.Contains(problems[0], "PACK-001 is MVP-required") {
-		t.Fatalf("expected exactly the uncarried report for PACK-001, got %v", problems)
-	}
-}
-
-func TestRequirementRefsLeavesAPostMVPRequirementAlone(t *testing.T) {
-	t.Parallel()
-	root := writeRefFixture(t, "", "- [x] 引用一次（允收：`02:DISC-001`）\n")
-	spec, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(requirementSpec)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeAt(t, root, requirementSpec, string(spec)+"### PACK-001：打包（後 MVP）\n\n允收準則：無。\n\n")
-	if problems := requirementRefProblems(root); len(problems) != 0 {
-		t.Fatalf("a 後 MVP requirement was asked for a work item: %v", problems)
-	}
 }

@@ -14,17 +14,17 @@ import (
 func (s *Service) ConfirmedPermissionHash(
 	ctx context.Context, workspaceID, skillID, versionID, testCaseID pgtype.UUID,
 ) (hash string, confirmed bool, err error) {
-	summary, err := s.PermissionSummaryFor(ctx, workspaceID, skillID, versionID, testCaseID)
+	permissions, err := s.readPermissions(ctx, workspaceID, skillID, versionID, testCaseID)
 	if err != nil {
 		return "", false, err
 	}
 	_, err = s.queries().GetRunPermissionConfirmation(ctx, gen.GetRunPermissionConfirmationParams{
-		WorkspaceID: workspaceID, SkillVersionID: versionID, TestCaseID: testCaseID, SummaryHash: summary.Hash,
+		WorkspaceID: workspaceID, SkillVersionID: versionID, TestCaseID: testCaseID, SummaryHash: permissions.hash,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return summary.Hash, false, nil
+		return permissions.hash, false, nil
 	}
-	return summary.Hash, err == nil, err
+	return permissions.hash, err == nil, err
 }
 
 func RefusalReason(err error) (string, bool) {

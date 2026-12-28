@@ -20,7 +20,7 @@ Skill Hub 同時持有多種形狀不同的資料：關聯式領域資料、不�
 | API Key、Provider 憑證 | Secrets Store | 對應領域模組 | 加密、短效授權、輪替 |
 | Usage／Cost 事件 | 關聯式資料庫 | 對應領域模組 | 不可變計量事件 |
 
-原始 Skill Package、其內容雜湊與不可變 Skill Version 是 Skill 的事實來源；搜尋摘要、Embedding、分類與排序特徵都是可重建投影，遺失後可從事實來源重算。Run 的定義與狀態由控制平面保存，Provider 回報的狀態不是事實來源。Trace 與 Artifact 不得反向修改歷史 Test Case 或 Skill Version。Secrets Store 只保存密鑰材料本身，領域資料庫只保存 Secret Reference 與必要 metadata；平台自身憑證存放於部署平台的 Secrets Manager，使用者憑證（後 MVP，隨 MCP）另以 KMS envelope encryption 設計。
+原始 Skill Package、其內容雜湊與不可變 Skill Version 是 Skill 的事實來源；搜尋摘要、Embedding、分類與排序特徵都是可重建投影，遺失後可從事實來源重算。Run 的定義與狀態由控制平面保存，Provider 回報的狀態不是事實來源。Trace 與 Artifact 不得反向修改歷史 Test Case 或 Skill Version。Secrets Store 只保存密鑰材料本身，領域資料庫只保存 Secret Reference 與必要 metadata；平台自身憑證存放於部署平台的 Secrets Manager，使用者憑證（未排入，隨 MCP）另以 KMS envelope encryption 設計。
 
 ### 決策 2：每次 Run 固定引用一組不可變快照
 
@@ -46,7 +46,7 @@ Sandbox 取得的物件存取權限一律短效，且限定在單一物件或單
 
 ### 決策 7：核心基礎設施以 PostgreSQL 為中心，只挑最少必要的產品
 
-MVP 規模下由單一 PostgreSQL 同時承載交易資料、全文與向量檢索（[ADR-008](./ADR-008-intent-search.md)）、佇列（River，同庫同交易）與 Trace 分割表，理由是每多一個資料產品就多一整套備份、監控、升級與失敗模式，而團隊維運能力是最稀缺的資源。所有元件只透過標準介面（SQL、S3 API、OIDC、OpenTelemetry）存取，供應商可替換。LiteLLM 共用同一個 PostgreSQL 實例但使用獨立邏輯 database，理由是 migration 不得互相波及。Trace 分割表依時間切分並定期 `DROP PARTITION` 釋放容量，保存天數由 Policy 設定而非程式邏輯決定。Postgres 佇列的吞吐上限約在每秒千級任務內；超過此上限、需要多服務獨立消費、或需要重播歷史事件時，才評估遷移至受管 Queue——因 Consumer 已要求冪等，遷移不改變呼叫語意。是否新增獨立的非同步工作流程引擎，取決於補償邏輯或人工介入流程的複雜度，見 [ADR-003](./ADR-003-run-orchestration-and-async-workflows.md)。
+目前規模下由單一 PostgreSQL 同時承載交易資料、全文與向量檢索（[ADR-008](./ADR-008-intent-search.md)）、佇列（River，同庫同交易）與 Trace 分割表，理由是每多一個資料產品就多一整套備份、監控、升級與失敗模式，而團隊維運能力是最稀缺的資源。所有元件只透過標準介面（SQL、S3 API、OIDC、OpenTelemetry）存取，供應商可替換。LiteLLM 共用同一個 PostgreSQL 實例但使用獨立邏輯 database，理由是 migration 不得互相波及。Trace 分割表依時間切分並定期 `DROP PARTITION` 釋放容量，保存天數由 Policy 設定而非程式邏輯決定。Postgres 佇列的吞吐上限約在每秒千級任務內；超過此上限、需要多服務獨立消費、或需要重播歷史事件時，才評估遷移至受管 Queue——因 Consumer 已要求冪等，遷移不改變呼叫語意。是否新增獨立的非同步工作流程引擎，取決於補償邏輯或人工介入流程的複雜度，見 [ADR-003](./ADR-003-run-orchestration-and-async-workflows.md)。
 
 ### 決策 8：控制平面與資料層容器化，自架於 Hetzner Cloud 單節點
 

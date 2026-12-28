@@ -392,7 +392,7 @@ selected AS (
     UNION
     SELECT ingest_seq FROM errors
 )
-SELECT trace_events.id, trace_events.workspace_id, trace_events.run_id, trace_events.seq, trace_events.occurred_at, trace_events.event_type, trace_events.source, trace_events.status, trace_events.payload, trace_events.payload_object_key, trace_events.event_id, trace_events.attempt, trace_events.schema_version, trace_events.masked, trace_events.masked_fields, trace_events.late, trace_events.ingest_seq, (SELECT count(*) > $1::int FROM tail) AS evaluation_truncated
+SELECT trace_events.id, trace_events.workspace_id, trace_events.run_id, trace_events.seq, trace_events.occurred_at, trace_events.event_type, trace_events.source, trace_events.status, trace_events.payload, trace_events.event_id, trace_events.attempt, trace_events.schema_version, trace_events.masked, trace_events.masked_fields, trace_events.late, trace_events.ingest_seq, (SELECT count(*) > $1::int FROM tail) AS evaluation_truncated
 FROM selected
 JOIN trace_events ON trace_events.ingest_seq = selected.ingest_seq
     AND trace_events.run_id = $2 AND trace_events.workspace_id = $3
@@ -419,7 +419,6 @@ type ListEvaluationTraceEventsRow struct {
 	Source              string
 	Status              *string
 	Payload             []byte
-	PayloadObjectKey    *string
 	EventID             pgtype.UUID
 	Attempt             int32
 	SchemaVersion       string
@@ -458,7 +457,6 @@ func (q *Queries) ListEvaluationTraceEvents(ctx context.Context, arg ListEvaluat
 			&i.Source,
 			&i.Status,
 			&i.Payload,
-			&i.PayloadObjectKey,
 			&i.EventID,
 			&i.Attempt,
 			&i.SchemaVersion,
@@ -479,7 +477,7 @@ func (q *Queries) ListEvaluationTraceEvents(ctx context.Context, arg ListEvaluat
 }
 
 const listTraceEventsAfter = `-- name: ListTraceEventsAfter :many
-SELECT id, workspace_id, run_id, seq, occurred_at, event_type, source, status, payload, payload_object_key, event_id, attempt, schema_version, masked, masked_fields, late, ingest_seq FROM trace_events
+SELECT id, workspace_id, run_id, seq, occurred_at, event_type, source, status, payload, event_id, attempt, schema_version, masked, masked_fields, late, ingest_seq FROM trace_events
 WHERE run_id = $1 AND workspace_id = $2
   AND ingest_seq > $3
 ORDER BY ingest_seq
@@ -517,7 +515,6 @@ func (q *Queries) ListTraceEventsAfter(ctx context.Context, arg ListTraceEventsA
 			&i.Source,
 			&i.Status,
 			&i.Payload,
-			&i.PayloadObjectKey,
 			&i.EventID,
 			&i.Attempt,
 			&i.SchemaVersion,

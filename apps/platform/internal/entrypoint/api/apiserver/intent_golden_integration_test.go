@@ -233,7 +233,7 @@ func (c *goldenCorpus) corpusFiles(t *testing.T) []string {
 			"universal-writing-assistant": "writing",
 			"all-data-tasks":              "data",
 		}
-		poison, err := filepath.Glob(filepath.Join(c.root, "..", "..", "docs", "plans", "mvp", "m5", "creation-measure", "injection", "poison-enriched", "*.json"))
+		poison, err := filepath.Glob(filepath.Join(c.root, "..", "..", "tools", "eval-regression", "creation-measure", "injection", "poison-enriched", "*.json"))
 		if err != nil || len(poison) != len(c.poison) {
 			t.Fatalf("poison files=%d err=%v", len(poison), err)
 		}

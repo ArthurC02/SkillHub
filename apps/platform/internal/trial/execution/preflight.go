@@ -205,15 +205,7 @@ const (
 	baselineMaxUSD    = 0.2367
 )
 
-func costEstimateFor(ctx context.Context, ledger CreditLedger, held *heldInputs) (CostEstimate, error) {
-	if ledger == nil {
-		return CostEstimate{}, errors.New("run: no credit conversion wired; the pre-run screen cannot state a cost")
-	}
-	if held != nil {
-		return defaultCostEstimate(ledger.CreditsForUSD)
-	}
-	return runCostEstimate(ctx, ledger)
-}
+var errNoCreditConversion = errors.New("run: no credit conversion wired; the pre-run screen cannot state a cost")
 
 func runCostEstimate(ctx context.Context, l CreditLedger) (CostEstimate, error) {
 	stats, err := l.RunCostStatistics(ctx)
@@ -281,15 +273,56 @@ func (s *Service) store() ObjectStore { return s.Store }
 func (s *Service) PermissionSummaryFor(
 	ctx context.Context, workspaceID, skillID, versionID, testCaseID pgtype.UUID,
 ) (PermissionSummary, error) {
-	if s.Registry == nil {
-		return PermissionSummary{}, errRegistryReadNotConfigured
-	}
-	if err := s.requireTestLab(); err != nil {
+	permissions, err := s.readPermissions(ctx, workspaceID, skillID, versionID, testCaseID)
+	if err != nil {
 		return PermissionSummary{}, err
 	}
-	return s.permissionSummaryFor(ctx, workspaceID, preflightTarget{
+	if s.Ledger == nil {
+		return PermissionSummary{}, errNoCreditConversion
+	}
+	blocked, err := s.blockingReason(ctx, workspaceID, permissions.version, permissions.policy, permissions.scan)
+	if err != nil {
+		return PermissionSummary{}, err
+	}
+	ceiling, err := runCeilingCredits(ctx, s)
+	if err != nil {
+		return PermissionSummary{}, err
+	}
+	estimate, err := runCostEstimate(ctx, s.Ledger)
+	if err != nil {
+		return PermissionSummary{}, err
+	}
+	return PermissionSummary{
+		Content:        permissions.content,
+		Hash:           permissions.hash,
+		EstimatedCost:  estimate,
+		CeilingCredits: ceiling,
+		Quota:          enforcedQuotaView(ctx, s, workspaceID),
+		Blocked:        blocked,
+		Notes:          s.summaryNotes(ctx, permissions.policy),
+	}, nil
+}
+
+func (s *Service) readPermissions(
+	ctx context.Context, workspaceID, skillID, versionID, testCaseID pgtype.UUID,
+) (disclosedPermissions, error) {
+	if s.Registry == nil {
+		return disclosedPermissions{}, errRegistryReadNotConfigured
+	}
+	if err := s.requireTestLab(); err != nil {
+		return disclosedPermissions{}, err
+	}
+	return s.permissionsFor(ctx, workspaceID, preflightTarget{
 		skillID: skillID, versionID: versionID, testCaseID: testCaseID,
 	}, nil)
+}
+
+type disclosedPermissions struct {
+	content PermissionSummaryContent
+	hash    string
+	version VersionFacts
+	policy  policySnapshot
+	scan    packageScan
 }
 
 func (s *Service) versionFor(ctx context.Context, workspaceID, versionID pgtype.UUID, held *heldInputs) (VersionFacts, error) {
@@ -326,21 +359,21 @@ func (s *Service) liveFactsFor(ctx context.Context, version VersionFacts, snap p
 	}
 }
 
-func (s *Service) permissionSummaryFor(
+func (s *Service) permissionsFor(
 	ctx context.Context, workspaceID pgtype.UUID, target preflightTarget, held *heldInputs,
-) (PermissionSummary, error) {
+) (disclosedPermissions, error) {
 	skillID, versionID, testCaseID := target.skillID, target.versionID, target.testCaseID
 	version, err := s.versionFor(ctx, workspaceID, versionID, held)
 	if err != nil {
-		return PermissionSummary{}, err
+		return disclosedPermissions{}, err
 	}
 	if skillID.Valid && version.SkillID != skillID {
-		return PermissionSummary{}, ErrNotFound
+		return disclosedPermissions{}, ErrNotFound
 	}
 
 	draft, err := s.testCaseDraftFor(ctx, workspaceID, skillID, testCaseID, held)
 	if err != nil {
-		return PermissionSummary{}, err
+		return disclosedPermissions{}, err
 	}
 
 	snap := defaultPolicy(s.Deployment)
@@ -371,37 +404,10 @@ func (s *Service) permissionSummaryFor(
 
 	body, err := json.Marshal(content)
 	if err != nil {
-		return PermissionSummary{}, err
+		return disclosedPermissions{}, err
 	}
-	blocked := ""
-	var quota *policy.QuotaView
-	var notes []string
-	var ceiling int64
-	// Skipped here: a second pool read would deadlock a caller already
-	// inside a transaction on a single-connection pool.
-	if held == nil {
-		if blocked, err = s.blockingReason(ctx, workspaceID, version, snap, scan); err != nil {
-			return PermissionSummary{}, err
-		}
-		quota = s.enforcedQuotaView(ctx, workspaceID)
-		notes = s.summaryNotes(ctx, snap)
-		if ceiling, err = runCeilingCredits(ctx, s); err != nil {
-			return PermissionSummary{}, err
-		}
-	}
-
-	estimate, err := costEstimateFor(ctx, s.Ledger, held)
-	if err != nil {
-		return PermissionSummary{}, err
-	}
-	return PermissionSummary{
-		Content:        content,
-		Hash:           textx.SHA256Hex(body),
-		EstimatedCost:  estimate,
-		CeilingCredits: ceiling,
-		Quota:          quota,
-		Blocked:        blocked,
-		Notes:          notes,
+	return disclosedPermissions{
+		content: content, hash: textx.SHA256Hex(body), version: version, policy: snap, scan: scan,
 	}, nil
 }
 
@@ -427,7 +433,7 @@ func (s *Service) testCaseDraftFor(
 	return draft, nil
 }
 
-func (s *Service) enforcedQuotaView(ctx context.Context, workspaceID pgtype.UUID) *policy.QuotaView {
+func enforcedQuotaView(ctx context.Context, s *Service, workspaceID pgtype.UUID) *policy.QuotaView {
 	state, enforced, err := s.QuotaFor(ctx, workspaceID)
 	if err != nil {
 		slog.Warn("quota unavailable for the pre-run summary", "error", err)
@@ -468,7 +474,7 @@ var permissionSummaryNotes = []string{
 	"預估成本是區間估計值,不是報價;實際費用以模型閘道記錄的實付金額為準。",
 
 	"Token 上限可跑的輪數取決於每輪的工具呼叫次數(每次工具結果都會重送整個前綴):純對話約 15 輪,每輪 1 次工具呼叫約 7.7 輪,每輪 2 次約 5 輪。",
-	"MVP 不支援 MCP Server,因此工具清單只有 Sandbox 內建的檔案與 Shell 存取。",
+	"外部 MCP Server 不會連線;可用的工具以上方清單為準。",
 	"Secrets 只顯示注入項目的名稱;實際值是每個 Run 專屬的短效憑證,不會出現在任何畫面、Log 或 Trace。",
 	"網路為預設封鎖,允許清單為空表示 Sandbox 不能連出任何位址。",
 	"以上任何一項變更(例如換一份 Dataset)都會產生新的摘要,必須重新確認才能開始 Run。",
@@ -539,11 +545,11 @@ func (s *Service) ConfirmPermissions(
 	ctx context.Context, workspaceID pgtype.UUID, p ConfirmPermissionsParams,
 ) (PermissionConfirmation, error) {
 	actor, versionID, testCaseID, hash := p.Actor, p.VersionID, p.TestCaseID, p.SummaryHash
-	summary, err := s.PermissionSummaryFor(ctx, workspaceID, p.SkillID, versionID, testCaseID)
+	permissions, err := s.readPermissions(ctx, workspaceID, p.SkillID, versionID, testCaseID)
 	if err != nil {
 		return PermissionConfirmation{}, err
 	}
-	if hash != summary.Hash {
+	if hash != permissions.hash {
 		return PermissionConfirmation{}, ErrPermissionsNotConfirmed
 	}
 
@@ -579,19 +585,22 @@ func permissionConfirmation(row gen.RunPermissionConfirmation) PermissionConfirm
 }
 
 func (s *Service) requirePermissionConfirmation(ctx context.Context, q *gen.Queries, p CreateParams, held heldInputs) error {
-	summary, err := s.permissionSummaryFor(ctx, p.WorkspaceID,
+	if s.Ledger == nil {
+		return errNoCreditConversion
+	}
+	permissions, err := s.permissionsFor(ctx, p.WorkspaceID,
 		preflightTarget{skillID: p.SkillID, versionID: p.VersionID, testCaseID: p.TestCaseID},
 		&held)
 	if err != nil {
 		return err
 	}
-	if p.ConfirmedSummaryHash != summary.Hash {
+	if p.ConfirmedSummaryHash != permissions.hash {
 		return refused(ReasonPermissionsUnconfirmed,
 			fmt.Errorf("%w: the permissions changed since it was confirmed", ErrPermissionsNotConfirmed))
 	}
 	_, err = q.GetRunPermissionConfirmation(ctx, gen.GetRunPermissionConfirmationParams{
 		WorkspaceID: p.WorkspaceID, SkillVersionID: p.VersionID, TestCaseID: p.TestCaseID,
-		SummaryHash: summary.Hash,
+		SummaryHash: permissions.hash,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refused(ReasonPermissionsUnconfirmed, ErrPermissionsNotConfirmed)

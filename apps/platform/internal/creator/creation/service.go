@@ -5,18 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation/webfetch"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
 	limits "github.com/ArthurC02/skillhub/apps/platform/internal/shared/contractlimits/gen"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"log/slog"
-	"math"
-	"time"
 )
 
 var (
@@ -251,15 +253,18 @@ type Snapshot struct {
 	ModelChanged *ModelChange `json:"model_changed,omitempty"`
 }
 type envelope struct {
-	Snapshot        Snapshot    `json:"snapshot"`
-	Limits          Limits      `json:"limits"`
-	StartHash       string      `json:"start_hash"`
-	Deadline        time.Time   `json:"deadline"`
-	ActiveReceipt   pgtype.UUID `json:"active_receipt"`
-	ActiveDeadline  time.Time   `json:"active_deadline"`
-	ExistingSkillID string      `json:"existing_skill_id,omitempty"`
-	PreviousDraft   *Draft      `json:"previous_draft,omitempty"`
-	BriefRetries    int         `json:"brief_retries,omitempty"`
+	Snapshot          Snapshot    `json:"snapshot"`
+	Limits            Limits      `json:"limits"`
+	StartHash         string      `json:"start_hash"`
+	Deadline          time.Time   `json:"deadline"`
+	ActiveReceipt     pgtype.UUID `json:"active_receipt"`
+	ActiveDeadline    time.Time   `json:"active_deadline"`
+	ExistingSkillID   string      `json:"existing_skill_id,omitempty"`
+	PreviousDraft     *Draft      `json:"previous_draft,omitempty"`
+	BriefRetries      int         `json:"brief_retries,omitempty"`
+	SourceCheckedHash string      `json:"source_checked_hash,omitempty"`
+	sourceMessages    []Message
+	traceModel        *TraceModelCall
 }
 type View struct {
 	ID        string    `json:"id"`
@@ -323,9 +328,6 @@ func digest(v any) string {
 	b, _ := json.Marshal(v)
 	return textx.SHA256Hex(b)
 }
-func UUID(id pgtype.UUID) string {
-	return pgconv.UUIDString(id)
-}
 func ParseID(v string) (pgtype.UUID, error) {
 	var id pgtype.UUID
 	err := id.Scan(v)
@@ -337,11 +339,12 @@ func ParseID(v string) (pgtype.UUID, error) {
 func decode(row gen.CreationSession) (envelope, error) {
 	var e envelope
 	err := json.Unmarshal(row.Snapshot, &e)
+	e.Snapshot.Messages = withoutFetchedText(e.Snapshot.Messages)
 	return e, err
 }
 func view(row gen.CreationSession) (View, error) {
 	e, err := decode(row)
-	return View{UUID(row.ID), row.Revision, row.State, e.Snapshot, row.CreatedAt.Time, row.UpdatedAt.Time, row.ExpiresAt.Time, e.Deadline}, err
+	return View{pgconv.UUIDString(row.ID), row.Revision, row.State, e.Snapshot, row.CreatedAt.Time, row.UpdatedAt.Time, row.ExpiresAt.Time, e.Deadline}, err
 }
 func expired(at pgtype.Timestamptz) bool { return !at.Time.After(time.Now()) }
 func live(row gen.CreationSession) bool  { return !expired(row.ExpiresAt) }
@@ -378,7 +381,7 @@ func (s *Service) List(ctx context.Context, ws identity.Workspace) ([]View, erro
 func (s *Service) ListForVersion(ctx context.Context, ws identity.Workspace, versionID pgtype.UUID) ([]View, error) {
 	rows, err := gen.New(s.Pool).ListCreationSessionsForVersion(ctx, gen.ListCreationSessionsForVersionParams{
 		WorkspaceID: ws.ID,
-		VersionID:   UUID(versionID),
+		VersionID:   pgconv.UUIDString(versionID),
 		PageSize:    versionSessionPageSize,
 	})
 	if err != nil {
@@ -419,7 +422,11 @@ func (s *Service) advance(ctx context.Context, tx pgx.Tx, row gen.CreationSessio
 	if err != nil {
 		return r, err
 	}
-	err = q.AppendCreationEvent(ctx, gen.AppendCreationEventParams{SessionID: r.ID, WorkspaceID: r.WorkspaceID, Revision: r.Revision, EventType: event, State: string(state)})
+	details, err := traceDetails(e)
+	if err != nil {
+		return r, err
+	}
+	err = q.AppendCreationEvent(ctx, gen.AppendCreationEventParams{SessionID: r.ID, WorkspaceID: r.WorkspaceID, Revision: r.Revision, EventType: event, State: string(state), TraceDetails: details})
 	if err == nil && state.HasEnded() {
 		s.summarizeSession(ctx, tx, r.ID)
 	}

@@ -58,7 +58,7 @@ def test_generates_a_skill_and_reports_its_own_provenance(capture):
 
     assert body["skill"]["name"] == "scanned-invoice-table"
     assert body["model"] == "skillhub-generate"
-    assert body["prompt_version"] == "generate-skill/v7"
+    assert body["prompt_version"] == "generate-skill/v9"
     assert body["usage"]["cost_usd"] == pytest.approx(0.0055)
     assert calls[0]["max_tokens"] == 16000
 
@@ -271,7 +271,7 @@ def test_four_references_is_422(capture):
 def test_prompt_version_reported_is_v4(capture):
     capture(json.dumps(GOOD_SKILL))
     body = client.post("/v1/generate-skill", json={"task_description": TASK}).json()
-    assert body["prompt_version"] == "generate-skill/v7"
+    assert body["prompt_version"] == "generate-skill/v9"
 
 
 def test_a_short_caption_beside_a_diagram_is_accepted(capture):

@@ -4,6 +4,8 @@
 the Go standard library so the diagnostic tool does not need its own dependency
 bootstrap.
 
+修改本工具後，在 `tools/devctl` 執行 `go test -count=1 ./...`、`go vet ./...`、`golangci-lint run` 與 `golangci-lint fmt --diff`；CI 的工具模組使用相同的驗證入口。
+
 From the repository root:
 
 - `go -C tools/devctl run . doctor` checks required native tools without printing
@@ -32,6 +34,8 @@ Taskfile wraps the same commands for normal use. The direct Go form is the
 fallback on a new machine where Task is not installed yet. Generator versions
 come from `tools/toolchain.yaml`; do not create a parallel shell or CI
 implementation.
+
+`go -C tools/devctl run . gateway-search-proof` 需要 Docker，不花錢：建置部署用的閘道與 PostgreSQL 映像，在獨立內部網路以本機替身證明平台核發的每一把金鑰都不能搜尋，結束時只清除自己建立的資源。
 
 The SQL scope's sources and its committed output are listed once, in the
 generation-ownership table in `docs/development/automation.md` ("生成來源與所有權").

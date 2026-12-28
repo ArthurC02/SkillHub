@@ -101,7 +101,7 @@ Judge 回歸不需要重跑 Sandbox。先確認 45 個原始 Run ID 與標註出
 
 ### 4.2.3 互動創作的獨立本機驗收
 
-互動創作不只依賴 LLM 健康檢查。僅在不對封測使用者曝光的獨立本機驗收環境，設定 `GENERATE_SKILL_EXPOSED=on` 與 `CREATION_EXPOSED=on`；兩者都以字串 `on` 為開啟值，`1` 不會開啟。`CREATION_LIMITS_JSON` 使用 `.env.example` 的完整欄位，API 與 Worker 必須一致。登入後先確認 `/me` 包含 `creation_skill`，再讀取 `/creation-sessions/limits`；入口未掛載的 404 不等於會話服務無法連線。
+互動創作不只依賴 LLM 健康檢查。僅在不對一般使用者曝光的獨立本機驗收環境，設定 `GENERATE_SKILL_EXPOSED=on` 與 `CREATION_EXPOSED=on`；兩者都以字串 `on` 為開啟值，`1` 不會開啟。`CREATION_LIMITS_JSON` 使用 `.env.example` 的完整欄位，API 與 Worker 必須一致。登入後先確認 `/me` 包含 `creation_skill`，再讀取 `/creation-sessions/limits`；入口未掛載的 404 不等於會話服務無法連線。
 
 完整開發模式還需要 `CREATION_WORKER_INTERNAL_ADDR`、`CREATION_WORKER_INTERNAL_URL` 與相同的 `CREATION_WORKER_INTERNAL_TOKEN`，讓 API 能送出暫態創作工作。淨測試模式的 Worker 已在 API 行程內，不另起第二個 Worker。它的 PGlite 只有單一連線，物件儲存只在記憶體中：不可把它接到另一套部署的既有資料庫、不可另啟 API 共用同一個 carrier，也不能把重啟後遺失的套件誤判為掃描失敗。使用 launcher 建立完整的測試資料與物件生命週期。
 

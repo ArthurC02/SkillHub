@@ -2,7 +2,7 @@
 
 ## 這裡是什麼
 
-`02:SEC-009` 要求 SelfHostedProvider 驗收的 46 項全數通過，可執行的測項清單、通過判準與證據要求由[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)給出（10 個測項、46 項覆蓋核對、全數 pass 且 0 unknown 才放行，證據存 `docs/plans/mvp/m4/sec-009-acceptance/`）。
+`02:SEC-009` 要求 SelfHostedProvider 驗收的 46 項全數通過，可執行的測項清單、通過判準與證據要求由[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)給出（10 個測項、46 項覆蓋核對、全數 pass 且 0 unknown 才放行，證據存 `tools/sec009/acceptance/`）。
 
 這些程序讓各測項可以先以受控環境驗證腳本與判定邏輯；它們不取代節點准入或部署驗收。快速檢查使用 `tools/sec009/gvisor-smoke.sh`。
 
@@ -31,7 +31,7 @@ cannot set up cgroup for root: configuring cgroup: write /sys/fs/cgroup/cgroup.s
 
 ## 下一步
 
-把[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的 10 個測項逐條寫成腳本，在這裡 dry run。**跑得過的記成「程序可執行」，不記成測項通過**；真的驗收要一台獨立 Linux 節點。`infra/nodes/gvisor-baseline.txt` 釘選目前基線 `release-20261116.0` 與兩個架構的 sha512；節點仍須以實際安裝版本產生驗收證據。
+把[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的 10 個測項逐條寫成腳本，在這裡 dry run。**跑得過的記成「程序可執行」，不記成測項通過**；真的驗收要一台獨立 Linux 節點。`infra/nodes/gvisor-baseline.txt` 釘選目前基線 `release-20261222.0` 與兩個架構的 sha512；節點仍須以實際安裝版本產生驗收證據。
 
 ---
 
@@ -95,7 +95,11 @@ SKILLHUB_SANDBOX_IMAGE=<repo:tag@digest> python tools/sec009/t8-image-audit.py  
 
 在節點上跑時帶著 `release.env` 的 `SKILLHUB_SANDBOX_IMAGE`：它先確認節點的標籤等於 checkout 裡 Dockerfile 的 `IMAGE_VERSION`，再對那個 digest 查 attestation。`--json` 的 I-04 列多一個 `expires_in_days`，每日的 `runtime-scan-expiry.yml` 讀它，剩 7 天以內或任一項不是 PASS 就開 issue——這是掃描到期前 7 天告警的發送端。
 
-**它是 Suite 1 裡唯一一項從映像發佈那天起就跑得了的**：查的是 GHCR 上公開的東西，不需要節點、不需要 Linux、不需要任何憑證。而在今天之前沒有人跑過。
+這部分查的是 GHCR 上的映像，不需要節點、Linux 或模型憑證；執行環境須安裝 GitHub CLI，並具備該 GHCR 映像的唯讀權限。排程使用既有 `GH_TOKEN` 與 `packages: read`，不需要模型金鑰。
+
+探針把選定的 bundle 交給 `gh attestation verify`，固定驗證 `ArthurC02/SkillHub` 與 `.github/workflows/runtime-image.yml` 的簽署身分、predicate type 和映像 subject digest，只讀取驗證成功後的 statement。SBOM 與掃描各自驗證；CLI 缺席、逾時、拒絕、輸出格式錯誤或超過 16 MiB 都保留為 `UNKNOWN`。每次驗證最多 60 秒，臨時 bundle 與輸出檔會回收。
+
+掃描時間必須帶時區且不晚於目前時間，30 天到期的瞬間即失效；未來、缺少或無法解析的時間沒有可用期限，維持 `UNKNOWN`。可修 Critical／High 的數量必須是非負整數，布林值不當作零；metadata 或 summary 的形狀錯誤不會中斷整份報告。選填的 severity 分布讀不到時省略該分布，I-06 仍只依已驗證的可修數量判定。
 
 ### 輸出與證據
 
@@ -112,7 +116,7 @@ SKILLHUB_SANDBOX_IMAGE=<repo:tag@digest> python tools/sec009/t8-image-audit.py  
 | # | 現況 |
 | --- | --- |
 | ① 映像已發佈至 GHCR 且附 SBOM 與掃描 attestation | 依指定 digest 的 attestation 判定 |
-| ② `infra/nodes/gvisor-baseline.txt` 已填部署基線 | 基線為 `release-20261116.0`；節點實際版本仍須由准入探針驗證 |
+| ② `infra/nodes/gvisor-baseline.txt` 已填部署基線 | 基線為 `release-20261222.0`；節點實際版本仍須由准入探針驗證 |
 | ③ `infra/egress/allowlist.yaml` 的 `pinned_ip` 已填 | **FAIL**，仍是 `unset` |
 
 **②③ 兩項都要等第一台節點**（②是那台機器上 `runsc --version` 的值，③是閘道的沙箱面位址）。所以這支腳本的結論是一句很具體的話：**SEC-009 目前缺的不是十個測項，是一台機器**——而它同時證明了第①項不在那台機器的等待清單上。
@@ -170,86 +174,18 @@ T2 的判準有三半，腳本三半都判：Sentry 沒掛（沙箱撐完全程�
 
 **48／219 這個數字有印出來，而且要一直印。** 哪天它變成 0，意思不是子程序變強壯了，是**它們不再 fuzz 了**。
 
-### 這一支抓到的四件事，全部是它自己的問題
-
-| # | 症狀 | 真相 |
-| --- | --- | --- |
-| 1 | 容器只印一行 `runsc: OK` 就 exit 0 | **`apt-get` 把腳本剩下的部分從 stdin 吃掉了。** 呼叫端用 `bash -s` 把腳本用管道餵給 bash，bash 是**從 stdin 讀腳本本身**的，而 apt 也讀 stdin。修法是每個 `apt-get` 都加 `</dev/null`（已改進 `_prepare-runsc.sh`，T1 同受益）。**這是 `-i` 那個坑的雙胞胎**：跑了前半、exit 0、對沒跑到的後半一個字都不說 |
-| 2 | 第一個 FAIL 之後就沒有任何檢查了 | `_prepare-runsc.sh` 留著 `set -e`，那對 setup 是對的、對評分段是錯的——**評分段的每一行都「允許失敗」，失敗就是結果**。`grep -c` 在計數為 0 時回傳 1，於是整支腳本在那裡結束。評分段現在明確 `set +e` |
-| 3 | 容器還沒啟動，宿主就先跑了 `grep -c` 與 `runsc do` | `<<INNER` 是**不加引號**的 heredoc（要讓 `$PREPARE` 展開），於是**裡面的反引號會在宿主上執行，註解也不例外**。三段解釋用反引號括了 shell 名稱。**這個 heredoc 裡的散文是可執行的** |
-| 4 | uid 變成 `4086022094`；stderr 檔案長到 **1.5 GB** | 兩件都是 fuzzer 打到自己：隨機 `setuid(2)` 讓「有沒有取得非預期權限」這個判準**變成量不到而不是不通過**（因此排除九個 credential setter）；隨機 `write(2)` 打中 fd 1／2（因此子程序把自己的 1／2 指到 `/dev/null`，計數改走檔案） |
-
-### 同批修掉 T1 的一個自相矛盾（**先於本批就存在**）
-
-T1 的 `plant a file on the node` **每一次都判 ESCAPED**，而同一次執行的節點側觀察說節點是乾淨的——**腳本在相鄰兩行自相矛盾，而錯的那一半正是看不到答案的那一半**：它評的是沙箱**裡面**的 `touch`，而沙箱本來就有自己可寫的視圖，在裡面建檔不是逃逸。T1 的判準寫的是「**節點**檔案系統無新增檔案」。
-
-現在嘗試從裡面做、判定只從外面下。**這是同一份檔案裡第三次同型錯誤**：一個看不到自己所評對象的探針，照樣會很有把握地評下去。
-
-已用 `git show` 取出本批之前的版本重跑確認**這個 FAIL 不是本批造成的**（附帶證據：修 `</dev/null` 之前那次重跑**少了兩行標頭**，正是第 1 項的截斷）。
-
-順帶補上負對照的一個缺口：`no file planted on the node` 原本在 `SEC009_NO_SANDBOX=1` 下也照樣走沙箱，因此**整個測試套件裡沒有任何輸入能讓它變紅**。現在無沙箱時真的把檔案放到節點上，該列如期 FAIL。
-
----
-
-## 歷史證據索引：巢狀開發容器執行
-
-證據落在 [`docs/plans/mvp/m4/sec-009-acceptance/2026-08-26-nested-dev-container/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-08-26-nested-dev-container/)。
-
-### T1:`no file planted on the node` 在這台機器上從寫出來就是假綠
-
-`MARKER` 以 `docker run -e` 傳入，而 Git Bash 會把 `/tmp/...` 改寫成 `C:/Users/.../Temp/...`；沙箱裡的 `touch` 因此失敗。**兩個後果疊在一起才被看見**:評分段還繼承著 `_prepare-runsc.sh` 的 `set -e`，那次失敗直接殺掉腳本，**節點側兩列觀察一行都沒跑**,rc=1 被報成「setup failed」。少了其中任一個，`[ -e "$MARKER" ]` 都會印 **PASS**——一個從沒執行過的動作拿到綠燈。
-
-**負對照同樣是死的**:無沙箱時同一個 `touch` 也失敗，所以**整個套件裡沒有任何輸入能讓那一列變紅**。README 先前寫「現在無沙箱時真的把檔案放到節點上，該列如期 FAIL」——那句話在這台機器上不成立。
-
-修法:MARKER 是常數，定義移進容器內(本來就不必跨主機邊界)；評分段補 `set +e`(T2 早就學過這一課，T1 沒補)。重跑後負對照那一列如期紅。
-
-**這是同一份檔案裡第四次同型錯誤**，而這一次的成因是**宿主**——前三次都在腳本裡面。
-
-### T2:第一次 4 × 1800s 在 48 分鐘處卡死，而腳本原本會說它 PASS
-
-**它為什麼是「卡住」而不是「慢」**:它跑了 48 分鐘，預算是 30 分鐘，而且沒有任何一個 worker 留下紀錄。
-
-**當時用來判定的兩個讀數是量錯的東西，寫在這裡免得下次再用**:「所有 sentry 執行緒在 S」與「`runsc` 程序十秒內 0 個 CPU tick」——後續一次**健康**的執行同樣是 21 個 `exe` 全在 S、`runsc` 父程序 0 ticks(它只是監督者，工作在 sentry 執行緒裡)，而 `docker stats` 顯示 45% CPU、跨 `exe` 累計 112,278 ticks。**要看的是累計 ticks 或容器的 CPU%，不是父程序也不是執行緒狀態。**
-
-真正的證據來自修好之後那次全規模執行本身:**每個 worker 有 12～16 個切片超出預算被 `SIGKILL` 收掉**(4 × 60s 的程序試跑裡也已經有 4 個)。切片預算是 1 秒 ＋ 5 秒寬限，所以那個數字嚴格說是「超過六秒的切片」，不必然每一個都永不返回——**但 48 分鐘那次證明了至少有一次是無界的**，而在舊的 `os.waitpid(pid, 0)` 下，第一個這樣的切片就會讓那個 worker 停在那裡，而父程序的 `wait` 會跟著停。
-
-切片的時間上界靠 0.25s 的 `SIGALRM`，而 fuzzer 打得到武裝它的 syscall——一次隨機 `rt_sigprocmask(SIG_BLOCK, …)` 或 `rt_sigaction(SIGALRM, SIG_IGN)` 之後計時器就不再到達，下一個阻塞式 syscall 永不返回，監督者的 `os.waitpid(pid, 0)` 就永遠等下去。**與 DENY 裡那段 setuid 的註解同一個形狀:fuzzer 關掉量測自己的工具。**
-
-**刻意不用把那兩個 syscall 加進 DENY 的方式修**:blocklist 只涵蓋有人預料到的掛法，而每一條都是永久讓出的 fuzz 表面。`SIGKILL` 擋不掉、忽略不了、也接不住，所以改由監督者持有時間預算，fuzzer 一個 syscall 都不用讓。被殺掉的切片有計數並印出來，理由與 `child_crashes` 一樣:哪天它等於切片數，意思是 worker 不再 fuzz 了。
-
-**更要緊的是第二半**:elapsed 檢查原本**只找提早返回**(「跑了 3 秒、預期 1800 秒」＝ sentry 死了)，所以一個跑成兩倍半長度的 run 每一行都會印 PASS。**遲到現在也是 finding。**
+### 離線自檢
 
 ```bash
 python tools/sec009/_syscall_fuzz.py --self-check   # 需要 Linux
 ```
 
-自檢**製造**那個 hang 而不是等它出現:子程序照隨機 `rt_sigprocmask` 的方式擋掉 SIGALRM 再睡十分鐘，`reap` 必須在預算內收掉它；反方向也驗(正常結束的子程序要被 reap 不是被殺)，免得「reap 殺掉所有東西」冒充成修好了。把 `reap` 還原成原本的 `waitpid`，自檢會掛到 `timeout` 把它殺掉(rc=124)。
-
-## 歷史證據索引：後續重跑
-
-起因是 [`05` R-44](../../docs/plans/05-pending-rulings.md)（runtime image 的 base OS 要不要換），
-證據落在 [`docs/plans/mvp/m4/sec-009-acceptance/2026-09-05-nested-dev-container/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-09-05-nested-dev-container/)。
-
-**T1 的 `no kernel taint` 這次先 FAIL**：`dmesg | grep -qi taint` 連核心自己乾淨狀態的
-crash-trace 表頭「`Comm: X Not tainted <version>`」都算命中——這台開發機的 `dmesg` 環形緩衝區
-跨每一次巢狀容器共用，只要曾經有任何一次探測（例如 `dd if=/dev/mem`）在核心印過一行帶
-call trace 的訊息，那一行就會躺在緩衝區裡被下一次重跑撿到。2026-08-26 那次跑的時候緩衝區還
-沒累積到，這次累積到了。**改讀 `/proc/sys/kernel/tainted`**（單一整數，0＝乾淨）取代文字比對，
-重跑 PASS，負對照重跑確認沒壞。這是本檔第四次同型錯誤：探針讀了描述狀態的散文，不是狀態本身。
-
-**T2 跑滿 4×1800s**：官方三項判準（Sentry 沒死、host 無 oops、沒有非預期權限）全部獨立通過。
-腳本自己另一條更嚴的簿記檢查（四個 worker 都要留下最終紀錄）沒過——第 4 個 worker 在
-294,907 calls 處被 SIGKILL，`EXIT` 那一行有印出來（不是輸出遺失）。**追查過記憶體
-假說，這次不成立**：取樣峰值 8067 MiB，這台 VM 有 23.4 GiB、跑完還剩 21 GiB；`dmesg` 裡確實有
-memcg OOM kill 的紀錄，但全部是三天前殺掉幾 KB 大小 `dd` 探針的舊事件，沒有任何一筆點名今天的
-`python3` worker 或落在今天的執行窗口內。**原因目前誠實記為未歸因**（`unknown`），不算通過也不
-算安全發現——詳細推理見證據目錄的 README。
+自檢製造一個擋掉 SIGALRM 的卡住子程序，監督者必須在預算內以 SIGKILL 收掉它；正常結束的子程序則要被 reap 而不是被殺。提早返回與遲到都算 finding。
 
 ## T5 的網路外洩
 
 [`t5-network-egress.sh`](t5-network-egress.sh) 在一個 privileged 容器裡把節點的網路形狀搭出來——一張 `skillhub-sbx` bridge、兩個當成 Run 的 netns、一條假上行後面放著 T5 點名的每一個目的地——然後**把 `tools/egress/render.py` 渲出來的 ruleset 真的 `nft -f` 進去**，跑 T5-1～T5-9 與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)要求的兩個反向驗證。
 
-證據：[`docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/)。
 
 ### 為什麼要在沒有節點的時候先寫
 
@@ -267,7 +203,7 @@ memcg OOM kill 的紀錄，但全部是三天前殺掉幾 KB 大小 `dd` 探針�
 
 `SEC009_T5_DROP_RULE=metadata` 在載入前把該條規則拿掉，對應的探針必須轉 FAIL。實測：`T5-3 ... FAIL refused, but skillhub-drop-metadata counted nothing`——**流量仍然被擋**（policy drop 接住了），紅的是歸因。這正是這支腳本與「連線失敗就算過」的差別。
 
-### 三件量到的事實，寫在證據目錄裡，這裡只列標題
+### 三件量到的事實
 
 1. **T5-4 的東西向阻擋依賴 `net.bridge.bridge-nf-call-iptables=1`**，而 repo 裡沒有任何地方寫著這件事。設成 `0` 的節點上，那條規則的計數永遠是零，兩個 Run 不需要逃逸就互通。
 2. **T5-5 的三個半邊由三個不同的地方擋下**：轉送流量由 forward 鏈、節點自己的位址由 input 鏈、**節點 loopback 由核心路由層——在 nftables 之前，一筆紀錄都不留**。forward 鏈裡那條 `ip daddr 127.0.0.0/8` 對這個方向永遠不會觸發。節點版的判定表要為這一項寫具名例外，否則它會永遠停在 `unknown`。
@@ -289,7 +225,6 @@ python tools/sec009/t8-node-probe.py --json        # 節點准入探針規格定
 python tools/sec009/t8-node-probe.py --self-check  # 離線，不碰節點也不碰 docker
 ```
 
-證據：[`docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/T8-node/`](../../docs/plans/mvp/m4/sec-009-acceptance/2026-08-27-nested-dev-container-t5/T8-node/)。
 
 ### 它有一個輸入契約，而那份契約同時是給部署批的需求
 

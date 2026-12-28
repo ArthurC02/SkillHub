@@ -448,6 +448,8 @@ type CreationSessionEvent struct {
 	CreatedAt pgtype.Timestamptz
 	// The session's state after this revision was applied: queued, working, waiting_input, waiting_confirmation, draft_ready, candidate_ready, saved, cancelled, failed or needs_reupload, the same vocabulary as creation_sessions.state.
 	State *string
+	// Content-free owner observations at this revision; null means no retained detailed evidence, never a reconstructed snapshot.
+	TraceDetails []byte
 }
 
 // One row per user holding the current credit balance; the balance is the running total of the user's credit entries. Never deleted, not even by account purge.
@@ -668,8 +670,6 @@ type Evaluation struct {
 	CostUsd pgtype.Numeric
 	// gateway: the cost was reported by the model gateway. estimated: it was computed from token counts. Null exactly when cost_usd is null.
 	CostSource *string
-	// Always true: nothing sets it, and the gateway's per-key spend is the authoritative cost, so cost_usd is only what the judge call reported.
-	CostIsLowerBound bool
 	// When judging finished; null while it has not.
 	EvaluatedAt pgtype.Timestamptz
 	// When a newer evaluation of the same run replaced this one; null for the current evaluation, which is the only one a run may have.
@@ -1790,8 +1790,6 @@ type TraceEvent struct {
 	Status *string
 	// The event's content as JSON, with secrets masked.
 	Payload []byte
-	// Where the payload is stored in object storage when it was too large to keep in the row. NULL otherwise.
-	PayloadObjectKey *string
 	// The id the producer gave the event, so sending the same event twice stores it once.
 	EventID pgtype.UUID
 	// The run attempt, counting from 1, during which the event was emitted.

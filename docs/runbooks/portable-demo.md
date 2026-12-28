@@ -56,4 +56,3 @@ Return exactly BETA. Do not use tools or read files.
 
 ## 既有證據
 
-[下載 Demo 驗收報告](../plans/mvp/m6/report-packaging-demo-2026-09-25.md)保存真實授權拒絕、正式放行稽核、一般使用者 UI 操作、下載內容與 Workspace 拒絕證據。它不代表歷史種子全部已放行，也不取代正式部署驗收。

@@ -7,7 +7,7 @@ verified:
 sources:
   - resource: "apps/platform/internal/creator/creation/run_fetch_commands.go#L75-77"
     excerpt_sha256: "sha256:9f1c3b470804e0031ab34f87b7800cfa9e8e5b3e37dba9ad0f1ad526fadb7748"
-  - resource: "apps/platform/internal/creator/creation/command_test.go#L528-534"
+  - resource: "apps/platform/internal/creator/creation/command_test.go#L529-535"
     excerpt_sha256: "sha256:4679675058ef31f6307f1485cc9f1e28e4412f594950f7626c767dda622ada63"
 ---
 Raising the budget of a failed creation returns it to waiting for input; any other state is kept, and no step is queued.

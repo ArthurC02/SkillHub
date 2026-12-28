@@ -10,14 +10,10 @@ import (
 
 func writeRetention(t *testing.T, retention, env string) string {
 	t.Helper()
-	return writeRetentionFull(t, retention, manifestSQL, env, defaultWindowDoc)
+	return writeRetentionFull(t, retention, manifestSQL, env)
 }
 
-const participantPromise = "> - 使用行為事件：**180 天**\n"
-
-const defaultWindowDoc = "## 8. 附錄\n\n### 8.2 B 版：封閉測試（14 天，自己使用）\n\n內文。\n" + participantPromise
-
-func writeRetentionFull(t *testing.T, retention, sql, env, window string) string {
+func writeRetentionFull(t *testing.T, retention, sql, env string) string {
 	t.Helper()
 	root := t.TempDir()
 	write := func(rel, body string) {
@@ -33,7 +29,6 @@ func writeRetentionFull(t *testing.T, retention, sql, env, window string) string
 	write(runArtifactRetentionPackage+"/job_test.go", "package run\n\nimport \"time\"\n\nconst runArtifactRetention = time.Hour\n")
 	write("db/queries/runs.sql", sql)
 	write(envExampleDoc, env)
-	write(observationWindowDoc, window)
 	return root
 }
 
@@ -56,11 +51,11 @@ const allFloorsMet = "METRICS_ADDR=\n" +
 	"ANALYTICS_RETENTION=4320h\n" +
 	"RUN_QUOTA=off\n"
 
-func TestRetentionFloorAcceptsATreeWhereAllThreeFloorsAreMet(t *testing.T) {
+func TestRetentionFloorAcceptsATreeWhereBothFloorsAreMet(t *testing.T) {
 	t.Parallel()
 	root := writeRetention(t, retentionGo(ninetyDays), allFloorsMet)
 	if problems := retentionFloorProblems(root); len(problems) != 0 {
-		t.Fatalf("a tree meeting all three floors was rejected: %v", problems)
+		t.Fatalf("a tree meeting both floors was rejected: %v", problems)
 	}
 }
 
@@ -77,60 +72,34 @@ func TestRetentionFloorReadsTheConstantHoweverItsArithmeticIsWritten(t *testing.
 	}
 }
 
-func TestRetentionFloorSpeaksForEachOfTheThreeRules(t *testing.T) {
+func TestRetentionFloorSpeaksForEachOfTheTwoRules(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, retention, env, window, want string
+		name, retention, env, want string
 	}{{
-
 		name:      "rule 2: run artifact below the re-evaluation window",
 		retention: "30 * 24 * time.Hour",
 		env:       allFloorsMet,
 		want:      "rule 2 requires Run Artifact retention",
 	}, {
-
 		name:      "rule 2: one hour under the re-evaluation window",
 		retention: "2159 * time.Hour",
 		env:       allFloorsMet,
 		want:      "rule 2 requires Run Artifact retention",
 	}, {
-
-		name:      "rule 1: download retention below the observation window",
-		retention: ninetyDays,
-		env:       strings.Replace(allFloorsMet, "DOWNLOAD_ARTIFACT_RETENTION=720h", "DOWNLOAD_ARTIFACT_RETENTION=168h", 1),
-		want:      "rule 1 requires download retention",
-	}, {
-
-		name:      "rule 1: the study got longer and nothing else moved",
-		retention: ninetyDays,
-		env:       allFloorsMet,
-		window:    "### 8.2 B 版：封閉測試（60 天，自己使用）\n" + participantPromise,
-		want:      "rule 1 requires download retention",
-	}, {
 		name:      "rule 3: analytics below one complete funnel",
 		retention: ninetyDays,
 		env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=720h", 1),
-		window:    strings.Replace(defaultWindowDoc, "**180 天**", "**30 天**", 1),
 		want:      "rule 3 requires analytics retention",
 	}, {
-		name:      "the deployment keeps usage events longer than participants were told",
+		name:      "rule 3: one hour under the funnel floor",
 		retention: ninetyDays,
-		env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=4344h", 1),
-		want:      "must keep exactly what participants were told",
-	}, {
-		name:      "the deployment keeps usage events shorter than participants were told",
-		retention: ninetyDays,
-		env:       allFloorsMet,
-		window:    strings.Replace(defaultWindowDoc, "**180 天**", "**181 天**", 1),
-		want:      "must keep exactly what participants were told",
+		env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=4319h", 1),
+		want:      "rule 3 requires analytics retention",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			window := tc.window
-			if window == "" {
-				window = defaultWindowDoc
-			}
-			root := writeRetentionFull(t, retentionGo(tc.retention), manifestSQL, tc.env, window)
+			root := writeRetentionFull(t, retentionGo(tc.retention), manifestSQL, tc.env)
 			problems := retentionFloorProblems(root)
 			if len(problems) != 1 || !strings.Contains(problems[0], tc.want) {
 				t.Fatalf("want exactly one problem containing %q, got %v", tc.want, problems)
@@ -139,24 +108,19 @@ func TestRetentionFloorSpeaksForEachOfTheThreeRules(t *testing.T) {
 	}
 }
 
-func TestRetentionFloorIsAFloorAndNotAThreshold(t *testing.T) {
+func TestRetentionFloorAcceptsAnalyticsRetainedLongerThanTheFunnelFloor(t *testing.T) {
 	t.Parallel()
-	at := strings.Replace(allFloorsMet, "DOWNLOAD_ARTIFACT_RETENTION=720h", "DOWNLOAD_ARTIFACT_RETENTION=336h", 1)
-	root := writeRetention(t, retentionGo(ninetyDays), at)
+	longer := strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=4344h", 1)
+	root := writeRetention(t, retentionGo(ninetyDays), longer)
 	if problems := retentionFloorProblems(root); len(problems) != 0 {
-		t.Fatalf("exactly 14 days against a 14-day window was rejected: %v", problems)
-	}
-	under := strings.Replace(allFloorsMet, "DOWNLOAD_ARTIFACT_RETENTION=720h", "DOWNLOAD_ARTIFACT_RETENTION=335h", 1)
-	root = writeRetention(t, retentionGo(ninetyDays), under)
-	if problems := retentionFloorProblems(root); len(problems) != 1 {
-		t.Fatalf("one hour under the window was accepted: %v", problems)
+		t.Fatalf("analytics kept one day above the funnel floor was rejected: %v", problems)
 	}
 }
 
 var retentionFloorNinetyDaysGo = retentionGo(ninetyDays)
 
 type retentionFloorMissingSubjectCase struct {
-	name, retention, sql, env, window, want string
+	name, retention, sql, env, want string
 }
 
 func runRetentionFloorMissingSubjectCases(t *testing.T, cases []retentionFloorMissingSubjectCase) {
@@ -164,15 +128,11 @@ func runRetentionFloorMissingSubjectCases(t *testing.T, cases []retentionFloorMi
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			window := tc.window
-			if window == "" {
-				window = defaultWindowDoc
-			}
 			sql := tc.sql
 			if sql == "" {
 				sql = manifestSQL
 			}
-			problems := retentionFloorProblems(writeRetentionFull(t, tc.retention, sql, tc.env, window))
+			problems := retentionFloorProblems(writeRetentionFull(t, tc.retention, sql, tc.env))
 			if len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), tc.want) {
 				t.Fatalf("want a problem containing %q, got %v", tc.want, problems)
 			}
@@ -227,12 +187,6 @@ func TestRetentionFloorSaysSoWhenAnEnvFloorLosesItsSubject(t *testing.T) {
 			want:      "no longer assigns TRACE_RETENTION",
 		},
 		{
-			name:      "DOWNLOAD_ARTIFACT_RETENTION is gone",
-			retention: retentionFloorNinetyDaysGo,
-			env:       strings.Replace(allFloorsMet, "DOWNLOAD_ARTIFACT_RETENTION=720h\n", "", 1),
-			want:      "no longer assigns DOWNLOAD_ARTIFACT_RETENTION",
-		},
-		{
 			name:      "ANALYTICS_RETENTION is gone",
 			retention: retentionFloorNinetyDaysGo,
 			env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h\n", "", 1),
@@ -243,40 +197,6 @@ func TestRetentionFloorSaysSoWhenAnEnvFloorLosesItsSubject(t *testing.T) {
 			retention: retentionFloorNinetyDaysGo,
 			env:       allFloorsMet + "TRACE_RETENTION=1h\n",
 			want:      "cannot have two values",
-		},
-	})
-}
-
-func TestRetentionFloorSaysSoWhenTheObservationWindowLosesItsSubject(t *testing.T) {
-	t.Parallel()
-	runRetentionFloorMissingSubjectCases(t, []retentionFloorMissingSubjectCase{
-		{
-			name:      "the observation window heading is gone",
-			retention: retentionFloorNinetyDaysGo,
-			env:       allFloorsMet,
-			window:    "### 8.2 B 版\n\n長度搬到別處了。\n" + participantPromise,
-			want:      "lost half its subject",
-		},
-		{
-			name:      "two closed-beta lengths",
-			retention: retentionFloorNinetyDaysGo,
-			env:       allFloorsMet,
-			window:    defaultWindowDoc + "### 8.3 C 版：封閉測試（21 天）\n",
-			want:      "cannot have two lengths",
-		},
-		{
-			name:      "the participant-facing usage-event retention is gone",
-			retention: retentionFloorNinetyDaysGo,
-			env:       allFloorsMet,
-			window:    strings.Replace(defaultWindowDoc, participantPromise, "", 1),
-			want:      "usage-event retention 0 times",
-		},
-		{
-			name:      "two participant-facing usage-event retentions",
-			retention: retentionFloorNinetyDaysGo,
-			env:       allFloorsMet,
-			window:    defaultWindowDoc + participantPromise,
-			want:      "usage-event retention 2 times",
 		},
 	})
 }
@@ -312,12 +232,9 @@ func TestTheRealRetentionFloorsAreMet(t *testing.T) {
 	if _, artifact, where := runArtifactRetention(root); artifact <= 0 {
 		t.Errorf("run artifact retention read as %v from %q", artifact, where)
 	}
-	for _, name := range []string{"TRACE_RETENTION", "DOWNLOAD_ARTIFACT_RETENTION", "ANALYTICS_RETENTION"} {
+	for _, name := range []string{"TRACE_RETENTION", "ANALYTICS_RETENTION"} {
 		if _, d := envRetention(root, name); d <= 0 {
 			t.Errorf("%s read as %v", name, d)
 		}
-	}
-	if _, window := observationWindow(root); window < 24*time.Hour {
-		t.Errorf("observation window read as %v", window)
 	}
 }

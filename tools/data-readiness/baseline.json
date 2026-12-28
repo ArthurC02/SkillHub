@@ -1,6 +1,6 @@
 {
   "inventory": {
-    "migrations": 151,
+    "migrations": 153,
     "tables": 78,
     "partitions": 4,
     "columns": 722,
@@ -8,7 +8,7 @@
     "constraints": 347,
     "foreign_keys": 144,
     "types": 2,
-    "registry_records": 779,
+    "registry_records": 782,
     "unparsed_statements": 1,
     "dynamic_ddl_statements": 1
   },
@@ -100,8 +100,8 @@
     },
     "provenance.migrations_cited_by_a_record": {
       "numerator": 6,
-      "denominator": 151,
-      "ratio": 0.04
+      "denominator": 153,
+      "ratio": 0.039
     },
     "provenance.immutable_tables_known_to_registry": {
       "numerator": 5,

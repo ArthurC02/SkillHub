@@ -133,6 +133,7 @@ func mountCreationRoutes(mux *http.ServeMux, d Deps) {
 		mux.HandleFunc("GET /creation-sessions/{session_id}", auth.RequireSession(auth.RequireInvited(d.Creation.Get)))
 
 		mux.HandleFunc("GET /creation-sessions/{session_id}/events", auth.RequireSession(auth.RequireInvited(d.Creation.Stream)))
+		mux.HandleFunc("GET /creation-sessions/{session_id}/trace", auth.RequireSession(auth.RequireInvited(d.Creation.Trace)))
 		mux.HandleFunc("POST /creation-sessions/{session_id}/actions", auth.RequireSession(limited(d, metrics.RouteGenerate, auth.RequireInvited(d.Creation.Act))))
 		mux.HandleFunc("GET /creation-sessions/limits", auth.RequireSession(auth.RequireInvited(d.Creation.Limits)))
 	}
