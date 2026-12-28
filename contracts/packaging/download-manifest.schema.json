@@ -28,7 +28,8 @@
       "examples": [
         "1.0",
         "1.2",
-        "1.3"
+        "1.3",
+        "1.4"
       ]
     },
     "packaged_at": {
@@ -118,9 +119,10 @@
               "user_uploaded_dataset",
               "not_curated",
               "user_opted_out",
-              "unsafe_dataset_file_name"
+              "unsafe_dataset_file_name",
+              "over_limit"
             ],
-            "description": "`user_uploaded_dataset` - it references bytes the user uploaded, whose licence the platform cannot judge, so it is never packaged and no opt-in is offered (packaging-design.md §5.1). `not_curated` - the Test Case was not produced by platform curation. `user_opted_out` - the packaging request set include_test_cases=false. `unsafe_dataset_file_name` - a dataset on this case has a stored file name that cannot be written as a direct child of `data/`; the name is not repaired, because a path that had to be fixed is not the path anybody recorded, so the case is left out whole rather than shipped with a dataset silently missing."
+            "description": "`user_uploaded_dataset` - it references bytes the user uploaded, whose licence the platform cannot judge, so it is never packaged and no opt-in is offered (packaging-design.md §5.1). `not_curated` - the Test Case was not produced by platform curation. `user_opted_out` - the packaging request set include_test_cases=false. `unsafe_dataset_file_name` - a dataset on this case has a stored file name that cannot be written as a direct child of `data/`; the name is not repaired, because a path that had to be fixed is not the path anybody recorded, so the case is left out whole rather than shipped with a dataset silently missing. `over_limit` - the Skill has more Test Cases than a package carries; the oldest ones travel."
           }
         }
       }
@@ -129,6 +131,43 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
       "description": "The canonical content hash of this package (reproducibility, packaging-design.md §2.4): lowercase hex SHA-256 over the canonical JSON serialisation of the object defined by `$defs/manifestHashInput`. It answers 'is the CONTENT of these two packages the same', which the zip's own byte hash cannot, because entry order, mtime, external attributes and compressor version all move the bytes without moving the content. It therefore excludes ALL zip metadata and excludes `skillhub-manifest.json` itself - a hash that covered the manifest would change whenever `packaged_at` changed, which is the exact question it exists to answer independently of."
+    },
+    "understanding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generated_by",
+        "summary",
+        "task_examples",
+        "prompt_version"
+      ],
+      "description": "What the platform's model made of this Skill, since 1.4. The platform wrote it, not the author, and nothing in it is copied into SKILL.md. Absent when the packaged version is not the one the platform described, or has not been described yet.",
+      "properties": {
+        "generated_by": {
+          "type": "string",
+          "const": "platform"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_examples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "prompt_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Absent for descriptions made before the time was recorded."
+        }
+      }
     },
     "excluded_files": {
       "type": "array",

@@ -286,6 +286,10 @@ queries:
   CountTraceMaskingInWindow: trace
 
 scope:
+  SuspendSkillVersion: platform-wide
+  LiftSkillVersionSuspension: platform-wide
+  GetSkillVersionForSuspension: platform-wide
+  ListVersionsForGovernance: platform-wide
   TakeRateLimitToken: platform-wide
   SweepRateLimitBuckets: platform-wide
   RecordDatabaseSize: platform-wide
@@ -568,6 +572,7 @@ tables:
   skills: registry
   skill_versions: registry
   skill_version_promotions: registry
+  skill_version_suspensions: registry
   skill_runtime_compatibility: registry
   object_collection_queue: registry
   skill_sources: ingest
@@ -648,6 +653,7 @@ retention:
   skills: with_owner deleted after the deletion grace or by account purge
   skill_versions: with_owner purged with their skill; one only its owner's Runs used keeps a content-erased row
   skill_version_promotions: with_owner deleted with its version
+  skill_version_suspensions: with_owner deleted with its version
   skill_runtime_compatibility: with_owner deleted with its skill
   object_collection_queue: transient drained by maintenance collect-objects
   skill_sources: with_owner unreferenced sources deleted by account purge

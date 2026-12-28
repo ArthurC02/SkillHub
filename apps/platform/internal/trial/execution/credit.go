@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -94,15 +93,13 @@ func (s *Service) reportedSpend(ctx context.Context, run gen.Run, attempts []gen
 		usage, err := s.Gateway.Usage(ctx, pgconv.UUIDString(attempt.ID), attemptUsageSince(attempt))
 		if err != nil {
 			metrics.RunTokenUsageUnreadable.Inc()
-			slog.Warn("could not read this attempt's spend; the run is settled once every attempt's spend can be read",
-				"run_id", pgconv.UUIDString(run.ID),
+			runLog(run.ID, attempt.Provider).Warn("could not read this attempt's spend; the run is settled once every attempt's spend can be read",
 				"run_attempt_id", pgconv.UUIDString(attempt.ID), "error", err)
 			return nil
 		}
 		if usage.Incomplete {
 			metrics.RunTokenUsageUnreadable.Inc()
-			slog.Warn("this attempt's spend log was not fully read; the run is settled once the full spend can be read",
-				"run_id", pgconv.UUIDString(run.ID), "run_attempt_id", pgconv.UUIDString(attempt.ID))
+			runLog(run.ID, attempt.Provider).Warn("this attempt's spend log was not fully read; the run is settled once the full spend can be read", "run_attempt_id", pgconv.UUIDString(attempt.ID))
 			return nil
 		}
 		if usage.CostIncomplete {

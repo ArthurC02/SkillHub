@@ -759,6 +759,44 @@ func (s *AccountLookup) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes AcquirePublicationBadRequest as json.
+func (s *AcquirePublicationBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Error)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes AcquirePublicationBadRequest from json.
+func (s *AcquirePublicationBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AcquirePublicationBadRequest to nil")
+	}
+	var unwrapped Error
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = AcquirePublicationBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AcquirePublicationBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AcquirePublicationBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes AcquirePublicationConflict as json.
 func (s *AcquirePublicationConflict) Encode(e *jx.Encoder) {
 	unwrapped := (*PublishingRefusal)(s)
@@ -869,6 +907,69 @@ func (s *AcquirePublicationNotFound) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AcquirePublicationNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AcquirePublicationReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AcquirePublicationReq) encodeFields(e *jx.Encoder) {
+	{
+		if s.ReleaseID.Set {
+			e.FieldStart("release_id")
+			s.ReleaseID.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfAcquirePublicationReq = [1]string{
+	0: "release_id",
+}
+
+// Decode decodes AcquirePublicationReq from json.
+func (s *AcquirePublicationReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AcquirePublicationReq to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "release_id":
+			if err := func() error {
+				s.ReleaseID.Reset()
+				if err := s.ReleaseID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"release_id\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AcquirePublicationReq")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AcquirePublicationReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AcquirePublicationReq) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -11018,6 +11119,44 @@ func (s *CreateTestCaseBadRequest) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes CreateTestCaseConflict as json.
+func (s *CreateTestCaseConflict) Encode(e *jx.Encoder) {
+	unwrapped := (*Error)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateTestCaseConflict from json.
+func (s *CreateTestCaseConflict) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateTestCaseConflict to nil")
+	}
+	var unwrapped Error
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateTestCaseConflict(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateTestCaseConflict) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateTestCaseConflict) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes CreateTestCaseNotFound as json.
 func (s *CreateTestCaseNotFound) Encode(e *jx.Encoder) {
 	unwrapped := (*Error)(s)
@@ -18991,6 +19130,10 @@ func (s *DatasetLimits) encodeFields(e *jx.Encoder) {
 		e.Int(s.MaxFilesPerTestCase)
 	}
 	{
+		e.FieldStart("max_test_cases_per_skill")
+		e.Int(s.MaxTestCasesPerSkill)
+	}
+	{
 		e.FieldStart("retention_days")
 		e.Int(s.RetentionDays)
 	}
@@ -19008,13 +19151,14 @@ func (s *DatasetLimits) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfDatasetLimits = [6]string{
+var jsonFieldsNameOfDatasetLimits = [7]string{
 	0: "max_file_bytes",
 	1: "max_test_case_bytes",
 	2: "max_files_per_test_case",
-	3: "retention_days",
-	4: "allowed_kinds",
-	5: "note",
+	3: "max_test_cases_per_skill",
+	4: "retention_days",
+	5: "allowed_kinds",
+	6: "note",
 }
 
 // Decode decodes DatasetLimits from json.
@@ -19062,8 +19206,20 @@ func (s *DatasetLimits) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"max_files_per_test_case\"")
 			}
-		case "retention_days":
+		case "max_test_cases_per_skill":
 			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.MaxTestCasesPerSkill = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"max_test_cases_per_skill\"")
+			}
+		case "retention_days":
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int()
 				s.RetentionDays = int(v)
@@ -19075,7 +19231,7 @@ func (s *DatasetLimits) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"retention_days\"")
 			}
 		case "allowed_kinds":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				s.AllowedKinds = make([]string, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -19095,7 +19251,7 @@ func (s *DatasetLimits) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"allowed_kinds\"")
 			}
 		case "note":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Note = string(v)
@@ -19116,7 +19272,7 @@ func (s *DatasetLimits) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00111111,
+		0b01111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -39138,6 +39294,82 @@ func (s *LiftSkillTakedownReq) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes LiftSkillVersionSuspensionBadRequest as json.
+func (s *LiftSkillVersionSuspensionBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Error)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes LiftSkillVersionSuspensionBadRequest from json.
+func (s *LiftSkillVersionSuspensionBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode LiftSkillVersionSuspensionBadRequest to nil")
+	}
+	var unwrapped Error
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = LiftSkillVersionSuspensionBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *LiftSkillVersionSuspensionBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *LiftSkillVersionSuspensionBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes LiftSkillVersionSuspensionNotFound as json.
+func (s *LiftSkillVersionSuspensionNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Error)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes LiftSkillVersionSuspensionNotFound from json.
+func (s *LiftSkillVersionSuspensionNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode LiftSkillVersionSuspensionNotFound to nil")
+	}
+	var unwrapped Error
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = LiftSkillVersionSuspensionNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *LiftSkillVersionSuspensionNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *LiftSkillVersionSuspensionNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode implements json.Marshaler.
 func (s *ListCandidateVersionsOK) Encode(e *jx.Encoder) {
 	e.ObjStart()
@@ -46612,6 +46844,102 @@ func (s *OperatorAuditEventMetadata) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *OperatorNote) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *OperatorNote) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("note")
+		e.Str(s.Note)
+	}
+}
+
+var jsonFieldsNameOfOperatorNote = [1]string{
+	0: "note",
+}
+
+// Decode decodes OperatorNote from json.
+func (s *OperatorNote) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode OperatorNote to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "note":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Note = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"note\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode OperatorNote")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfOperatorNote) {
+					name = jsonFieldsNameOfOperatorNote[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *OperatorNote) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OperatorNote) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *OperatorSwitchChange) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -46720,6 +47048,39 @@ func (s *OperatorSwitchChange) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OperatorSwitchChange) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AcquirePublicationReq as json.
+func (o OptAcquirePublicationReq) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes AcquirePublicationReq from json.
+func (o *OptAcquirePublicationReq) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptAcquirePublicationReq to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptAcquirePublicationReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptAcquirePublicationReq) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -52134,6 +52495,8 @@ func (s *PackagingPreviewExcludedTestCasesItemReason) Decode(d *jx.Decoder) erro
 		*s = PackagingPreviewExcludedTestCasesItemReasonUserOptedOut
 	case PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName:
 		*s = PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName
+	case PackagingPreviewExcludedTestCasesItemReasonOverLimit:
+		*s = PackagingPreviewExcludedTestCasesItemReasonOverLimit
 	default:
 		*s = PackagingPreviewExcludedTestCasesItemReason(v)
 	}
@@ -57094,6 +57457,10 @@ func (s *PublicPublicationBundleRelease) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *PublicPublicationBundleRelease) encodeFields(e *jx.Encoder) {
 	{
+		e.FieldStart("release_id")
+		json.EncodeUUID(e, s.ReleaseID)
+	}
+	{
 		if s.VersionNumber.Set {
 			e.FieldStart("version_number")
 			s.VersionNumber.Encode(e)
@@ -57129,13 +57496,14 @@ func (s *PublicPublicationBundleRelease) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPublicPublicationBundleRelease = [6]string{
-	0: "version_number",
-	1: "version",
-	2: "content_hash",
-	3: "released_at",
-	4: "changes",
-	5: "findings",
+var jsonFieldsNameOfPublicPublicationBundleRelease = [7]string{
+	0: "release_id",
+	1: "version_number",
+	2: "version",
+	3: "content_hash",
+	4: "released_at",
+	5: "changes",
+	6: "findings",
 }
 
 // Decode decodes PublicPublicationBundleRelease from json.
@@ -57147,6 +57515,18 @@ func (s *PublicPublicationBundleRelease) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "release_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.ReleaseID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"release_id\"")
+			}
 		case "version_number":
 			if err := func() error {
 				s.VersionNumber.Reset()
@@ -57168,7 +57548,7 @@ func (s *PublicPublicationBundleRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "content_hash":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.ContentHash = string(v)
@@ -57180,7 +57560,7 @@ func (s *PublicPublicationBundleRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"content_hash\"")
 			}
 		case "released_at":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.ReleasedAt = v
@@ -57209,7 +57589,7 @@ func (s *PublicPublicationBundleRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"changes\"")
 			}
 		case "findings":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				if err := s.Findings.Decode(d); err != nil {
 					return err
@@ -57228,7 +57608,7 @@ func (s *PublicPublicationBundleRelease) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00101100,
+		0b01011001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -57284,6 +57664,10 @@ func (s *PublicPublicationRelease) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *PublicPublicationRelease) encodeFields(e *jx.Encoder) {
 	{
+		e.FieldStart("release_id")
+		json.EncodeUUID(e, s.ReleaseID)
+	}
+	{
 		if s.VersionNumber.Set {
 			e.FieldStart("version_number")
 			s.VersionNumber.Encode(e)
@@ -57327,15 +57711,16 @@ func (s *PublicPublicationRelease) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPublicPublicationRelease = [8]string{
-	0: "version_number",
-	1: "version",
-	2: "content_hash",
-	3: "released_at",
-	4: "changes",
-	5: "findings",
-	6: "license",
-	7: "redistribution",
+var jsonFieldsNameOfPublicPublicationRelease = [9]string{
+	0: "release_id",
+	1: "version_number",
+	2: "version",
+	3: "content_hash",
+	4: "released_at",
+	5: "changes",
+	6: "findings",
+	7: "license",
+	8: "redistribution",
 }
 
 // Decode decodes PublicPublicationRelease from json.
@@ -57343,10 +57728,22 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PublicPublicationRelease to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "release_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.ReleaseID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"release_id\"")
+			}
 		case "version_number":
 			if err := func() error {
 				s.VersionNumber.Reset()
@@ -57368,7 +57765,7 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "content_hash":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.ContentHash = string(v)
@@ -57380,7 +57777,7 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"content_hash\"")
 			}
 		case "released_at":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.ReleasedAt = v
@@ -57409,7 +57806,7 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"changes\"")
 			}
 		case "findings":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				if err := s.Findings.Decode(d); err != nil {
 					return err
@@ -57419,7 +57816,7 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"findings\"")
 			}
 		case "license":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.License.Decode(d); err != nil {
 					return err
@@ -57429,7 +57826,7 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"license\"")
 			}
 		case "redistribution":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				if err := s.Redistribution.Decode(d); err != nil {
 					return err
@@ -57447,8 +57844,9 @@ func (s *PublicPublicationRelease) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b11101100,
+	for i, mask := range [2]uint8{
+		0b11011001,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -57730,6 +58128,10 @@ func (s *PublicRelease) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *PublicRelease) encodeFields(e *jx.Encoder) {
 	{
+		e.FieldStart("release_id")
+		json.EncodeUUID(e, s.ReleaseID)
+	}
+	{
 		if s.VersionNumber.Set {
 			e.FieldStart("version_number")
 			s.VersionNumber.Encode(e)
@@ -57761,12 +58163,13 @@ func (s *PublicRelease) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPublicRelease = [5]string{
-	0: "version_number",
-	1: "version",
-	2: "content_hash",
-	3: "released_at",
-	4: "changes",
+var jsonFieldsNameOfPublicRelease = [6]string{
+	0: "release_id",
+	1: "version_number",
+	2: "version",
+	3: "content_hash",
+	4: "released_at",
+	5: "changes",
 }
 
 // Decode decodes PublicRelease from json.
@@ -57778,6 +58181,18 @@ func (s *PublicRelease) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "release_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.ReleaseID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"release_id\"")
+			}
 		case "version_number":
 			if err := func() error {
 				s.VersionNumber.Reset()
@@ -57799,7 +58214,7 @@ func (s *PublicRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "content_hash":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.ContentHash = string(v)
@@ -57811,7 +58226,7 @@ func (s *PublicRelease) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"content_hash\"")
 			}
 		case "released_at":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.ReleasedAt = v
@@ -57849,7 +58264,7 @@ func (s *PublicRelease) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00001100,
+		0b00011001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -66002,6 +66417,8 @@ func (s *RunPermissionSummaryBlocked) Decode(d *jx.Decoder) error {
 	switch RunPermissionSummaryBlocked(v) {
 	case RunPermissionSummaryBlockedAccessRestricted:
 		*s = RunPermissionSummaryBlockedAccessRestricted
+	case RunPermissionSummaryBlockedVersionSuspended:
+		*s = RunPermissionSummaryBlockedVersionSuspended
 	case RunPermissionSummaryBlockedCapabilityMismatch:
 		*s = RunPermissionSummaryBlockedCapabilityMismatch
 	case RunPermissionSummaryBlockedScanBlocked:
@@ -76769,9 +77186,17 @@ func (s *SkillGovernance) encodeFields(e *jx.Encoder) {
 		e.FieldStart("deleted_at")
 		s.DeletedAt.Encode(e, json.EncodeDateTime)
 	}
+	{
+		e.FieldStart("versions")
+		e.ArrStart()
+		for _, elem := range s.Versions {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
 }
 
-var jsonFieldsNameOfSkillGovernance = [8]string{
+var jsonFieldsNameOfSkillGovernance = [9]string{
 	0: "skill_id",
 	1: "workspace_id",
 	2: "name",
@@ -76780,6 +77205,7 @@ var jsonFieldsNameOfSkillGovernance = [8]string{
 	5: "takedown_at",
 	6: "takedown_reason",
 	7: "deleted_at",
+	8: "versions",
 }
 
 // Decode decodes SkillGovernance from json.
@@ -76787,7 +77213,7 @@ func (s *SkillGovernance) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SkillGovernance to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -76879,6 +77305,24 @@ func (s *SkillGovernance) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"deleted_at\"")
 			}
+		case "versions":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				s.Versions = make([]SkillGovernanceVersionsItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem SkillGovernanceVersionsItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Versions = append(s.Versions, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"versions\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -76888,8 +77332,9 @@ func (s *SkillGovernance) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b11111111,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -76931,6 +77376,153 @@ func (s *SkillGovernance) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *SkillGovernance) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *SkillGovernanceVersionsItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *SkillGovernanceVersionsItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("version_id")
+		json.EncodeUUID(e, s.VersionID)
+	}
+	{
+		e.FieldStart("version_number")
+		e.Int(s.VersionNumber)
+	}
+	{
+		e.FieldStart("created_at")
+		json.EncodeDateTime(e, s.CreatedAt)
+	}
+	{
+		e.FieldStart("suspended")
+		e.Bool(s.Suspended)
+	}
+}
+
+var jsonFieldsNameOfSkillGovernanceVersionsItem = [4]string{
+	0: "version_id",
+	1: "version_number",
+	2: "created_at",
+	3: "suspended",
+}
+
+// Decode decodes SkillGovernanceVersionsItem from json.
+func (s *SkillGovernanceVersionsItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SkillGovernanceVersionsItem to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "version_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.VersionID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"version_id\"")
+			}
+		case "version_number":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int()
+				s.VersionNumber = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"version_number\"")
+			}
+		case "created_at":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := json.DecodeDateTime(d)
+				s.CreatedAt = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
+		case "suspended":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Bool()
+				s.Suspended = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"suspended\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode SkillGovernanceVersionsItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfSkillGovernanceVersionsItem) {
+					name = jsonFieldsNameOfSkillGovernanceVersionsItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SkillGovernanceVersionsItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SkillGovernanceVersionsItem) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -78513,6 +79105,153 @@ func (s *SkillVerification) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *SkillVerification) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *SkillVersionSuspension) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *SkillVersionSuspension) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("version_id")
+		json.EncodeUUID(e, s.VersionID)
+	}
+	{
+		e.FieldStart("skill_id")
+		json.EncodeUUID(e, s.SkillID)
+	}
+	{
+		e.FieldStart("version_number")
+		e.Int(s.VersionNumber)
+	}
+	{
+		e.FieldStart("suspended")
+		e.Bool(s.Suspended)
+	}
+}
+
+var jsonFieldsNameOfSkillVersionSuspension = [4]string{
+	0: "version_id",
+	1: "skill_id",
+	2: "version_number",
+	3: "suspended",
+}
+
+// Decode decodes SkillVersionSuspension from json.
+func (s *SkillVersionSuspension) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SkillVersionSuspension to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "version_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.VersionID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"version_id\"")
+			}
+		case "skill_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.SkillID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skill_id\"")
+			}
+		case "version_number":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.VersionNumber = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"version_number\"")
+			}
+		case "suspended":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Bool()
+				s.Suspended = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"suspended\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode SkillVersionSuspension")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfSkillVersionSuspension) {
+					name = jsonFieldsNameOfSkillVersionSuspension[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SkillVersionSuspension) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SkillVersionSuspension) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -80416,6 +81155,82 @@ func (s *SuggestionDiff) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *SuggestionDiff) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SuspendSkillVersionBadRequest as json.
+func (s *SuspendSkillVersionBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Error)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SuspendSkillVersionBadRequest from json.
+func (s *SuspendSkillVersionBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SuspendSkillVersionBadRequest to nil")
+	}
+	var unwrapped Error
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SuspendSkillVersionBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SuspendSkillVersionBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SuspendSkillVersionBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SuspendSkillVersionNotFound as json.
+func (s *SuspendSkillVersionNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Error)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SuspendSkillVersionNotFound from json.
+func (s *SuspendSkillVersionNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SuspendSkillVersionNotFound to nil")
+	}
+	var unwrapped Error
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SuspendSkillVersionNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SuspendSkillVersionNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SuspendSkillVersionNotFound) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

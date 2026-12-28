@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -244,6 +245,9 @@ func TestEnrichPackageFallsBackToPendingWhenEnrichFails(t *testing.T) {
 	if e.embedding != nil || e.enrichedSummary != "" || e.model != nil || e.findings != nil {
 		t.Fatal("a failed enrichment left generated fields behind")
 	}
+	if e.enrichedAt.Valid {
+		t.Fatalf("enriched_at = %v for a description the model never produced", e.enrichedAt.Time)
+	}
 	if len(stub.embedded) != 0 {
 		t.Fatal("embedded text that was never enriched")
 	}
@@ -343,5 +347,18 @@ func embedOnlyBackfill(t *testing.T, stub *stubEnricher, doc MissingEmbedding, s
 				return 1, 0, nil
 			},
 		},
+	}
+}
+
+func TestEnrichPackageRecordsWhenTheModelProducedTheDescriptionAndProjectsIt(t *testing.T) {
+	stub := &stubEnricher{enrichStatus: http.StatusOK, embedStatus: http.StatusOK}
+	s := &Service{LLM: stub.start(t)}
+	before := time.Now()
+
+	e := s.enrichPackage(context.Background(), testPackage(), pgtype.UUID{})
+	got := e.projection(pgtype.UUID{}, pgtype.UUID{}, "pdf-tools").EnrichedAt
+
+	if !got.Valid || got.Time.Before(before) || got.Time.After(time.Now()) {
+		t.Fatalf("projected enriched_at = %+v, want the time of this call", got)
 	}
 }

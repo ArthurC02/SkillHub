@@ -117,4 +117,5 @@ func wireCreationTestCases(s *creation.Service, lab *testlab.Service) {
 		}
 		return pgconv.UUIDString(tc.ID), nil
 	}
+	wiring.ExplainFullSkillToCreator(s)
 }

@@ -361,6 +361,10 @@ type LiftSkillTakedownRes interface {
 	liftSkillTakedownRes()
 }
 
+type LiftSkillVersionSuspensionRes interface {
+	liftSkillVersionSuspensionRes()
+}
+
 type ListCandidateVersionsRes interface {
 	listCandidateVersionsRes()
 }
@@ -647,6 +651,10 @@ type SuggestAcceptanceCriteriaRes interface {
 
 type SuggestTestCasesRes interface {
 	suggestTestCasesRes()
+}
+
+type SuspendSkillVersionRes interface {
+	suspendSkillVersionRes()
 }
 
 type TakedownSkillAsOperatorRes interface {

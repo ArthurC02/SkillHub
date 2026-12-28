@@ -58,9 +58,13 @@ var writeRouteAudits = map[string]auditCase{
 	"PUT /admin/skills/{id}/restriction":    records(audit.ActionSkillRestrict),
 	"DELETE /admin/skills/{id}/restriction": records(audit.ActionSkillUnrestrict),
 	"PUT /admin/skills/{id}/redistribution": records(audit.ActionSkillRedistribution),
-	"PUT /admin/skills/{id}/tier":           records(audit.ActionSkillCuration),
-	"PUT /admin/skills/{id}/takedown":       records(audit.ActionSkillTakedown),
-	"DELETE /admin/skills/{id}/takedown":    records(audit.ActionSkillRestore),
+
+	"PUT /admin/skill-versions/{id}/suspension":    records(audit.ActionSkillVersionSuspend),
+	"DELETE /admin/skill-versions/{id}/suspension": records(audit.ActionSkillVersionResume),
+
+	"PUT /admin/skills/{id}/tier":        records(audit.ActionSkillCuration),
+	"PUT /admin/skills/{id}/takedown":    records(audit.ActionSkillTakedown),
+	"DELETE /admin/skills/{id}/takedown": records(audit.ActionSkillRestore),
 
 	"POST /admin/publications/{publisher}/{name}/exposure": records(audit.ActionExposureReview),
 	"POST /admin/credits/{workspace_id}/grants":            records(audit.ActionCreditGrant),

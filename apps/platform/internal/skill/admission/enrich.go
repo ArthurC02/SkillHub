@@ -50,6 +50,7 @@ type enrichment struct {
 	model           *string
 	promptVersion   *string
 	findings        []byte
+	enrichedAt      pgtype.Timestamptz
 }
 
 type scanFacts struct {
@@ -141,6 +142,7 @@ func (s *Service) enrichPackage(ctx context.Context, p preparedPackage, workspac
 
 	e.findings = marshalFindings(checkEnrichment(documentOf(p, resp)))
 
+	e.enrichedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	e.status = enrichmentEnriched
 	e.embedding = s.embed(ctx, workspaceID, p.report.Manifest.Name, embeddingText(p.report.Manifest.Name, e))
 	return e

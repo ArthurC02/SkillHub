@@ -30,13 +30,15 @@ func TestAnOriginWhoseLineageCannotBeReadIsAnErrorNotAnUnavailableUpstream(t *te
 					return tc.suggestions, nil
 				},
 				SourceLineage: func(context.Context, pgtype.UUID) (LineageSource, error) { return LineageSource{}, nil },
-				ReadPrevious: func(context.Context, pgtype.UUID, pgtype.UUID, int32) (PreviousVersion, bool, error) {
-					return PreviousVersion{}, false, nil
+				LineageReads: LineageReads{
+					ReadPrevious: func(context.Context, pgtype.UUID, pgtype.UUID, int32) (PreviousVersion, bool, error) {
+						return PreviousVersion{}, false, nil
+					},
+					ReadLineage: func(context.Context, pgtype.UUID) (LineageStep, bool, error) {
+						return LineageStep{}, false, tc.lineageErr
+					},
+					ReadOldest: func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil },
 				},
-				ReadLineage: func(context.Context, pgtype.UUID) (LineageStep, bool, error) {
-					return LineageStep{}, false, tc.lineageErr
-				},
-				ReadOldest: func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil },
 			}
 			origin, err := svc.originOf(context.Background(), identity.Workspace{}, SkillFacts{ForkedFromVersionID: forked}, VersionFacts{})
 			if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && err != nil) {

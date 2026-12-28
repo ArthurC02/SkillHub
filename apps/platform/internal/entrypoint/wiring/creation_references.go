@@ -16,6 +16,7 @@ import (
 	ingest "github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission/mcptools"
 	catalog "github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
+	testlab "github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 	trace "github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
 )
 
@@ -117,4 +118,15 @@ func GeneratedSkillForIngest(g creation.GeneratedSkill) ingest.GeneratedSkill {
 		out.Files = append(out.Files, ingest.GeneratedFile{Path: f.Path, Content: f.Content})
 	}
 	return out
+}
+
+func ExplainFullSkillToCreator(s *creation.Service) {
+	create := s.CreateAcceptanceTestCase
+	s.CreateAcceptanceTestCase = func(ctx context.Context, tx pgx.Tx, ws identity.Workspace, skillID, name, prompt string, criteria []string) (string, error) {
+		id, err := create(ctx, tx, ws, skillID, name, prompt, criteria)
+		if errors.Is(err, testlab.ErrSkillFull) {
+			return "", creation.LimitReached{Sentence: fmt.Sprintf("保存會一起建立驗收測試題，但每個小工具最多 %d 題、放不下這次要建立的，所以草稿還沒保存。請先到測試題頁刪掉用不到的，再保存一次。", testlab.MaxTestCasesPerSkill)}
+		}
+		return id, err
+	}
 }

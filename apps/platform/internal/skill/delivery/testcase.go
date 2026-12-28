@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -24,6 +25,8 @@ const (
 	ExcludedUserOptedOut        = "user_opted_out"
 
 	ExcludedUnsafeDatasetFileName = "unsafe_dataset_file_name"
+
+	ExcludedOverLimit = "over_limit"
 )
 
 type IncludedTestCase struct {
@@ -49,6 +52,8 @@ var excludedCaseWords = map[string][2]string{
 		"打包選項沒有勾選散布 Test Case。"},
 	ExcludedUnsafeDatasetFileName: {"資料集檔名無法安全寫入",
 		"有一個資料集的檔名不能原樣放進 data/，平台不改名，所以整個 Test Case 不打包。"},
+	ExcludedOverLimit: {"超過套件的測試題上限",
+		fmt.Sprintf("一個套件最多帶 %d 個 Test Case，較早建立的先帶走；這一個留在工作區。", testlab.MaxTestCasesPerSkill)},
 }
 
 func (e ExcludedTestCase) withWords() ExcludedTestCase {
@@ -113,53 +118,77 @@ func (s *Service) selectTestCases(
 		}
 	}
 
-	for _, src := range sources {
-		rows, err := s.TestLab.CasesForSkill(ctx, src.workspaceID, src.skillID)
+	cases, err := oldestFirstCases(ctx, s.TestLab, sources)
+	if err != nil {
+		return testCaseSelection{}, err
+	}
+	for _, c := range cases {
+		src, tc := c.src, c.tc
+		datasets, err := s.TestLab.CaseDatasets(ctx, src.workspaceID, tc.ID)
 		if err != nil {
 			return testCaseSelection{}, err
 		}
-		for _, tc := range rows {
-			datasets, err := s.TestLab.CaseDatasets(ctx, src.workspaceID, tc.ID)
-			if err != nil {
-				return testCaseSelection{}, err
-			}
-			switch {
-			case !include:
-				excluded = append(excluded, ExcludedTestCase{
-					TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedUserOptedOut,
-				}.withWords())
-				continue
-			case !src.curated && len(datasets) > 0:
+		switch {
+		case !include:
+			excluded = append(excluded, ExcludedTestCase{
+				TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedUserOptedOut,
+			}.withWords())
+			continue
+		case !src.curated && len(datasets) > 0:
 
-				excluded = append(excluded, ExcludedTestCase{
-					TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedUserUploadedDataset,
-				}.withWords())
-				continue
-			case !src.curated:
-				excluded = append(excluded, ExcludedTestCase{
-					TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedNotCurated,
-				}.withWords())
-				continue
-			case unsafeDatasetName(datasets):
-				excluded = append(excluded, ExcludedTestCase{
-					TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name,
-					Reason: ExcludedUnsafeDatasetFileName,
-				}.withWords())
-				continue
-			}
-
-			slug := testCaseSlug(tc.Name, pgconv.UUIDString(tc.ID))
-			caseFiles, err := s.portableFiles(ctx, tc, datasets, slug)
-			if err != nil {
-				return testCaseSelection{}, err
-			}
-			files = append(files, caseFiles...)
-			included = append(included, IncludedTestCase{
-				TestCaseID: pgconv.UUIDString(tc.ID), Slug: slug, Name: tc.Name,
-			})
+			excluded = append(excluded, ExcludedTestCase{
+				TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedUserUploadedDataset,
+			}.withWords())
+			continue
+		case !src.curated:
+			excluded = append(excluded, ExcludedTestCase{
+				TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedNotCurated,
+			}.withWords())
+			continue
+		case unsafeDatasetName(datasets):
+			excluded = append(excluded, ExcludedTestCase{
+				TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name,
+				Reason: ExcludedUnsafeDatasetFileName,
+			}.withWords())
+			continue
+		case len(included) >= testlab.MaxTestCasesPerSkill:
+			excluded = append(excluded, ExcludedTestCase{
+				TestCaseID: pgconv.UUIDString(tc.ID), Name: tc.Name, Reason: ExcludedOverLimit,
+			}.withWords())
+			continue
 		}
+
+		slug := testCaseSlug(tc.Name, pgconv.UUIDString(tc.ID))
+		caseFiles, err := s.portableFiles(ctx, tc, datasets, slug)
+		if err != nil {
+			return testCaseSelection{}, err
+		}
+		files = append(files, caseFiles...)
+		included = append(included, IncludedTestCase{
+			TestCaseID: pgconv.UUIDString(tc.ID), Slug: slug, Name: tc.Name,
+		})
 	}
 	return testCaseSelection{included: included, excluded: excluded, files: files}, nil
+}
+
+type sourcedCase struct {
+	src caseSource
+	tc  testlab.Case
+}
+
+func oldestFirstCases(ctx context.Context, lab *testlab.Service, sources []caseSource) ([]sourcedCase, error) {
+	var out []sourcedCase
+	for _, src := range sources {
+		rows, err := lab.CasesForSkill(ctx, src.workspaceID, src.skillID)
+		if err != nil {
+			return nil, err
+		}
+		for _, tc := range rows {
+			out = append(out, sourcedCase{src, tc})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b sourcedCase) int { return a.tc.CreatedAt.Time.Compare(b.tc.CreatedAt.Time) })
+	return out, nil
 }
 
 func (s *Service) portableFiles(

@@ -294,6 +294,10 @@ func (s *AccountLookup) SetInBetaAllowlist(val bool) {
 
 func (*AccountLookup) lookupAccountRes() {}
 
+type AcquirePublicationBadRequest Error
+
+func (*AcquirePublicationBadRequest) acquirePublicationRes() {}
+
 type AcquirePublicationConflict PublishingRefusal
 
 func (*AcquirePublicationConflict) acquirePublicationRes() {}
@@ -305,6 +309,20 @@ func (*AcquirePublicationForbidden) acquirePublicationRes() {}
 type AcquirePublicationNotFound Error
 
 func (*AcquirePublicationNotFound) acquirePublicationRes() {}
+
+type AcquirePublicationReq struct {
+	ReleaseID OptUUID `json:"release_id"`
+}
+
+// GetReleaseID returns the value of ReleaseID.
+func (s *AcquirePublicationReq) GetReleaseID() OptUUID {
+	return s.ReleaseID
+}
+
+// SetReleaseID sets the value of ReleaseID.
+func (s *AcquirePublicationReq) SetReleaseID(val OptUUID) {
+	s.ReleaseID = val
+}
 
 type AcquirePublicationUnauthorized Error
 
@@ -3578,6 +3596,10 @@ func (*CreateSkillVersionFromSuggestionsUnprocessableEntity) createSkillVersionF
 type CreateTestCaseBadRequest Error
 
 func (*CreateTestCaseBadRequest) createTestCaseRes() {}
+
+type CreateTestCaseConflict Error
+
+func (*CreateTestCaseConflict) createTestCaseRes() {}
 
 type CreateTestCaseNotFound Error
 
@@ -7688,12 +7710,14 @@ func (*Dataset) uploadDatasetRes() {}
 // PDM-005 §5.1, served from the constants the upload path enforces.
 // Ref: #/components/schemas/DatasetLimits
 type DatasetLimits struct {
-	MaxFileBytes        int64    `json:"max_file_bytes"`
-	MaxTestCaseBytes    int64    `json:"max_test_case_bytes"`
-	MaxFilesPerTestCase int      `json:"max_files_per_test_case"`
-	RetentionDays       int      `json:"retention_days"`
-	AllowedKinds        []string `json:"allowed_kinds"`
-	Note                string   `json:"note"`
+	MaxFileBytes        int64 `json:"max_file_bytes"`
+	MaxTestCaseBytes    int64 `json:"max_test_case_bytes"`
+	MaxFilesPerTestCase int   `json:"max_files_per_test_case"`
+	// Creating one more is refused with 409. Cases a Skill already had beyond it stay.
+	MaxTestCasesPerSkill int      `json:"max_test_cases_per_skill"`
+	RetentionDays        int      `json:"retention_days"`
+	AllowedKinds         []string `json:"allowed_kinds"`
+	Note                 string   `json:"note"`
 }
 
 // GetMaxFileBytes returns the value of MaxFileBytes.
@@ -7709,6 +7733,11 @@ func (s *DatasetLimits) GetMaxTestCaseBytes() int64 {
 // GetMaxFilesPerTestCase returns the value of MaxFilesPerTestCase.
 func (s *DatasetLimits) GetMaxFilesPerTestCase() int {
 	return s.MaxFilesPerTestCase
+}
+
+// GetMaxTestCasesPerSkill returns the value of MaxTestCasesPerSkill.
+func (s *DatasetLimits) GetMaxTestCasesPerSkill() int {
+	return s.MaxTestCasesPerSkill
 }
 
 // GetRetentionDays returns the value of RetentionDays.
@@ -7739,6 +7768,11 @@ func (s *DatasetLimits) SetMaxTestCaseBytes(val int64) {
 // SetMaxFilesPerTestCase sets the value of MaxFilesPerTestCase.
 func (s *DatasetLimits) SetMaxFilesPerTestCase(val int) {
 	s.MaxFilesPerTestCase = val
+}
+
+// SetMaxTestCasesPerSkill sets the value of MaxTestCasesPerSkill.
+func (s *DatasetLimits) SetMaxTestCasesPerSkill(val int) {
+	s.MaxTestCasesPerSkill = val
 }
 
 // SetRetentionDays sets the value of RetentionDays.
@@ -15444,6 +15478,14 @@ func (s *LiftSkillTakedownReq) SetNote(val string) {
 	s.Note = val
 }
 
+type LiftSkillVersionSuspensionBadRequest Error
+
+func (*LiftSkillVersionSuspensionBadRequest) liftSkillVersionSuspensionRes() {}
+
+type LiftSkillVersionSuspensionNotFound Error
+
+func (*LiftSkillVersionSuspensionNotFound) liftSkillVersionSuspensionRes() {}
+
 type ListCandidateVersionsOK struct {
 	CandidateVersions []ListCandidateVersionsOKCandidateVersionsItem `json:"candidate_versions"`
 }
@@ -17862,6 +17904,22 @@ func (s *OperatorAuditEventMetadata) init() OperatorAuditEventMetadata {
 	return m
 }
 
+// Ref: #/components/schemas/OperatorNote
+type OperatorNote struct {
+	// Why, in the operator's own words. Whitespace alone is refused; it goes into the audit event.
+	Note string `json:"note"`
+}
+
+// GetNote returns the value of Note.
+func (s *OperatorNote) GetNote() string {
+	return s.Note
+}
+
+// SetNote sets the value of Note.
+func (s *OperatorNote) SetNote(val string) {
+	s.Note = val
+}
+
 // Ref: #/components/schemas/OperatorSwitchChange
 type OperatorSwitchChange struct {
 	Enabled bool `json:"enabled"`
@@ -17887,6 +17945,52 @@ func (s *OperatorSwitchChange) SetEnabled(val bool) {
 // SetNote sets the value of Note.
 func (s *OperatorSwitchChange) SetNote(val string) {
 	s.Note = val
+}
+
+// NewOptAcquirePublicationReq returns new OptAcquirePublicationReq with value set to v.
+func NewOptAcquirePublicationReq(v AcquirePublicationReq) OptAcquirePublicationReq {
+	return OptAcquirePublicationReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAcquirePublicationReq is optional AcquirePublicationReq.
+type OptAcquirePublicationReq struct {
+	Value AcquirePublicationReq
+	Set   bool
+}
+
+// IsSet returns true if OptAcquirePublicationReq was set.
+func (o OptAcquirePublicationReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAcquirePublicationReq) Reset() {
+	var v AcquirePublicationReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAcquirePublicationReq) SetTo(v AcquirePublicationReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAcquirePublicationReq) Get() (v AcquirePublicationReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAcquirePublicationReq) Or(d AcquirePublicationReq) AcquirePublicationReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
 }
 
 // NewOptAddAcceptanceCriterionReqSource returns new OptAddAcceptanceCriterionReqSource with value set to v.
@@ -24028,6 +24132,7 @@ const (
 	PackagingPreviewExcludedTestCasesItemReasonNotCurated            PackagingPreviewExcludedTestCasesItemReason = "not_curated"
 	PackagingPreviewExcludedTestCasesItemReasonUserOptedOut          PackagingPreviewExcludedTestCasesItemReason = "user_opted_out"
 	PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName PackagingPreviewExcludedTestCasesItemReason = "unsafe_dataset_file_name"
+	PackagingPreviewExcludedTestCasesItemReasonOverLimit             PackagingPreviewExcludedTestCasesItemReason = "over_limit"
 )
 
 // AllValues returns all PackagingPreviewExcludedTestCasesItemReason values.
@@ -24037,6 +24142,7 @@ func (PackagingPreviewExcludedTestCasesItemReason) AllValues() []PackagingPrevie
 		PackagingPreviewExcludedTestCasesItemReasonNotCurated,
 		PackagingPreviewExcludedTestCasesItemReasonUserOptedOut,
 		PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName,
+		PackagingPreviewExcludedTestCasesItemReasonOverLimit,
 	}
 }
 
@@ -24050,6 +24156,8 @@ func (s PackagingPreviewExcludedTestCasesItemReason) MarshalText() ([]byte, erro
 	case PackagingPreviewExcludedTestCasesItemReasonUserOptedOut:
 		return []byte(s), nil
 	case PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName:
+		return []byte(s), nil
+	case PackagingPreviewExcludedTestCasesItemReasonOverLimit:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -24070,6 +24178,9 @@ func (s *PackagingPreviewExcludedTestCasesItemReason) UnmarshalText(data []byte)
 		return nil
 	case PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName:
 		*s = PackagingPreviewExcludedTestCasesItemReasonUnsafeDatasetFileName
+		return nil
+	case PackagingPreviewExcludedTestCasesItemReasonOverLimit:
+		*s = PackagingPreviewExcludedTestCasesItemReasonOverLimit
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -26439,6 +26550,7 @@ func (s *PublicPublicationBundleMembersItem) SetContentHash(val string) {
 
 // Merged schema.
 type PublicPublicationBundleRelease struct {
+	ReleaseID     uuid.UUID `json:"release_id"`
 	VersionNumber OptInt    `json:"version_number"`
 	Version       OptString `json:"version"`
 	ContentHash   string    `json:"content_hash"`
@@ -26446,6 +26558,11 @@ type PublicPublicationBundleRelease struct {
 	// What differs among the members from the release before this one.
 	Changes  []BundleMemberChange `json:"changes"`
 	Findings CategorizedFindings  `json:"findings"`
+}
+
+// GetReleaseID returns the value of ReleaseID.
+func (s *PublicPublicationBundleRelease) GetReleaseID() uuid.UUID {
+	return s.ReleaseID
 }
 
 // GetVersionNumber returns the value of VersionNumber.
@@ -26476,6 +26593,11 @@ func (s *PublicPublicationBundleRelease) GetChanges() []BundleMemberChange {
 // GetFindings returns the value of Findings.
 func (s *PublicPublicationBundleRelease) GetFindings() CategorizedFindings {
 	return s.Findings
+}
+
+// SetReleaseID sets the value of ReleaseID.
+func (s *PublicPublicationBundleRelease) SetReleaseID(val uuid.UUID) {
+	s.ReleaseID = val
 }
 
 // SetVersionNumber sets the value of VersionNumber.
@@ -26549,6 +26671,7 @@ func (*PublicPublicationHeaders) getPublicPublicationRes() {}
 
 // Merged schema.
 type PublicPublicationRelease struct {
+	ReleaseID     uuid.UUID `json:"release_id"`
 	VersionNumber OptInt    `json:"version_number"`
 	Version       OptString `json:"version"`
 	ContentHash   string    `json:"content_hash"`
@@ -26558,6 +26681,11 @@ type PublicPublicationRelease struct {
 	Findings       CategorizedFindings             `json:"findings"`
 	License        PublicPublicationReleaseLicense `json:"license"`
 	Redistribution Labelled                        `json:"redistribution"`
+}
+
+// GetReleaseID returns the value of ReleaseID.
+func (s *PublicPublicationRelease) GetReleaseID() uuid.UUID {
+	return s.ReleaseID
 }
 
 // GetVersionNumber returns the value of VersionNumber.
@@ -26598,6 +26726,11 @@ func (s *PublicPublicationRelease) GetLicense() PublicPublicationReleaseLicense 
 // GetRedistribution returns the value of Redistribution.
 func (s *PublicPublicationRelease) GetRedistribution() Labelled {
 	return s.Redistribution
+}
+
+// SetReleaseID sets the value of ReleaseID.
+func (s *PublicPublicationRelease) SetReleaseID(val uuid.UUID) {
+	s.ReleaseID = val
 }
 
 // SetVersionNumber sets the value of VersionNumber.
@@ -26694,12 +26827,18 @@ func (s *PublicPublicationSkill) SetSummary(val string) {
 // changes.
 // Ref: #/components/schemas/PublicRelease
 type PublicRelease struct {
+	ReleaseID     uuid.UUID `json:"release_id"`
 	VersionNumber OptInt    `json:"version_number"`
 	Version       OptString `json:"version"`
 	ContentHash   string    `json:"content_hash"`
 	ReleasedAt    time.Time `json:"released_at"`
 	// What differs among the members from the release before this one.
 	Changes []BundleMemberChange `json:"changes"`
+}
+
+// GetReleaseID returns the value of ReleaseID.
+func (s *PublicRelease) GetReleaseID() uuid.UUID {
+	return s.ReleaseID
 }
 
 // GetVersionNumber returns the value of VersionNumber.
@@ -26725,6 +26864,11 @@ func (s *PublicRelease) GetReleasedAt() time.Time {
 // GetChanges returns the value of Changes.
 func (s *PublicRelease) GetChanges() []BundleMemberChange {
 	return s.Changes
+}
+
+// SetReleaseID sets the value of ReleaseID.
+func (s *PublicRelease) SetReleaseID(val uuid.UUID) {
+	s.ReleaseID = val
 }
 
 // SetVersionNumber sets the value of VersionNumber.
@@ -30260,6 +30404,7 @@ type RunPermissionSummaryBlocked string
 
 const (
 	RunPermissionSummaryBlockedAccessRestricted     RunPermissionSummaryBlocked = "access_restricted"
+	RunPermissionSummaryBlockedVersionSuspended     RunPermissionSummaryBlocked = "version_suspended"
 	RunPermissionSummaryBlockedCapabilityMismatch   RunPermissionSummaryBlocked = "capability_mismatch"
 	RunPermissionSummaryBlockedScanBlocked          RunPermissionSummaryBlocked = "scan_blocked"
 	RunPermissionSummaryBlockedScanUnavailable      RunPermissionSummaryBlocked = "scan_unavailable"
@@ -30276,6 +30421,7 @@ const (
 func (RunPermissionSummaryBlocked) AllValues() []RunPermissionSummaryBlocked {
 	return []RunPermissionSummaryBlocked{
 		RunPermissionSummaryBlockedAccessRestricted,
+		RunPermissionSummaryBlockedVersionSuspended,
 		RunPermissionSummaryBlockedCapabilityMismatch,
 		RunPermissionSummaryBlockedScanBlocked,
 		RunPermissionSummaryBlockedScanUnavailable,
@@ -30293,6 +30439,8 @@ func (RunPermissionSummaryBlocked) AllValues() []RunPermissionSummaryBlocked {
 func (s RunPermissionSummaryBlocked) MarshalText() ([]byte, error) {
 	switch s {
 	case RunPermissionSummaryBlockedAccessRestricted:
+		return []byte(s), nil
+	case RunPermissionSummaryBlockedVersionSuspended:
 		return []byte(s), nil
 	case RunPermissionSummaryBlockedCapabilityMismatch:
 		return []byte(s), nil
@@ -30324,6 +30472,9 @@ func (s *RunPermissionSummaryBlocked) UnmarshalText(data []byte) error {
 	switch RunPermissionSummaryBlocked(data) {
 	case RunPermissionSummaryBlockedAccessRestricted:
 		*s = RunPermissionSummaryBlockedAccessRestricted
+		return nil
+	case RunPermissionSummaryBlockedVersionSuspended:
+		*s = RunPermissionSummaryBlockedVersionSuspended
 		return nil
 	case RunPermissionSummaryBlockedCapabilityMismatch:
 		*s = RunPermissionSummaryBlockedCapabilityMismatch
@@ -35096,6 +35247,9 @@ type SkillGovernance struct {
 	// When the owner deleted the skill, or null. A deleted skill is listed until it is purged so an
 	// operator can still take it down or restrict it.
 	DeletedAt NilDateTime `json:"deleted_at"`
+	// Every version, newest first. `suspended` is this version's own stop; another version with the same
+	// content stops it too.
+	Versions []SkillGovernanceVersionsItem `json:"versions"`
 }
 
 // GetSkillID returns the value of SkillID.
@@ -35138,6 +35292,11 @@ func (s *SkillGovernance) GetDeletedAt() NilDateTime {
 	return s.DeletedAt
 }
 
+// GetVersions returns the value of Versions.
+func (s *SkillGovernance) GetVersions() []SkillGovernanceVersionsItem {
+	return s.Versions
+}
+
 // SetSkillID sets the value of SkillID.
 func (s *SkillGovernance) SetSkillID(val uuid.UUID) {
 	s.SkillID = val
@@ -35176,6 +35335,58 @@ func (s *SkillGovernance) SetTakedownReason(val NilString) {
 // SetDeletedAt sets the value of DeletedAt.
 func (s *SkillGovernance) SetDeletedAt(val NilDateTime) {
 	s.DeletedAt = val
+}
+
+// SetVersions sets the value of Versions.
+func (s *SkillGovernance) SetVersions(val []SkillGovernanceVersionsItem) {
+	s.Versions = val
+}
+
+type SkillGovernanceVersionsItem struct {
+	VersionID     uuid.UUID `json:"version_id"`
+	VersionNumber int       `json:"version_number"`
+	CreatedAt     time.Time `json:"created_at"`
+	Suspended     bool      `json:"suspended"`
+}
+
+// GetVersionID returns the value of VersionID.
+func (s *SkillGovernanceVersionsItem) GetVersionID() uuid.UUID {
+	return s.VersionID
+}
+
+// GetVersionNumber returns the value of VersionNumber.
+func (s *SkillGovernanceVersionsItem) GetVersionNumber() int {
+	return s.VersionNumber
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *SkillGovernanceVersionsItem) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetSuspended returns the value of Suspended.
+func (s *SkillGovernanceVersionsItem) GetSuspended() bool {
+	return s.Suspended
+}
+
+// SetVersionID sets the value of VersionID.
+func (s *SkillGovernanceVersionsItem) SetVersionID(val uuid.UUID) {
+	s.VersionID = val
+}
+
+// SetVersionNumber sets the value of VersionNumber.
+func (s *SkillGovernanceVersionsItem) SetVersionNumber(val int) {
+	s.VersionNumber = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *SkillGovernanceVersionsItem) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetSuspended sets the value of Suspended.
+func (s *SkillGovernanceVersionsItem) SetSuspended(val bool) {
+	s.Suspended = val
 }
 
 // The ceilings and allowed sources an import is held to, read from what enforces them.
@@ -36037,6 +36248,57 @@ func (s *SkillVerification) SetScannedAt(val OptNilDateTime) {
 	s.ScannedAt = val
 }
 
+// Ref: #/components/schemas/SkillVersionSuspension
+type SkillVersionSuspension struct {
+	VersionID     uuid.UUID `json:"version_id"`
+	SkillID       uuid.UUID `json:"skill_id"`
+	VersionNumber int       `json:"version_number"`
+	Suspended     bool      `json:"suspended"`
+}
+
+// GetVersionID returns the value of VersionID.
+func (s *SkillVersionSuspension) GetVersionID() uuid.UUID {
+	return s.VersionID
+}
+
+// GetSkillID returns the value of SkillID.
+func (s *SkillVersionSuspension) GetSkillID() uuid.UUID {
+	return s.SkillID
+}
+
+// GetVersionNumber returns the value of VersionNumber.
+func (s *SkillVersionSuspension) GetVersionNumber() int {
+	return s.VersionNumber
+}
+
+// GetSuspended returns the value of Suspended.
+func (s *SkillVersionSuspension) GetSuspended() bool {
+	return s.Suspended
+}
+
+// SetVersionID sets the value of VersionID.
+func (s *SkillVersionSuspension) SetVersionID(val uuid.UUID) {
+	s.VersionID = val
+}
+
+// SetSkillID sets the value of SkillID.
+func (s *SkillVersionSuspension) SetSkillID(val uuid.UUID) {
+	s.SkillID = val
+}
+
+// SetVersionNumber sets the value of VersionNumber.
+func (s *SkillVersionSuspension) SetVersionNumber(val int) {
+	s.VersionNumber = val
+}
+
+// SetSuspended sets the value of Suspended.
+func (s *SkillVersionSuspension) SetSuspended(val bool) {
+	s.Suspended = val
+}
+
+func (*SkillVersionSuspension) liftSkillVersionSuspensionRes() {}
+func (*SkillVersionSuspension) suspendSkillVersionRes()        {}
+
 // What the plugin's own manifest said about itself, as the import recorded it. The platform holds no
 // plugin entity, so this is provenance on each skill, not a link to a plugin the platform owns.
 // Ref: #/components/schemas/SourcePlugin
@@ -36560,6 +36822,14 @@ func (s *SuggestionDiff) SetBlockedReason(val OptSuggestionBlockedReason) {
 }
 
 func (*SuggestionDiff) getSuggestionDiffRes() {}
+
+type SuspendSkillVersionBadRequest Error
+
+func (*SuspendSkillVersionBadRequest) suspendSkillVersionRes() {}
+
+type SuspendSkillVersionNotFound Error
+
+func (*SuspendSkillVersionNotFound) suspendSkillVersionRes() {}
 
 type TakedownSkillAsOperatorBadRequest Error
 

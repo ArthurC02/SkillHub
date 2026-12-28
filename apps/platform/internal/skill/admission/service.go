@@ -84,6 +84,7 @@ type SkillProjection struct {
 	EnrichmentModel         *string
 	EnrichmentPromptVersion *string
 	EnrichmentFindings      []byte
+	EnrichedAt              pgtype.Timestamptz
 }
 
 type EnrichmentWorklist struct {
@@ -561,6 +562,7 @@ func (e enrichment) projection(workspaceID, skillID pgtype.UUID, name string) Sk
 		EnrichmentModel:         e.model,
 		EnrichmentPromptVersion: e.promptVersion,
 		EnrichmentFindings:      e.findings,
+		EnrichedAt:              e.enrichedAt,
 	}
 }
 

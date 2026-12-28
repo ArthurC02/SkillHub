@@ -151,6 +151,29 @@ func (q *Queries) GetSkillVersion(ctx context.Context, arg GetSkillVersionParams
 	return i, err
 }
 
+const getSkillVersionForSuspension = `-- name: GetSkillVersionForSuspension :one
+SELECT id, workspace_id, skill_id, version_number FROM skill_versions WHERE id = $1
+`
+
+type GetSkillVersionForSuspensionRow struct {
+	ID            pgtype.UUID
+	WorkspaceID   pgtype.UUID
+	SkillID       pgtype.UUID
+	VersionNumber int32
+}
+
+func (q *Queries) GetSkillVersionForSuspension(ctx context.Context, versionID pgtype.UUID) (GetSkillVersionForSuspensionRow, error) {
+	row := q.db.QueryRow(ctx, getSkillVersionForSuspension, versionID)
+	var i GetSkillVersionForSuspensionRow
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SkillID,
+		&i.VersionNumber,
+	)
+	return i, err
+}
+
 const insertSkillVersionPromotion = `-- name: InsertSkillVersionPromotion :one
 INSERT INTO skill_version_promotions (version_id, workspace_id, promoted_by)
 VALUES ($1, $2, $3)
@@ -176,6 +199,27 @@ func (q *Queries) InsertSkillVersionPromotion(ctx context.Context, arg InsertSki
 	return i, err
 }
 
+const isVersionContentSuspended = `-- name: IsVersionContentSuspended :one
+SELECT EXISTS (
+    SELECT 1 FROM skill_version_suspensions s
+    JOIN skill_versions stopped ON stopped.id = s.version_id
+    JOIN skill_versions asked ON asked.content_hash = stopped.content_hash
+    WHERE asked.id = $1 AND asked.workspace_id = $2
+)
+`
+
+type IsVersionContentSuspendedParams struct {
+	VersionID   pgtype.UUID
+	WorkspaceID pgtype.UUID
+}
+
+func (q *Queries) IsVersionContentSuspended(ctx context.Context, arg IsVersionContentSuspendedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isVersionContentSuspended, arg.VersionID, arg.WorkspaceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const isVersionInLine = `-- name: IsVersionInLine :one
 SELECT EXISTS (SELECT 1 FROM skill_line_versions WHERE id = $1 AND workspace_id = $2)
 `
@@ -190,6 +234,18 @@ func (q *Queries) IsVersionInLine(ctx context.Context, arg IsVersionInLineParams
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const liftSkillVersionSuspension = `-- name: LiftSkillVersionSuspension :execrows
+DELETE FROM skill_version_suspensions WHERE version_id = $1
+`
+
+func (q *Queries) LiftSkillVersionSuspension(ctx context.Context, versionID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, liftSkillVersionSuspension, versionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listSkillSourcesInVersions = `-- name: ListSkillSourcesInVersions :many
@@ -411,6 +467,48 @@ func (q *Queries) ListVersionSummariesByID(ctx context.Context, versionIds []pgt
 	return items, nil
 }
 
+const listVersionsForGovernance = `-- name: ListVersionsForGovernance :many
+SELECT v.id, v.skill_id, v.version_number, v.created_at, (s.version_id IS NOT NULL)::bool AS suspended
+FROM skill_versions v
+LEFT JOIN skill_version_suspensions s ON s.version_id = v.id
+WHERE v.skill_id = ANY($1::uuid[])
+ORDER BY v.skill_id, v.version_number DESC
+`
+
+type ListVersionsForGovernanceRow struct {
+	ID            pgtype.UUID
+	SkillID       pgtype.UUID
+	VersionNumber int32
+	CreatedAt     pgtype.Timestamptz
+	Suspended     bool
+}
+
+func (q *Queries) ListVersionsForGovernance(ctx context.Context, skillIds []pgtype.UUID) ([]ListVersionsForGovernanceRow, error) {
+	rows, err := q.db.Query(ctx, listVersionsForGovernance, skillIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVersionsForGovernanceRow
+	for rows.Next() {
+		var i ListVersionsForGovernanceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SkillID,
+			&i.VersionNumber,
+			&i.CreatedAt,
+			&i.Suspended,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPackageObjectSession = `-- name: LockPackageObjectSession :exec
 SELECT pg_advisory_lock(hashtextextended('package-object:' || $1::text, 0))
 `
@@ -452,6 +550,25 @@ ON CONFLICT (object_key) DO NOTHING
 func (q *Queries) RememberPackageObject(ctx context.Context, objectKey string) error {
 	_, err := q.db.Exec(ctx, rememberPackageObject, objectKey)
 	return err
+}
+
+const suspendSkillVersion = `-- name: SuspendSkillVersion :execrows
+INSERT INTO skill_version_suspensions (version_id, suspended_by)
+VALUES ($1, $2)
+ON CONFLICT (version_id) DO NOTHING
+`
+
+type SuspendSkillVersionParams struct {
+	VersionID   pgtype.UUID
+	SuspendedBy pgtype.UUID
+}
+
+func (q *Queries) SuspendSkillVersion(ctx context.Context, arg SuspendSkillVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, suspendSkillVersion, arg.VersionID, arg.SuspendedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const unlockPackageObjectSession = `-- name: UnlockPackageObjectSession :one

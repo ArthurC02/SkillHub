@@ -38,6 +38,8 @@ const (
 	DownloadArtifactRetentionEnv = "DOWNLOAD_ARTIFACT_RETENTION"
 )
 
+const longestTraceMonth = 31 * 24 * time.Hour
+
 func RetentionRefusals() []string {
 	var refusals []string
 	hold := func(key string, kept func(time.Duration) bool, floor string, bound time.Duration) {
@@ -50,9 +52,9 @@ func RetentionRefusals() []string {
 		func(d time.Duration) bool { return d >= downloadArtifactRetentionFloor },
 		"a download must stay available for at least %s", downloadArtifactRetentionFloor)
 	hold(TraceRetentionEnv,
-		func(d time.Duration) bool { return d <= run.RunArtifactRetention },
-		"it must be at most %s, because run artifacts are kept that long and must outlive the traces a re-evaluation reads",
-		run.RunArtifactRetention)
+		func(d time.Duration) bool { return d <= run.RunArtifactRetention-longestTraceMonth },
+		"it must be at most %s, because traces go a whole month at a time and run artifacts must outlive the traces a re-evaluation reads",
+		run.RunArtifactRetention-longestTraceMonth)
 	hold(AnalyticsRetentionEnv,
 		func(d time.Duration) bool { return d >= analyticsRetentionFloor },
 		"it must be at least %s, one complete funnel", analyticsRetentionFloor)

@@ -410,6 +410,11 @@ type LiftSkillTakedownParams struct {
 	ID uuid.UUID
 }
 
+// LiftSkillVersionSuspensionParams is parameters of liftSkillVersionSuspension operation.
+type LiftSkillVersionSuspensionParams struct {
+	ID uuid.UUID
+}
+
 // ListCandidateVersionsParams is parameters of listCandidateVersions operation.
 type ListCandidateVersionsParams struct {
 	ID uuid.UUID
@@ -744,6 +749,11 @@ type StreamCreationSessionParams struct {
 
 // SuggestAcceptanceCriteriaParams is parameters of suggestAcceptanceCriteria operation.
 type SuggestAcceptanceCriteriaParams struct {
+	ID uuid.UUID
+}
+
+// SuspendSkillVersionParams is parameters of suspendSkillVersion operation.
+type SuspendSkillVersionParams struct {
 	ID uuid.UUID
 }
 

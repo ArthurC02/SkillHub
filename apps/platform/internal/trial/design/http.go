@@ -58,6 +58,8 @@ func fail(w http.ResponseWriter, err error, generic string) {
 		httpx.WriteError(w, http.StatusUnsupportedMediaType, unsupportedTypeMessage(err))
 	case errors.Is(err, ErrLimitExceeded):
 		httpx.WriteError(w, http.StatusRequestEntityTooLarge, stripSentinelPrefix(err, ErrLimitExceeded))
+	case errors.Is(err, ErrSkillFull):
+		httpx.WriteError(w, http.StatusConflict, ErrSkillFull.Error())
 
 	case errors.Is(err, ErrCreditThreshold):
 		httpx.WriteError(w, http.StatusUnprocessableEntity, ErrCreditThreshold.Error())
@@ -156,12 +158,13 @@ type suggestionsResponse struct {
 }
 
 type datasetLimitsResponse struct {
-	MaxFileBytes        int64    `json:"max_file_bytes"`
-	MaxTestCaseBytes    int64    `json:"max_test_case_bytes"`
-	MaxFilesPerTestCase int      `json:"max_files_per_test_case"`
-	RetentionDays       int      `json:"retention_days"`
-	AllowedKinds        []string `json:"allowed_kinds"`
-	Note                string   `json:"note"`
+	MaxFileBytes         int64    `json:"max_file_bytes"`
+	MaxTestCaseBytes     int64    `json:"max_test_case_bytes"`
+	MaxFilesPerTestCase  int      `json:"max_files_per_test_case"`
+	MaxTestCasesPerSkill int      `json:"max_test_cases_per_skill"`
+	RetentionDays        int      `json:"retention_days"`
+	AllowedKinds         []string `json:"allowed_kinds"`
+	Note                 string   `json:"note"`
 }
 
 type datasetListResponse struct {
@@ -471,12 +474,13 @@ func (h *Handler) DeleteCriterion(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Limits(w http.ResponseWriter, _ *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, datasetLimitsResponse{
-		MaxFileBytes:        int64(MaxFileBytes),
-		MaxTestCaseBytes:    int64(MaxTestCaseBytes),
-		MaxFilesPerTestCase: MaxFilesPerTestCase,
-		RetentionDays:       int(DatasetRetention / day),
-		AllowedKinds:        allowedKindsWire,
-		Note:                limitsNote,
+		MaxFileBytes:         int64(MaxFileBytes),
+		MaxTestCaseBytes:     int64(MaxTestCaseBytes),
+		MaxFilesPerTestCase:  MaxFilesPerTestCase,
+		MaxTestCasesPerSkill: MaxTestCasesPerSkill,
+		RetentionDays:        int(DatasetRetention / day),
+		AllowedKinds:         allowedKindsWire,
+		Note:                 limitsNote,
 	})
 }
 

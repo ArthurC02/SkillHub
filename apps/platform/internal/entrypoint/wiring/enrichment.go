@@ -4,9 +4,11 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/pgvector/pgvector-go"
 
 	ingest "github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
+	packaging "github.com/ArthurC02/skillhub/apps/platform/internal/skill/delivery"
 	catalog "github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
 )
 
@@ -18,7 +20,15 @@ func EnrichedIndexer(catalogSvc *catalog.Service) func(context.Context, pgx.Tx, 
 			Limitations: p.Limitations, Scan: p.Scan, Embedding: p.Embedding,
 			EnrichmentStatus: p.EnrichmentStatus, EnrichmentModel: p.EnrichmentModel,
 			EnrichmentPromptVersion: p.EnrichmentPromptVersion, EnrichmentFindings: p.EnrichmentFindings,
+			EnrichedAt: p.EnrichedAt,
 		})
+	}
+}
+
+func PackagingUnderstanding(catalogSvc *catalog.Service) func(ctx context.Context, workspaceID, skillID pgtype.UUID) (packaging.Understanding, bool, error) {
+	return func(ctx context.Context, workspaceID, skillID pgtype.UUID) (packaging.Understanding, bool, error) {
+		u, found, err := catalog.ReadUnderstanding(ctx, catalogSvc.Pool, workspaceID, skillID)
+		return packaging.Understanding(u), found, err
 	}
 }
 

@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSkillTestCases = `-- name: CountSkillTestCases :one
+SELECT count(*)::int FROM test_cases
+WHERE workspace_id = $1 AND skill_id = $2 AND deleted_at IS NULL
+`
+
+type CountSkillTestCasesParams struct {
+	WorkspaceID pgtype.UUID
+	SkillID     pgtype.UUID
+}
+
+func (q *Queries) CountSkillTestCases(ctx context.Context, arg CountSkillTestCasesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countSkillTestCases, arg.WorkspaceID, arg.SkillID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createDataset = `-- name: CreateDataset :one
 INSERT INTO datasets (
     workspace_id, test_case_id, file_name, content_type, size_bytes,

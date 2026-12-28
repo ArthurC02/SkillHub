@@ -204,6 +204,9 @@ func mountOperatorRoutes(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PUT /admin/skills/{id}/restriction", auth.RequireOperator(d.Governance.SetRestriction))
 	mux.HandleFunc("DELETE /admin/skills/{id}/restriction", auth.RequireOperator(d.Governance.ClearRestriction))
 
+	mux.HandleFunc("PUT /admin/skill-versions/{id}/suspension", auth.RequireOperator(d.Governance.SuspendVersion))
+	mux.HandleFunc("DELETE /admin/skill-versions/{id}/suspension", auth.RequireOperator(d.Governance.LiftVersionSuspension))
+
 	mux.HandleFunc("PUT /admin/skills/{id}/redistribution", auth.RequireOperator(d.Governance.SetRedistribution))
 	mux.HandleFunc("PUT /admin/skills/{id}/tier", auth.RequireOperator(d.Governance.SetCurationTier))
 

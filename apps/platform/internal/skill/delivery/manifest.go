@@ -12,7 +12,7 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/shared/skillpkg"
 )
 
-const ManifestSchemaVersion = "1.3"
+const ManifestSchemaVersion = "1.4"
 
 const unavailable = "unavailable"
 
@@ -32,6 +32,8 @@ type Manifest struct {
 	Compatibility          Compatibility      `json:"compatibility"`
 	IncludedTestCases      []IncludedTestCase `json:"included_test_cases"`
 	ExcludedTestCases      []ExcludedTestCase `json:"excluded_test_cases"`
+
+	Understanding *ManifestUnderstanding `json:"understanding,omitempty"`
 
 	ExcludedFiles []ExcludedFile `json:"excluded_files"`
 	ManifestHash  string         `json:"manifest_hash"`

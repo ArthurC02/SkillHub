@@ -74,6 +74,7 @@ const (
 	MCPToolDraftToolMaxLength                                 = 64
 	MCPToolRetirementNoteMaxLength                            = 500
 	MovePlatformAgentFindingBodyNoteMaxLength                 = 1000
+	OperatorNoteNoteMaxLength                                 = 1000
 	OperatorSwitchChangeNoteMaxLength                         = 1000
 	PublicSearchResultRankMaximum                             = 1
 	PublicSearchSkillsLimitMaximum                            = 100

@@ -73,7 +73,7 @@ func (s *Service) cleanup(ctx context.Context, run gen.Run) error {
 	halts := s.halts().FailClosed(ctx)
 	if halts.IncidentHeld(halt.Pool) {
 
-		slog.Warn("cleanup held: a P1 halt is preserving the scene", "run_id", pgconv.UUIDString(run.ID))
+		runLog(run.ID, run.Provider).Warn("cleanup held: a P1 halt is preserving the scene")
 		return nil
 	}
 	attempts, err := s.beginCleanup(ctx, run)
@@ -96,8 +96,7 @@ func (s *Service) cleanup(ctx context.Context, run gen.Run) error {
 
 	if preserved > 0 {
 
-		slog.Warn("cleanup partly held: a P1 halt is preserving the scene",
-			"run_id", pgconv.UUIDString(run.ID), "attempts_held", preserved)
+		runLog(run.ID, run.Provider).Warn("cleanup partly held: a P1 halt is preserving the scene", "attempts_held", preserved)
 		return nil
 	}
 	status := gen.RunCleanupStatusCleaned

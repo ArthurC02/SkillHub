@@ -51,6 +51,7 @@ export const PackagingPreviewExcludedTestCasesInnerReasonEnum = {
     NotCurated: 'not_curated',
     UserOptedOut: 'user_opted_out',
     UnsafeDatasetFileName: 'unsafe_dataset_file_name',
+    OverLimit: 'over_limit',
 } as const;
 export type PackagingPreviewExcludedTestCasesInnerReasonEnum = typeof PackagingPreviewExcludedTestCasesInnerReasonEnum[keyof typeof PackagingPreviewExcludedTestCasesInnerReasonEnum];
 

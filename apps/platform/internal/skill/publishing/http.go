@@ -1,7 +1,9 @@
 package publishing
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -85,6 +87,7 @@ type ownerPublicationsView struct {
 }
 
 type publicReleaseView struct {
+	ReleaseID     string             `json:"release_id"`
 	VersionNumber int32              `json:"version_number,omitempty"`
 	Version       string             `json:"version,omitempty"`
 	ContentHash   string             `json:"content_hash"`
@@ -378,12 +381,35 @@ func (h *Handler) Acquire(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	acquisition, err := h.Svc.Acquire(r.Context(), ws, r.PathValue("publisher"), r.PathValue("name"))
+	releaseID, ok := requestedRelease(w, r)
+	if !ok {
+		return
+	}
+	acquisition, err := h.Svc.Acquire(r.Context(), ws, r.PathValue("publisher"), r.PathValue("name"), releaseID)
 	if err != nil {
 		writePublishingError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, acquisitionViewOf(acquisition))
+}
+
+func requestedRelease(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+	var (
+		req struct {
+			ReleaseID *string `json:"release_id"`
+		}
+		releaseID pgtype.UUID
+	)
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)).Decode(&req)
+	if err != nil && !errors.Is(err, io.EOF) {
+		httpx.WriteError(w, http.StatusBadRequest, "the body must be a JSON object")
+		return releaseID, false
+	}
+	if req.ReleaseID != nil && releaseID.Scan(*req.ReleaseID) != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "release_id must be a UUID")
+		return releaseID, false
+	}
+	return releaseID, true
 }
 
 func acquisitionViewOf(acquisition Acquisition) acquisitionView {
@@ -502,7 +528,7 @@ func (h *Handler) publicView(p PublicPublication) publicPublicationView {
 	}
 	for _, release := range p.Releases {
 		view.Releases = append(view.Releases, publicReleaseView{
-			VersionNumber: release.VersionNumber, ContentHash: release.ContentHash, ReleasedAt: timestamp(release.ReleasedAt),
+			ReleaseID: pgconv.UUIDString(release.ID), VersionNumber: release.VersionNumber, ContentHash: release.ContentHash, ReleasedAt: timestamp(release.ReleasedAt),
 		})
 	}
 	current := p.Releases[0]
@@ -529,7 +555,7 @@ func publicLicense(version VersionFacts, release Release) licenseView {
 func publicBundle(view publicPublicationView, releases []Release) publicPublicationView {
 	for i, release := range releases {
 		entry := publicReleaseView{
-			Version: release.Bundle.Version, ContentHash: release.ContentHash, ReleasedAt: timestamp(release.ReleasedAt),
+			ReleaseID: pgconv.UUIDString(release.ID), Version: release.Bundle.Version, ContentHash: release.ContentHash, ReleasedAt: timestamp(release.ReleasedAt),
 		}
 		if i+1 < len(releases) {
 			entry.Changes = memberChanges(*release.Bundle, *releases[i+1].Bundle)

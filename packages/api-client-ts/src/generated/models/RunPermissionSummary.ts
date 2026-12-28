@@ -125,6 +125,7 @@ export interface RunPermissionSummary {
  */
 export const RunPermissionSummaryBlockedEnum = {
     AccessRestricted: 'access_restricted',
+    VersionSuspended: 'version_suspended',
     CapabilityMismatch: 'capability_mismatch',
     ScanBlocked: 'scan_blocked',
     ScanUnavailable: 'scan_unavailable',

@@ -3,6 +3,10 @@ INSERT INTO test_cases (workspace_id, skill_id, name, user_prompt, acceptance_cr
 VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
+-- name: CountSkillTestCases :one
+SELECT count(*)::int FROM test_cases
+WHERE workspace_id = @workspace_id AND skill_id = @skill_id AND deleted_at IS NULL;
+
 -- name: GetTestCase :one
 SELECT * FROM test_cases
 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL;

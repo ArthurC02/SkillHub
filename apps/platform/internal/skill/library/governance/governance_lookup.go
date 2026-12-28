@@ -20,6 +20,26 @@ type governanceView struct {
 	TakedownAt        *string `json:"takedown_at"`
 	TakedownReason    *string `json:"takedown_reason"`
 	DeletedAt         *string `json:"deleted_at"`
+
+	Versions []governedVersionView `json:"versions"`
+}
+
+type governedVersionView struct {
+	VersionID     string `json:"version_id"`
+	VersionNumber int32  `json:"version_number"`
+	CreatedAt     string `json:"created_at"`
+	Suspended     bool   `json:"suspended"`
+}
+
+func governedVersionViews(versions []registry.GovernedVersion) []governedVersionView {
+	views := make([]governedVersionView, 0, len(versions))
+	for _, v := range versions {
+		views = append(views, governedVersionView{
+			VersionID: pgconv.UUIDString(v.ID), VersionNumber: v.VersionNumber,
+			CreatedAt: pgconv.RFC3339(v.CreatedAt), Suspended: v.Suspended,
+		})
+	}
+	return views
 }
 
 type governanceSearchResponse struct {
@@ -41,11 +61,21 @@ func (h *Handler) FindSkillsForGovernance(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, http.StatusInternalServerError, "skill lookup failed")
 		return
 	}
+	ids := make([]pgtype.UUID, len(found))
+	for i, g := range found {
+		ids[i] = g.ID
+	}
+	versions, err := registry.VersionsForGovernance(r.Context(), h.Svc.Pool, ids)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "skill lookup failed")
+		return
+	}
 	views := make([]governanceView, 0, len(found))
 	for _, g := range found {
 		view := governanceView{
 			SkillID: pgconv.UUIDString(g.ID), WorkspaceID: pgconv.UUIDString(g.WorkspaceID), Name: g.Name,
 			AccessRestriction: g.AccessRestriction, Redistribution: g.Redistribution, TakedownReason: g.TakedownReason,
+			Versions: governedVersionViews(versions[g.ID]),
 		}
 		if g.TakedownAt.Valid {
 			at := pgconv.RFC3339(g.TakedownAt)

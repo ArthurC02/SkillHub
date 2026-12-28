@@ -17,7 +17,7 @@
     },
     "skill/delivery.Service": {
       "methods": 41,
-      "fields": 18
+      "fields": 17
     },
     "skill/discovery.Service": {
       "methods": 44,

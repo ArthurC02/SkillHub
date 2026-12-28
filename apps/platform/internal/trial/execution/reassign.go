@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/metrics"
@@ -56,7 +55,7 @@ func (d *driver) providerAnswered(ctx context.Context, attempt gen.RunAttempt) {
 		return
 	}
 	if err := d.svc.recordProviderAnswer(ctx, attempt); err != nil {
-		slog.Warn("could not record that the provider answered again",
+		runLog(attempt.RunID, attempt.Provider).Warn("could not record that the provider answered again",
 			"run_attempt_id", pgconv.UUIDString(attempt.ID), "error", err)
 	}
 }
@@ -84,8 +83,7 @@ func (d *driver) providerLost(ctx context.Context, attempt gen.RunAttempt, reaso
 		return d.finish(ctx, attempt.ID, gen.RunStatusFailed, failureProvider,
 			reason+";這個 Run 已經改派過一次")
 	}
-	slog.Warn("provider lost this attempt; reassigning the run to another provider once",
-		"run_id", pgconv.UUIDString(d.cur.ID), "provider", attempt.Provider, "reason", reason)
+	runLog(d.cur.ID, attempt.Provider).Warn("provider lost this attempt; reassigning the run to another provider once", "reason", reason)
 	return d.dispatch(ctx)
 }
 
@@ -97,7 +95,7 @@ func revokeLostKey(ctx context.Context, gateway ModelGateway, attempt gen.RunAtt
 	defer cancel()
 	if err := gateway.Revoke(ctx, pgconv.UUIDString(attempt.ID)); err != nil {
 		metrics.GatewayRevokeFailed.Inc()
-		slog.Warn("could not revoke a lost attempt's model key; cleanup revokes it again",
+		runLog(attempt.RunID, attempt.Provider).Warn("could not revoke a lost attempt's model key; cleanup revokes it again",
 			"run_attempt_id", pgconv.UUIDString(attempt.ID), "error", err)
 	}
 }

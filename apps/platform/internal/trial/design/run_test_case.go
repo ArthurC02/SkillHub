@@ -62,11 +62,7 @@ func (r *RunTestCases) createFromSnapshot(ctx context.Context, workspaceID pgtyp
 		return TestCase{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	found, err := r.Lab.LockLiveSkillForCreate(ctx, tx, workspaceID, skillID)
-	if !found && err == nil {
-		return TestCase{}, ErrNotFound
-	}
-	if err != nil {
+	if err := lockSkillWithRoom(ctx, r.Lab, tx, workspaceID, skillID); err != nil {
 		return TestCase{}, err
 	}
 	q := gen.New(tx)
