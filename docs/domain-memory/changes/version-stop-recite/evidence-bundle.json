@@ -1,0 +1,46 @@
+{
+  "format": "domain-evidence-bundle/v1",
+  "requirement_id": "SEC-011",
+  "proposal_id": "version-stop-recite",
+  "registry_revision": {
+    "observed_commit": "887570587d09f16c246beb6e4ffcb638b17c477d",
+    "registry_digest": "sha256:d0144bbc59dbab0bc0ade019c924bab2769ddcef4243b703e48e8142107d655d",
+    "committed_digest": "sha256:434eb97f9856097b26d186afdebf211c39ba2c003ffeee732f41251ed44df29e"
+  },
+  "approvals": [],
+  "scm_attestation": null,
+  "counterfactual_check": [
+    {
+      "status": "passed",
+      "obligation_id": "understanding-of-this-version",
+      "mutated_protection": "apps/platform/internal/skill/delivery/understanding.go:33: || u.VersionID != versionID -> ",
+      "failure_evidence": "platform Summary:Turns rows into a report. TaskExamples:[整理月報] PromptVersion:enrich-skill/v9 GeneratedAt:2026-08-17T09:00:00Z}, <nil>; want <nil>\n=== RUN   TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/not_yet_described\n=== RUN   TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/no_prompt_version\n=== RUN   TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/none\n--- FAIL: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes (0.00s)\n    --- PASS: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/this_version (0.00s)\n    --- PASS: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/without_a_recorded_time (0.00s)\n    --- PASS: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/without_task_examples (0.00s)\n    --- FAIL: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/another_version (0.00s)\n    --- PASS: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/not_yet_described (0.00s)\n    --- PASS: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/no_prompt_version (0.00s)\n    --- PASS: TestUnderstandingIsCarriedOnlyForTheVersionItDescribes/none (0.00s)\nFAIL\nFAIL\tgithub.com/ArthurC02/skillhub/apps/platform/internal/skill/delivery\t0.131s\nFAIL\n",
+      "restored": true
+    }
+  ],
+  "sources": [],
+  "test_results": [
+    {
+      "obligation_id": "evidence-current",
+      "status": "passed",
+      "evidence": ".domain-memory/domain-memory.exe verify-evidence --registry-root docs/domain-memory --repo-root . --package-root docs/domain-memory/changes/version-stop-recite --path apps/platform/internal/entrypoint/api/apiserver/packaging_integration_test.go --path apps/platform/internal/entrypoint/api/apiserver/preflight_integration_test.go --path apps/platform/internal/entrypoint/api/apiserver/publishing_body_cap_integration_test.go --path apps/platform/internal/entrypoint/api/apiserver/run_dispatch_characterization_test.go --path apps/platform/internal/entrypoint/wiring/trial.go --path apps/platform/internal/skill/delivery/testcase.go --path apps/platform/internal/skill/publishing/http.go --path apps/platform/internal/trial/execution/cleanup.go --path apps/platform/internal/trial/execution/job.go --path apps/platform/internal/trial/execution/reassign.go --path apps/platform/internal/trial/execution/service.go",
+      "command_profile": "verify-evidence",
+      "exit_code": 0,
+      "output_sha256": "sha256:108db3d377de488af4d74ed9e27528caa828983375753e66d3da38d8ff62827e",
+      "finished_at": "2026-12-28T15:44:32.149757Z"
+    },
+    {
+      "obligation_id": "understanding-of-this-version",
+      "status": "passed",
+      "evidence": "go -C apps/platform test -count=1 -v -run TestUnderstandingIsCarriedOnlyForTheVersionItDescribes ./internal/skill/delivery",
+      "command_profile": "go-test",
+      "exit_code": 0,
+      "output_sha256": "sha256:4015ce25e54f49a42e5488522b339c44d0cea70a1dee0109afcde8ec91f1c7dc",
+      "finished_at": "2026-12-28T15:44:33.633151Z"
+    }
+  ],
+  "contract_checks": [],
+  "architecture_checks": [],
+  "security_checks": [],
+  "residual_risks": []
+}

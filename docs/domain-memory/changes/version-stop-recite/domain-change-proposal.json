@@ -1,0 +1,500 @@
+{
+  "format": "domain-change-proposal/v1",
+  "proposal_id": "version-stop-recite",
+  "proposer": "agent:coding-agent",
+  "requirement_id": "SEC-011",
+  "status": "verified",
+  "change_classification": "material",
+  "submitted_at": "2026-12-28T15:44:28.477884Z",
+  "verified_at": "2026-12-28T15:44:34.005528Z",
+  "finalized_at": null,
+  "applied_at": null,
+  "proposal_revision": 1,
+  "base_registry_revision": {
+    "observed_commit": "887570587d09f16c246beb6e4ffcb638b17c477d",
+    "registry_digest": "sha256:d0144bbc59dbab0bc0ade019c924bab2769ddcef4243b703e48e8142107d655d",
+    "committed_digest": "sha256:434eb97f9856097b26d186afdebf211c39ba2c003ffeee732f41251ed44df29e"
+  },
+  "affected_contexts": [
+    "catalog",
+    "ingest",
+    "packaging",
+    "publishing",
+    "registry",
+    "run"
+  ],
+  "rule_ids": [],
+  "contract_ids": [],
+  "ownership_decision": {
+    "owner_context": "catalog",
+    "invariant": "What the platform understood of a version is written and dated only by catalog; packaging copies it into a package and never changes it.",
+    "evidence": [
+      {
+        "path": "apps/platform/internal/skill/delivery/understanding.go",
+        "lines": {
+          "start": 31,
+          "end": 45
+        }
+      }
+    ]
+  },
+  "boundary_decision": {
+    "interaction": "Packaging reads the understanding of the exact version it packages through a reader wired at the composition root; it imports no catalog code, and an unreadable understanding fails the package.",
+    "consistency": "synchronous",
+    "prohibited_dependencies": [
+      "packaging does not import catalog and does not read search_documents itself"
+    ],
+    "evidence": [
+      {
+        "path": "apps/platform/internal/entrypoint/api/apiserver/app.go",
+        "lines": {
+          "start": 475,
+          "end": 475
+        }
+      }
+    ]
+  },
+  "implementation_design": {
+    "domain_forces": [
+      "Catalog rewrites what it understood of a Skill whenever a new version is enriched, so the text belongs to one version, not to the Skill.",
+      "A package is kept and reused, so text about another version would stay wrong for as long as the package lives."
+    ],
+    "decision": "Packaging declares the reader it needs; the composition root fills it from catalog. No shared table access, no import, no new aggregate.",
+    "invariants_preserved": [
+      "A package carries an understanding only when it describes the packaged version; an unreadable one fails the build."
+    ],
+    "rejected_alternatives": [
+      "Packaging queries search_documents itself: a second Context would depend on catalog's table.",
+      "Copy the text onto the version: a version is immutable and the text is rewritten by enrichment."
+    ],
+    "proof_obligations": [
+      "understanding-of-this-version"
+    ],
+    "counterfactual_check": "Drop the comparison with the packaged version in understandingOf; TestUnderstandingIsCarriedOnlyForTheVersionItDescribes must fail on 'another version'."
+  },
+  "event_change": null,
+  "contract_change": null,
+  "registry_updates": [
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-lost-attempts-model-key-is-revoked-before-reassignment",
+        "statement": "When a Run's attempt is lost with its provider, the platform asks the model gateway to revoke that attempt's model key before it dispatches the next attempt, so the lost sandbox cannot keep spending on a key the Run no longer uses. A revocation the gateway refuses is counted and left to cleanup, which revokes it again.",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "A provider that stops answering mid-run: the attempt ends provider_lost, its key is revoked, and a new attempt receives a new key.",
+          "The gateway is unreachable at revocation time: the reassignment still proceeds and the cleanup pass revokes the key later."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/reassign.go",
+            "lines": {
+              "start": 73,
+              "end": 77
+            },
+            "excerpt_sha256": "sha256:9a952ee3fef2b37747a2894803666dbb6775e370c1c9a17611bc0248289b34e8"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/reassign.go",
+            "lines": {
+              "start": 90,
+              "end": 101
+            },
+            "content_sha256": "sha256:7791366f09581e93d07d6e43e6b91f974964cf35ceb8df65bf3b5e39a0e286f3",
+            "excerpt_sha256": "sha256:040c48814b55387900bb4df82d357a2c629f471d88c9a4d3ff4f97d840278581",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-run-survives-at-most-one-lost-provider",
+        "statement": "When an attempt's provider is lost the Run is dispatched to another provider once; a second loss fails the Run with provider_error.",
+        "owner": "run-execution",
+        "version": "unknown",
+        "effective_from": "unknown",
+        "effective_until": "unknown",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "A provider that stops answering for longer than the loss window hands the Run to another provider, never back to the one that lost it.",
+          "A second loss ends the Run failed with provider_error and a reason saying it was already reassigned once."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/reassign.go",
+            "lines": {
+              "start": 16,
+              "end": 22
+            },
+            "excerpt_sha256": "sha256:1be38a39e42fa2076af3d3eabadf3fbc9e0360105df4c9963295ff559cf2f4a2"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/reassign.go",
+            "lines": {
+              "start": 71,
+              "end": 88
+            },
+            "content_sha256": "sha256:7791366f09581e93d07d6e43e6b91f974964cf35ceb8df65bf3b5e39a0e286f3",
+            "excerpt_sha256": "sha256:666dad4558d6f0e599a67a8c83311883edc7222c22bd8e2a8eef5366783b45a1",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/reassign.go",
+            "lines": {
+              "start": 105,
+              "end": 112
+            },
+            "excerpt_sha256": "sha256:3ca6250a7422e8f2bb66da53b986190203db1024dc84d809ff0b364f3cb872c3"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-publishing-request-body-is-at-most-64-kib",
+        "statement": "Every publishing request reads at most 64 KiB of JSON and refuses a longer body with 400.",
+        "contexts": [
+          "publishing"
+        ],
+        "examples": [
+          "A body of 64 KiB of spaces followed by valid JSON is refused."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/skill/publishing/http.go",
+            "lines": {
+              "start": 150,
+              "end": 150
+            },
+            "excerpt_sha256": "sha256:219bae0a6b69660694667645c9f09403a77c7ec638131346d5617e3abeaf709b"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/publishing_body_cap_integration_test.go",
+            "lines": {
+              "start": 8,
+              "end": 34
+            },
+            "content_sha256": "sha256:360e7bb5c08ca1d7a90d107ffcb3022d9c03e8494ed02c8e59232417ee2f099f",
+            "excerpt_sha256": "sha256:47f37557221fe173e3cf2c21c92704a91e0613e2d880ad8cca7c9e0f39b2b662",
+            "source_kind": "tests"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-refusal-waiting-cannot-fix-ends-the-run-after-one-attempt",
+        "statement": "A provider refusal that is neither unavailable nor full is final, so no further attempt starts.",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "A provider answering 400 leaves the run failed after exactly one attempt."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/job.go",
+            "lines": {
+              "start": 339,
+              "end": 356
+            },
+            "content_sha256": "sha256:60e1bc8d453ee254338fd5beb82eace31afcc7cff0ede2d0d8c8685b3b25b04a",
+            "excerpt_sha256": "sha256:2167169da0da3f70e8ce0bedd0a806f1fcd2c92b422195f92b74ff6a1764221f",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/run_dispatch_characterization_test.go",
+            "lines": {
+              "start": 211,
+              "end": 227
+            },
+            "excerpt_sha256": "sha256:e2a28869548a08225d5a0aa3c2311cc050c9a703ca2b830cb3b48e512d060918"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-user-uploaded-dataset-keeps-its-test-case-out",
+        "statement": "A test case from an uncurated source that carries a dataset stays out of the package as user_uploaded_dataset; one without a dataset stays out as not_curated.",
+        "contexts": [
+          "packaging"
+        ],
+        "examples": [
+          "A user's own case with private.csv is excluded as user_uploaded_dataset."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/skill/delivery/testcase.go",
+            "lines": {
+              "start": 137,
+              "end": 142
+            },
+            "content_sha256": "sha256:6d851c5fe087db5815dc94fc652868f1babd29aaf7e7a62e83c1e230703232bb",
+            "excerpt_sha256": "sha256:1f10bb5b194873a15fba06538eda3af342d66dc697556cd815bd67f6ef914cf3",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/packaging_integration_test.go",
+            "lines": {
+              "start": 938,
+              "end": 981
+            },
+            "excerpt_sha256": "sha256:0a33536ee092756a26aad508c2657e692e1cf71b756fcde1d444476415a1b57d"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "an-access-restricted-skill-never-reaches-a-sandbox",
+        "statement": "A run of a skill under an access restriction is refused when it is created, and a run that was queued before the restriction was set fails as policy_refused at dispatch, before any sandbox receives the package; while the restriction cannot be read the run stays queued.",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "A run queued before an operator sets license-review fails as policy_refused naming the license review, and the sandbox sees no dispatch; after the restriction is cleared a new run succeeds."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/service.go",
+            "lines": {
+              "start": 533,
+              "end": 549
+            },
+            "content_sha256": "sha256:d19b4919393c8562f1a35058541c7d9f75765e36811d2350c1f83b46b7449f53",
+            "excerpt_sha256": "sha256:7b1fdefd5f84199074c4bff08e657f13c24f5e71b10e50d52ca86c9810b9beb0",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/job.go",
+            "lines": {
+              "start": 181,
+              "end": 188
+            },
+            "content_sha256": "sha256:60e1bc8d453ee254338fd5beb82eace31afcc7cff0ede2d0d8c8685b3b25b04a",
+            "excerpt_sha256": "sha256:406c8f72110d7ac8a58f0924e302c250c67e786734654e1dc37b3afbb5c8ed97",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/preflight_integration_test.go",
+            "lines": {
+              "start": 356,
+              "end": 396
+            },
+            "excerpt_sha256": "sha256:99269089bfff4f8e108fb63c47cedaa14c6d45f61f0df459bd2fc489c6bb6d18"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "an-opted-out-package-carries-no-test-case",
+        "statement": "When the user opts out of test cases, even curated cases stay out and are listed as user_opted_out.",
+        "contexts": [
+          "packaging"
+        ],
+        "examples": [
+          "A catalogue Skill packaged without test cases lists its curated case as user_opted_out."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/skill/delivery/testcase.go",
+            "lines": {
+              "start": 132,
+              "end": 136
+            },
+            "content_sha256": "sha256:6d851c5fe087db5815dc94fc652868f1babd29aaf7e7a62e83c1e230703232bb",
+            "excerpt_sha256": "sha256:2697ac081e3094ae729fc10fe09ab712585745f00514649eb273a26588e49f4a",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/packaging_integration_test.go",
+            "lines": {
+              "start": 983,
+              "end": 1008
+            },
+            "excerpt_sha256": "sha256:77e55701aa91c0bf8236fe122f847cc1f299f033117179756ef7be444e7c468c"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "cleanup-preserves-the-scene-under-an-incident-halt",
+        "statement": "While a P1 incident halt covers the pool or an attempt's provider, cleanup leaves that attempt's sandbox standing and does not mark the Run cleaned, so the scene stays preserved until an operator lifts the halt.",
+        "owner": "run-execution",
+        "version": "unknown",
+        "effective_from": "unknown",
+        "effective_until": "unknown",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "A pool-wide incident halt holds every finished Run's sandbox.",
+          "A halt naming one provider holds only the sandboxes on that provider.",
+          "A capacity pause, which is not an incident, does not hold cleanup."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/cleanup.go",
+            "lines": {
+              "start": 70,
+              "end": 78
+            },
+            "content_sha256": "sha256:9612c98a7bbedf7a6feae91371bc5e66a9934d99f5288fd8761a3a5043f6c73c",
+            "excerpt_sha256": "sha256:3ac88678744ad51d550ca08e151070decc75e12bbc6751d62c1e2cc0f299c2e4",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/cleanup.go",
+            "lines": {
+              "start": 97,
+              "end": 101
+            },
+            "content_sha256": "sha256:9612c98a7bbedf7a6feae91371bc5e66a9934d99f5288fd8761a3a5043f6c73c",
+            "excerpt_sha256": "sha256:520c556577420b3cda465c84679af2d1fac6dcc8d9735f5c9237ee8032359349",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "contracts",
+      "record": {
+        "id": "registry-run-facts-v1",
+        "kind": "internal-fact-reader",
+        "version": "v1",
+        "compatibility_policy": "consumer-specific facts evolve deliberately",
+        "data_classification": "internal",
+        "producer_context": "registry",
+        "consumer_contexts": [
+          "run"
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/trial.go",
+            "lines": {
+              "start": 19,
+              "end": 56
+            },
+            "content_sha256": "sha256:a5f2c5b9525df733565047fdcca039142e53679e7e277767de632ceb5e779a1f",
+            "excerpt_sha256": "sha256:20c64d0927e5480048c518b94553618914a4a04d050a5de2a6a081d7fc6c19cb",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "ingest-run-mcp-stand-ins",
+        "relationship": "customer-supplier",
+        "consistency": "synchronous",
+        "delivery": "composition-root fact reader: at dispatch the run context reads, through its registry fact adapter, the unretired mcp_tools rows its Skill Version declares in allowed-tools, and hands their reference, purpose and parameters to the provider as stand-ins",
+        "producer_context": "ingest",
+        "consumer_context": "run",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/trial.go",
+            "lines": {
+              "start": 30,
+              "end": 51
+            },
+            "content_sha256": "sha256:a5f2c5b9525df733565047fdcca039142e53679e7e277767de632ceb5e779a1f",
+            "excerpt_sha256": "sha256:7c385e0a54bc8177e1abfc0d948d06bbd42af30533eb1fe556eaf446a154ec48",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "catalog-packaging-understanding",
+        "relationship": "customer-supplier",
+        "consistency": "synchronous",
+        "delivery": "composition-root fact reader",
+        "producer_context": "catalog",
+        "consumer_context": "packaging",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/api/apiserver/app.go",
+            "lines": {
+              "start": 475,
+              "end": 475
+            },
+            "excerpt_sha256": "sha256:49cdb9e665558dabf99991b509a1931292c4d7ed4794fea51382f2fcff2a5581"
+          },
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/enrichment.go",
+            "lines": {
+              "start": 28,
+              "end": 33
+            },
+            "excerpt_sha256": "sha256:4fa664daf26dc6dff06e1d064a01cd03525415a591e1335aa62592e312c83191"
+          }
+        ]
+      }
+    }
+  ],
+  "risk_flags": [],
+  "open_questions": [],
+  "approvals": [
+    {
+      "role": "developer",
+      "reviewer": "ArthurC",
+      "decision": "approved",
+      "approved_at": "2026-12-28T15:44:33.676253Z",
+      "scope": "nine records re-cited with their facts unchanged; packaging reads catalog's understanding of the packaged version",
+      "proposal_revision": 1,
+      "base_registry_revision": {
+        "observed_commit": "887570587d09f16c246beb6e4ffcb638b17c477d",
+        "registry_digest": "sha256:d0144bbc59dbab0bc0ade019c924bab2769ddcef4243b703e48e8142107d655d",
+        "committed_digest": "sha256:434eb97f9856097b26d186afdebf211c39ba2c003ffeee732f41251ed44df29e"
+      }
+    }
+  ],
+  "supersedes": [
+    "mcp-tool-stand-ins-2026-11-01",
+    "packaging-source-testcase-and-download-rules-2026-10-18",
+    "patrol-rules",
+    "publishing-review-rules-2026-10-18",
+    "run-harvest-rules",
+    "run-version-facts-recite",
+    "shifted-recite-2026-10-24"
+  ]
+}

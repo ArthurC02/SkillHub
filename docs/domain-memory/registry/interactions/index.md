@@ -4,6 +4,7 @@
 - [batch-eval-batch-trials](/interactions/batch-eval-batch-trials)
 - [catalog-creation-reference-search](/interactions/catalog-creation-reference-search)
 - [catalog-ingest-index-enriched](/interactions/catalog-ingest-index-enriched)
+- [catalog-packaging-understanding](/interactions/catalog-packaging-understanding)
 - [catalog-publishing-search-snapshot](/interactions/catalog-publishing-search-snapshot)
 - [catalog-registry-index-projection](/interactions/catalog-registry-index-projection)
 - [creation-activity-facts](/interactions/creation-activity-facts)
