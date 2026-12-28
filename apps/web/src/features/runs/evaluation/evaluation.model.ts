@@ -132,7 +132,6 @@ export const MATCH_NOTE: Record<MatchKey, string> = {
   exact: "引文已逐字回驗。",
   normalized:
     "引文已回驗——需要正規化後才比對得上（全形半形、空白、頭尾標點）。原文與引用有細微差異，內容相同。",
-  not_found: "這段引文在本次試跑的可回驗來源裡找不到，因此不作為證據。",
   not_checked:
     "只證明這個檔案存在（路徑、大小、雜湊都在 manifest 上），沒有回驗任何引文——平台不會打開產物內容。",
   unrecorded: "這份報告產生時還沒有記錄引文回驗結果，無法判斷這段引文是否被回驗過。",
@@ -141,7 +140,6 @@ export const MATCH_NOTE: Record<MatchKey, string> = {
 export const MATCH_WORD: Record<MatchKey, string> = {
   exact: "已逐字回驗",
   normalized: "正規化後比對",
-  not_found: "找不到",
   not_checked: "未回驗引文",
   unrecorded: "回驗結果未記錄",
 };
@@ -149,7 +147,6 @@ export const MATCH_WORD: Record<MatchKey, string> = {
 export const MATCH_BADGE: Record<MatchKey, string> = {
   exact: "badge",
   normalized: "badge",
-  not_found: "badge badge-danger",
   not_checked: "badge badge-unverified",
   unrecorded: "badge badge-unverified",
 };
@@ -157,18 +154,11 @@ export const MATCH_BADGE: Record<MatchKey, string> = {
 export const MATCH_ICON: Record<MatchKey, IconState> = {
   exact: "pass",
   normalized: "pass",
-  not_found: "fail",
   not_checked: "unknown",
   unrecorded: "unknown",
 };
 
-export const MATCH_ORDER: MatchKey[] = [
-  "exact",
-  "normalized",
-  "not_found",
-  "not_checked",
-  "unrecorded",
-];
+export const MATCH_ORDER: MatchKey[] = ["exact", "normalized", "not_checked", "unrecorded"];
 
 export function matchKey(e: EvidenceRef): MatchKey {
   return e.match ?? "unrecorded";

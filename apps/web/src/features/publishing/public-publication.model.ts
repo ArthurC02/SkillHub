@@ -28,6 +28,7 @@ function isMemberChange(value: unknown) {
 function isRelease(value: unknown) {
   return (
     isRecord(value) &&
+    typeof value.release_id === "string" &&
     typeof value.content_hash === "string" &&
     isDate(value.released_at) &&
     isOptionalInteger(value.version_number) &&

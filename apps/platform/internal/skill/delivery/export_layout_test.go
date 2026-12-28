@@ -75,11 +75,14 @@ func exportedForkFor(t *testing.T, target string, entries map[string]sourceEntry
 		ReadCompatibility: func(context.Context, pgtype.UUID) (RuntimeCompatibility, bool, error) {
 			return RuntimeCompatibility{}, false, nil
 		},
-		ReadPrevious: func(context.Context, pgtype.UUID, pgtype.UUID, int32) (PreviousVersion, bool, error) {
-			return PreviousVersion{}, false, nil
+		LineageReads: LineageReads{
+			ReadPrevious: func(context.Context, pgtype.UUID, pgtype.UUID, int32) (PreviousVersion, bool, error) {
+				return PreviousVersion{}, false, nil
+			},
+			ReadLineage: func(context.Context, pgtype.UUID) (LineageStep, bool, error) { return LineageStep{}, false, nil },
+			ReadOldest:  func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil },
 		},
-		ReadLineage: func(context.Context, pgtype.UUID) (LineageStep, bool, error) { return LineageStep{}, false, nil },
-		ReadOldest:  func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil },
+		ReadUnderstanding: noUnderstanding,
 		CuratedSource: func(context.Context, pgtype.UUID, pgtype.UUID) (CuratedSource, bool, error) {
 			return CuratedSource{}, false, nil
 		},

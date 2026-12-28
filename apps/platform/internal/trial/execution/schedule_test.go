@@ -326,7 +326,7 @@ func TestClassifyResultSeparatesWorkloadFailureFromProviderFailure(t *testing.T)
 }
 
 func TestClassifyResultRelaysTheResourceLimitTheSandboxNamed(t *testing.T) {
-	const memory = "memory limit reached; files under /work, /out and /tmp count toward it"
+	const memory = "記憶體用到上限；寫進 /work、/out 與 /tmp 的檔案也算在內"
 	for _, tc := range []struct {
 		name       string
 		message    string
@@ -334,6 +334,7 @@ func TestClassifyResultRelaysTheResourceLimitTheSandboxNamed(t *testing.T) {
 	}{
 		{"the sandbox named the memory limit", memory, statusReason(memory)},
 		{"the sandbox named nothing", "", "工作負載撞到了這次申請的資源上限"},
+		{"the sandbox spoke only English", "memory limit reached", "工作負載撞到了這次申請的資源上限"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pr := ProviderRun{State: ProviderStateCompleted, Result: &RunResult{

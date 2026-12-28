@@ -92,3 +92,29 @@ ORDER BY source_id, version_number DESC;
 
 -- name: OldestCollectableObjectEnqueuedAt :one
 SELECT min(enqueued_at)::timestamptz FROM object_collection_queue;
+
+-- name: SuspendSkillVersion :execrows
+INSERT INTO skill_version_suspensions (version_id, suspended_by)
+VALUES (@version_id, @suspended_by)
+ON CONFLICT (version_id) DO NOTHING;
+
+-- name: LiftSkillVersionSuspension :execrows
+DELETE FROM skill_version_suspensions WHERE version_id = @version_id;
+
+-- name: GetSkillVersionForSuspension :one
+SELECT id, workspace_id, skill_id, version_number FROM skill_versions WHERE id = @version_id;
+
+-- name: IsVersionContentSuspended :one
+SELECT EXISTS (
+    SELECT 1 FROM skill_version_suspensions s
+    JOIN skill_versions stopped ON stopped.id = s.version_id
+    JOIN skill_versions asked ON asked.content_hash = stopped.content_hash
+    WHERE asked.id = @version_id AND asked.workspace_id = @workspace_id
+);
+
+-- name: ListVersionsForGovernance :many
+SELECT v.id, v.skill_id, v.version_number, v.created_at, (s.version_id IS NOT NULL)::bool AS suspended
+FROM skill_versions v
+LEFT JOIN skill_version_suspensions s ON s.version_id = v.id
+WHERE v.skill_id = ANY(@skill_ids::uuid[])
+ORDER BY v.skill_id, v.version_number DESC;

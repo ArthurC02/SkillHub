@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -84,6 +85,7 @@ type Publisher struct {
 }
 
 type Release struct {
+	ID              pgtype.UUID
 	VersionID       pgtype.UUID
 	VersionNumber   int32
 	Bundle          *BundleVersion
@@ -585,7 +587,9 @@ func (s *Service) PublicPublication(ctx context.Context, publisherName, name str
 	return out, err == nil, err
 }
 
-func (s *Service) Acquire(ctx context.Context, recipient identity.Workspace, publisherName, name string) (Acquisition, error) {
+func (s *Service) Acquire(
+	ctx context.Context, recipient identity.Workspace, publisherName, name string, releaseID pgtype.UUID,
+) (Acquisition, error) {
 	publication, found, err := s.PublicPublication(ctx, publisherName, name)
 	if err != nil {
 		return Acquisition{}, err
@@ -596,14 +600,36 @@ func (s *Service) Acquire(ctx context.Context, recipient identity.Workspace, pub
 	if publication.Availability != AvailabilityAvailable {
 		return Acquisition{}, &UnavailableError{Availability: publication.Availability, Member: publication.UnavailableMember}
 	}
-	if len(publication.Releases) == 0 {
-		return Acquisition{}, ErrNotFound
+	release, err := releaseToAcquire(ctx, s, publication, releaseID)
+	if err != nil {
+		return Acquisition{}, err
 	}
-	current := publication.Releases[0]
-	if current.Bundle != nil {
-		return s.PackagePluginForRecipient(ctx, recipient, publication.OwnerWorkspaceID, pluginRequestOf(*current.Bundle, publication.Publisher))
+	if release.Bundle != nil {
+		return s.PackagePluginForRecipient(ctx, recipient, publication.OwnerWorkspaceID, pluginRequestOf(*release.Bundle, publication.Publisher))
 	}
-	return s.PackageForRecipient(ctx, recipient, publication.OwnerWorkspaceID, publication.SkillID, current.VersionID, current.DeclaredLicense)
+	return s.PackageForRecipient(ctx, recipient, publication.OwnerWorkspaceID, publication.SkillID, release.VersionID, release.DeclaredLicense)
+}
+
+func releaseToAcquire(ctx context.Context, s *Service, publication PublicPublication, releaseID pgtype.UUID) (Release, error) {
+	at := 0
+	if releaseID.Valid {
+		at = slices.IndexFunc(publication.Releases, func(r Release) bool { return r.ID == releaseID })
+	}
+	if at < 0 || at >= len(publication.Releases) {
+		return Release{}, ErrNotFound
+	}
+	if at > 0 {
+		pinned := publication.Publication
+		pinned.Releases = publication.Releases[at:]
+		delivery, err := s.publicationAvailability(ctx, publication.OwnerWorkspaceID, pinned)
+		if err != nil {
+			return Release{}, err
+		}
+		if delivery.Availability != AvailabilityAvailable {
+			return Release{}, &UnavailableError{Availability: delivery.Availability, Member: delivery.UnavailableMember}
+		}
+	}
+	return publication.Releases[at], nil
 }
 
 func PurgeWorkspace(ctx context.Context, tx pgx.Tx, workspaceID pgtype.UUID) error {
@@ -628,7 +654,7 @@ func releasesOf(ctx context.Context, q *gen.Queries, publicationID pgtype.UUID) 
 			return nil, fmt.Errorf("release %s findings: %w", pgconv.UUIDString(row.ID), err)
 		}
 		release := Release{
-			VersionID: row.SkillVersionID, ContentHash: row.ContentHash,
+			ID: row.ID, VersionID: row.SkillVersionID, ContentHash: row.ContentHash,
 			Findings: findings, RightsAttested: row.RightsAttested, DeclaredLicense: licenseOf(row.DeclaredLicense),
 			ReleasedAt: row.ReleasedAt.Time,
 		}

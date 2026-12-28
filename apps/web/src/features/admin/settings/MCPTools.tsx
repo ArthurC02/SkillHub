@@ -42,13 +42,38 @@ function complete(f: Fields) {
   );
 }
 
-const FIELD_LABELS: { key: keyof Fields; label: string; max: number }[] = [
-  { key: "server", label: "伺服器名稱（小寫英數，以 - 連接）", max: MAX_SERVER },
-  { key: "tool", label: "工具名稱（英數，以 _ 或 - 連接）", max: MAX_TOOL },
+const FIELD_LABELS: {
+  key: keyof Fields;
+  label: string;
+  max: number;
+  rule?: { form: RegExp; problem: string };
+}[] = [
+  {
+    key: "server",
+    label: "伺服器名稱（小寫英數，以 - 連接）",
+    max: MAX_SERVER,
+    rule: { form: SERVER_FORM, problem: "伺服器名稱只能用小寫英數，以單一 - 連接。" },
+  },
+  {
+    key: "tool",
+    label: "工具名稱（英數，以 _ 或 - 連接）",
+    max: MAX_TOOL,
+    rule: { form: TOOL_FORM, problem: "工具名稱只能用英數，以單一 _ 或 - 連接。" },
+  },
   { key: "purpose", label: "用途", max: MAX_PURPOSE },
   { key: "parameters", label: "參數摘要（可留空）", max: MAX_PARAMETERS },
-  { key: "server_url", label: "伺服器位址（HTTPS）", max: MAX_URL },
+  {
+    key: "server_url",
+    label: "伺服器位址（HTTPS）",
+    max: MAX_URL,
+    rule: { form: URL_FORM, problem: "伺服器位址要以 https 開頭，後面接主機名稱。" },
+  },
 ];
+
+function formProblem(value: string, rule?: { form: RegExp; problem: string }) {
+  const text = value.trim();
+  return rule && text !== "" && !rule.form.test(text) ? rule.problem : undefined;
+}
 
 function AddTool() {
   const add = useAddMCPTool();
@@ -67,21 +92,32 @@ function AddTool() {
         done={add.isSuccess && "已加入清單，下一次創作就能選用。"}
         onSubmit={(note) => ready && add.mutate({ ...fields, note: note.slice(0, MAX_NOTE) })}
       >
-        {FIELD_LABELS.map(({ key, label, max }) => (
-          <div className="field" key={key}>
-            <label htmlFor={`admin-mcp-tools-${key}`}>{label}</label>
-            <input
-              id={`admin-mcp-tools-${key}`}
-              value={fields[key]}
-              maxLength={max}
-              onChange={(event) => {
-                setFields({ ...fields, [key]: event.target.value });
-                add.reset();
-              }}
-              readOnly={add.isPending}
-            />
-          </div>
-        ))}
+        {FIELD_LABELS.map(({ key, label, max, rule }) => {
+          const problem = formProblem(fields[key], rule);
+          const problemId = `admin-mcp-tools-${key}-problem`;
+          return (
+            <div className="field" key={key}>
+              <label htmlFor={`admin-mcp-tools-${key}`}>{label}</label>
+              <input
+                id={`admin-mcp-tools-${key}`}
+                value={fields[key]}
+                maxLength={max}
+                onChange={(event) => {
+                  setFields({ ...fields, [key]: event.target.value });
+                  add.reset();
+                }}
+                readOnly={add.isPending}
+                aria-invalid={problem !== undefined}
+                aria-describedby={problem ? problemId : undefined}
+              />
+              {problem && (
+                <p id={problemId} className="note">
+                  {problem}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </ActionForm>
     </details>
   );

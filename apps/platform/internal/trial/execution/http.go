@@ -226,6 +226,8 @@ var refusedRuns = []refusedRun{
 		"這個 Workspace 同時進行中的試跑已經達到上限，等其中一個結束再開始。"},
 	{ErrAccessRestricted, http.StatusUnprocessableEntity,
 		"這個 Skill 的來源授權還在審查中，審查期間不能試跑。"},
+	{ErrVersionSuspended, http.StatusUnprocessableEntity,
+		"平台停用了這個版本，不能再用它開始新的試跑。請換另一個版本，或上傳修正後的新版本。"},
 	{policy.ErrQuotaExceeded, http.StatusUnprocessableEntity,
 		"這個 Workspace 的免費試跑額度已經用完了。"},
 	{ErrNothingToAnswer, http.StatusConflict,
@@ -346,13 +348,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	if refusal, ok := refusalFor(err); ok {
 		slog.Info("a run was refused before it started",
-			"workspace_id", pgconv.UUIDString(ws.ID), "error", err)
+			"workspace_id", pgconv.UUIDString(ws.ID), "user_id", pgconv.UUIDString(user.ID), "error", err)
 		writeRefusal(w, refusal, err)
 		return
 	}
 	if err != nil {
 
-		slog.Error("run creation failed", "error", err)
+		slog.Error("run creation failed", "user_id", pgconv.UUIDString(user.ID), "error", err)
 		httpx.WriteError(w, http.StatusInternalServerError,
 			"這次試跑沒有建立起來，問題在平台這一側，請稍後再試。")
 		return
@@ -385,7 +387,7 @@ func (h *Handler) Continue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("run continuation failed", "error", err)
+		slog.Error("run continuation failed", "run_id", pgconv.UUIDString(runID), "user_id", pgconv.UUIDString(user.ID), "error", err)
 		httpx.WriteError(w, http.StatusInternalServerError,
 			"接續的試跑沒有建立起來，問題在平台這一側，請稍後再試。")
 		return
@@ -639,7 +641,8 @@ func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusNotFound, messageRunNotFound)
 		return
 	case err != nil:
-		slog.Error("run cancel: linkage read failed; nothing was cancelled", "error", err)
+		slog.Error("run cancel: linkage read failed; nothing was cancelled",
+			"run_id", pgconv.UUIDString(runID), "user_id", pgconv.UUIDString(user.ID), "error", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "cancel failed")
 		return
 	}

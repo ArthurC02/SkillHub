@@ -81,6 +81,8 @@ export function VersionUpload({
           required
           accept=".zip,application/zip"
           onChange={(event) => setFile(event.target.files?.[0])}
+          aria-invalid={Boolean(oversize)}
+          aria-describedby={oversize ? oversizeId : undefined}
         />
         <button
           type="submit"

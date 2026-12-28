@@ -121,7 +121,7 @@ const complete: [string, unknown, string?][] = [
     },
   ],
   ["legacy evidence without match", withEvidence({ ...EVIDENCE, match: undefined })],
-  ...["exact", "normalized", "not_found", "not_checked"].map((match): [string, unknown] => [
+  ...["exact", "normalized", "not_checked"].map((match): [string, unknown] => [
     match + " evidence",
     withEvidence({ ...EVIDENCE, match }),
   ]),

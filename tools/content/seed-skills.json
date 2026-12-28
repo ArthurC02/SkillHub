@@ -29,8 +29,17 @@
     "skills[].checks": "Per-skill result of the nine PDM-002 curation checks, keyed '1'..'9': pass | fail | pending. 'pending' means it cannot be decided before a later work item runs; see checks_pending_owner. Check 6 ('no egress/MCP, dependencies present in the Runtime Image'): PASS IFF no egress and every declared dependency is either installed in the image OR named in that image's published rejection list - a disclosed gap passes, an unknown gap does not. Both inputs are machine-produced: skillpkg's `package-dependencies` finding and the admit/reject tables in infra/images/README.md.",
     "skills[].excluded_files": "Optional. Package files proven NOT to sit on any SKILL.md-mandated path, so an importer may drop them without changing what the skill does. Present only where exclusion was actually adjudicated.",
     "skills[].non_excludable_files": "Optional. Package files that SKILL.md mandates as pipeline steps or quality gates. If any of these fails a curation check the skill cannot be curated, because dropping them would rewrite the skill's semantics.",
-    "skills[].notes": "Free text. Anything an importer or reviewer must not miss."
+    "skills[].notes": "Free text. Anything an importer or reviewer must not miss.",
+    "changes": "Allow-list change records (02:CONTENT-009), oldest first; the last record for a name wins. A skills[] or rejected[] entry that is added, changed or removed needs one, or `devctl automation-check` refuses this file. A skills[] entry includes its `sources` record, so editing a source changes every skill that names it. The entries already listed when this rule took effect are treated as recorded before it: they carry no nominator, and none is to be invented for them.",
+    "changes[].action": "add (new or changed skills[] entry) | reject (new or changed rejected[] entry) | withdraw (entry removed from either).",
+    "changes[].skill": "skills[].name; for a rejected[] entry its url, followed by '#<skill>' when the entry names one.",
+    "changes[].entry": "Fingerprint of the entry this record covers; the failing check prints the value. Omitted for withdraw.",
+    "changes[].nominated_by": "Who proposed the change.",
+    "changes[].date": "YYYY-MM-DD.",
+    "changes[].reason": "Why.",
+    "changes[].category": "documents | writing | data (PDM-001): the category the change covers."
   },
+  "changes": [],
   "targets": {
     "$comment": "PDM-002 first-batch volume targets and what this file actually delivers.",
     "curated_per_category": [4, 6],

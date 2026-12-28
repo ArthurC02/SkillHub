@@ -35,6 +35,7 @@ export function NewBatchForm({
     ]),
   );
   const blockedBy = batchBlockedBy(chosen.length, trials);
+  const trialsReason = Number.isNaN(trials) ? undefined : batchBlockedBy(1, trials);
   const edit =
     <T,>(set: (value: T) => void) =>
     (value: T) => {
@@ -74,8 +75,15 @@ export function NewBatchForm({
             max={MAX_TRIALS}
             value={Number.isNaN(trials) ? "" : trials}
             onChange={(e) => edit(setTrials)(e.target.valueAsNumber)}
+            aria-invalid={trialsReason !== undefined}
+            aria-describedby={trialsReason ? `${reasonId}-trials` : undefined}
           />
         </label>
+        {trialsReason && (
+          <span id={`${reasonId}-trials`} hidden>
+            {trialsReason}
+          </span>
+        )}
       </p>
       <p>
         <label>

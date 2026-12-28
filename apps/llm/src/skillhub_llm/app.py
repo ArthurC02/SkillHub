@@ -37,8 +37,10 @@ from skillhub_llm.gateway import client as _client
 from skillhub_llm.generate import router as generate_router
 from skillhub_llm.injection import router as injection_router
 from skillhub_llm.intent import router as intent_router
+from skillhub_llm.logs import RequestLogFields, bind_run_id, configure_logging
 from skillhub_llm.untrusted import data_block_rules, fence, scrub
 
+configure_logging()
 service_bearer = HTTPBearer(auto_error=False)
 
 
@@ -72,10 +74,12 @@ app = FastAPI(
     title="Skill Hub LLM Service",
     version="0.1.0",
     lifespan=lifespan,
+    dependencies=[Depends(bind_run_id)],
 )
 protected = [Depends(require_service_token)]
 budgeted = [Depends(require_service_token), Depends(require_budgeted_service_key)]
 app.add_middleware(CancelWhenCallerLeaves)
+app.add_middleware(RequestLogFields)
 app.include_router(enrich_router, dependencies=budgeted)
 app.include_router(evaluate_router, dependencies=budgeted)
 app.include_router(generate_router, dependencies=budgeted)

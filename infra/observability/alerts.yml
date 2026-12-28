@@ -17,6 +17,19 @@ groups:
             先查 LLM 服務與 embedding 供應狀態；mode=hybrid 則查資料庫負載與
             pgvector 索引。
 
+      - alert: CreateRunLatencyAboveTarget
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs"}[10m]))
+          ) > 3
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "建立 Run 的 p95 回應時間超過 NFR-004 的 3 秒目標"
+          description: "只量 POST /skills/{id}/runs，含被拒絕的請求。先查資料庫負載與連線池，再查這條路由同步呼叫的依賴。"
+
       - alert: RunQueueWaitTooLong
         expr: |
           histogram_quantile(
@@ -336,6 +349,26 @@ groups:
 
   - name: skillhub-foundation-signals
     rules:
+      - alert: QueueJobExhausted
+        expr: sum by (kind) (increase(skillhub_queue_job_exhausted_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "佇列工作 {{ $labels.kind }} 用盡重試次數後失敗"
+          description: "Run 以外的工作最後一次嘗試仍失敗，River 不會再跑它。查 worker log 與 river_job 裡 state=discarded 的列，修好原因後決定是否重送。"
+
+      - alert: NextMonthPartitionMissing
+        expr: >-
+          skillhub_next_month_partition_exists{process="worker"} == 0
+          or absent(skillhub_next_month_partition_exists{process="worker",table="trace_events"})
+          or absent(skillhub_next_month_partition_exists{process="worker",table="analytics_events"})
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.table }} 的下個月分割表無法確認存在"
+          description: "到了下個月，寫入會落進 default 分割，之後建不出那個月的分割表。先查 worker 的 partition_create 工作錯誤與資料庫連線。"
+
       - alert: OutboxEventDeadLettered
         expr: increase(skillhub_outbox_dead_lettered_total[1h]) > 0
         labels:

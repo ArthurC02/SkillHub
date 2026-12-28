@@ -127,6 +127,7 @@ function BudgetRow({ budget, onCompleted, onDraftChange }: BudgetRowProps) {
                 set.reset();
               }}
               readOnly={busy}
+              aria-invalid={!inRange}
               aria-describedby={inRange ? undefined : `admin-budget-${budget.kind}-range`}
             />
             {!inRange && (

@@ -64,3 +64,24 @@ func TestGuardsRefuseBeforeAnyStatementRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestNextMonthIsLookedForByItsExactUTCName(t *testing.T) {
+	taipei := time.FixedZone("UTC+8", 8*60*60)
+	existing := []string{"trace_events_2026_12", "trace_events_2027_01", "trace_events_default"}
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		want bool
+	}{
+		{"next month is there", date(2026, time.November, 30), true},
+		{"next month is there across a year end", date(2026, time.December, 31), true},
+		{"only this month is there", date(2027, time.January, 1), false},
+		{"a local new month that is still the old one in UTC", time.Date(2027, time.January, 1, 7, 0, 0, 0, taipei), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hasNextMonth("trace_events", existing, tc.now); got != tc.want {
+				t.Fatalf("hasNextMonth(%s) = %v, want %v", tc.now, got, tc.want)
+			}
+		})
+	}
+}

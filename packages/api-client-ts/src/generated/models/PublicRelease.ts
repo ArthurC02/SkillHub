@@ -22,6 +22,10 @@ export interface PublicRelease {
     /**
      * 
      */
+    releaseId: string;
+    /**
+     * 
+     */
     versionNumber?: number;
     /**
      * 

@@ -3,12 +3,12 @@ type: Business Rule
 status: stable
 verified:
   - by: "human:ArthurC"
-    at: "2026-10-24T10:35:00.265291Z"
+    at: "2026-12-28T15:44:33.676253Z"
 sources:
-  - resource: "apps/platform/internal/trial/execution/service.go#L540-564"
-    excerpt_sha256: "sha256:93fc41c9e61caed47c19d53aba63834e2aea46dc488f83b259aa084349b48e04"
-  - resource: "apps/platform/internal/trial/execution/job.go#L175-182"
-    excerpt_sha256: "sha256:4810ff4a644c9d8dd79c248465077894aab424b2f122ba150a3d761898a5d2af"
+  - resource: "apps/platform/internal/trial/execution/service.go#L533-549"
+    excerpt_sha256: "sha256:7b1fdefd5f84199074c4bff08e657f13c24f5e71b10e50d52ca86c9810b9beb0"
+  - resource: "apps/platform/internal/trial/execution/job.go#L181-188"
+    excerpt_sha256: "sha256:406c8f72110d7ac8a58f0924e302c250c67e786734654e1dc37b3afbb5c8ed97"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/preflight_integration_test.go#L356-396"
     excerpt_sha256: "sha256:99269089bfff4f8e108fb63c47cedaa14c6d45f61f0df459bd2fc489c6bb6d18"
 ---

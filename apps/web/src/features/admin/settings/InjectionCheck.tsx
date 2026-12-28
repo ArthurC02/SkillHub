@@ -49,6 +49,7 @@ export function InjectionCheck({ check, readable, refreshing }: InjectionCheckPr
   const price = Number(value);
   const valid =
     value.trim() !== "" && Number.isInteger(price) && price >= MIN_PRICE && price <= MAX_PRICE;
+  const refused = value.trim() !== "" && !valid;
   const next = !check.enabled;
   const unverified = toggle.isSuccess && (!readable || check.enabled !== toggle.variables.enabled);
   return (
@@ -90,7 +91,16 @@ export function InjectionCheck({ check, readable, refreshing }: InjectionCheckPr
                   value={value}
                   onChange={(event) => setValue(event.target.value)}
                   readOnly={toggle.isPending}
+                  aria-invalid={refused}
+                  aria-describedby={
+                    refused ? "admin-settings-injection-check-price-problem" : undefined
+                  }
                 />
+                {refused && (
+                  <p id="admin-settings-injection-check-price-problem" className="note">
+                    要填 {MIN_PRICE} 到 {MAX_PRICE} 之間的整數點數。
+                  </p>
+                )}
               </div>
             </ActionForm>
           </details>

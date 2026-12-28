@@ -168,6 +168,7 @@
 - [a-suggestion-of-another-evaluation-cannot-be-applied-through-this-one](/rules/a-suggestion-of-another-evaluation-cannot-be-applied-through-this-one) — A suggestion that belongs to another evaluation is not found when applied through this one.
 - [a-suggestion-path-stays-inside-the-package](/rules/a-suggestion-path-stays-inside-the-package) — A suggestion's target must be a clean relative path inside the Skill package; empty, absolute, traversing or uncleaned paths are refused, not repaired.
 - [a-suggestion-target-file-is-at-most-1-mib](/rules/a-suggestion-target-file-is-at-most-1-mib) — A file a suggestion targets is read for a reviewable diff only up to 1 MiB; a larger file is refused before any content check.
+- [a-suspended-version-never-reaches-a-sandbox](/rules/a-suspended-version-never-reaches-a-sandbox) — A run of a Skill version an operator suspended is refused when it is created, and a run queued before the suspension fails as policy_refused at dispatch; the s….
 - [a-takedown-needs-a-reason](/rules/a-takedown-needs-a-reason) — A takedown with an empty or whitespace-only reason is refused and the Skill stays up.
 - [a-taken-down-catalog-skill-answers-gone](/rules/a-taken-down-catalog-skill-answers-gone) — Opening a Catalog Skill that has been taken down answers 410 and returns nothing of it.
 - [a-taken-down-skill-cannot-be-forked](/rules/a-taken-down-skill-cannot-be-forked) — Forking a taken-down skill finds nothing.

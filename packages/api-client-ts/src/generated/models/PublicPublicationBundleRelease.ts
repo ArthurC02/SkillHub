@@ -23,6 +23,10 @@ export interface PublicPublicationBundleRelease {
     /**
      * 
      */
+    releaseId: string;
+    /**
+     * 
+     */
     versionNumber?: number;
     /**
      * 

@@ -86,16 +86,22 @@ type Service struct {
 	AppliedSuggestions func(ctx context.Context, workspaceID, versionID pgtype.UUID) ([]AppliedSuggestion, error)
 	SourceLineage      func(ctx context.Context, sourceID pgtype.UUID) (LineageSource, error)
 
+	ReadUnderstanding func(ctx context.Context, workspaceID, skillID pgtype.UUID) (Understanding, bool, error)
+
 	CuratedSource     func(ctx context.Context, workspaceID, skillID pgtype.UUID) (CuratedSource, bool, error)
 	ReadSkill         func(ctx context.Context, workspaceID, skillID pgtype.UUID) (SkillFacts, bool, error)
 	ReadVersion       func(ctx context.Context, workspaceID, versionID pgtype.UUID) (VersionFacts, bool, error)
 	ReadCompatibility func(context.Context, pgtype.UUID) (RuntimeCompatibility, bool, error)
-	ReadPrevious      func(ctx context.Context, workspaceID, skillID pgtype.UUID, versionNumber int32) (PreviousVersion, bool, error)
-	ReadLineage       func(context.Context, pgtype.UUID) (LineageStep, bool, error)
-	ReadOldest        func(context.Context, pgtype.UUID) (OldestVersion, bool, error)
+	LineageReads
 
 	ReadVersionSummaries func(context.Context, []pgtype.UUID) (map[pgtype.UUID]VersionSummary, error)
 	ReadDisplayNames     func(context.Context, []pgtype.UUID) (map[pgtype.UUID]string, error)
+}
+
+type LineageReads struct {
+	ReadPrevious func(ctx context.Context, workspaceID, skillID pgtype.UUID, versionNumber int32) (PreviousVersion, bool, error)
+	ReadLineage  func(context.Context, pgtype.UUID) (LineageStep, bool, error)
+	ReadOldest   func(context.Context, pgtype.UUID) (OldestVersion, bool, error)
 }
 
 type VersionSummary struct {
@@ -160,7 +166,8 @@ type OldestVersion struct {
 func (s *Service) requireOwnerReads() error {
 	if s.TestLab == nil || s.AppliedSuggestions == nil || s.SourceLineage == nil || s.ReadSkill == nil ||
 		s.ReadVersion == nil || s.ReadCompatibility == nil || s.ReadPrevious == nil ||
-		s.ReadLineage == nil || s.ReadOldest == nil || s.CuratedSource == nil || s.ReadVersionSummaries == nil {
+		s.ReadLineage == nil || s.ReadOldest == nil || s.CuratedSource == nil || s.ReadVersionSummaries == nil ||
+		s.ReadUnderstanding == nil {
 		return errOwnerReadNotConfigured
 	}
 	return nil
@@ -216,6 +223,7 @@ type Plan struct {
 	Excluded   []ExcludedTestCase
 
 	ExcludedFiles []ExcludedFile
+	understanding *ManifestUnderstanding
 
 	Dependencies []string
 
@@ -351,7 +359,22 @@ func (s *Service) withTestCases(ctx context.Context, ws identity.Workspace, p *P
 	return append(files, cases.files...), nil
 }
 
+func patchFrontmatter(files []exportFile, additions map[string]any) error {
+	for i, f := range files {
+		if f.path != "SKILL.md" {
+			continue
+		}
+		patched, err := addFrontmatter(f.data, additions)
+		if err != nil {
+			return err
+		}
+		files[i].data = patched
+	}
+	return nil
+}
+
 func (s *Service) build(ctx context.Context, ws identity.Workspace, p *Plan) error {
+	defer metrics.ObserveSince(metrics.PackageBuildDuration.WithLabelValues("skill"), time.Now())
 	source, err := s.readSource(ctx, p.Version)
 	if err != nil {
 		return err
@@ -365,16 +388,8 @@ func (s *Service) build(ctx context.Context, ws identity.Workspace, p *Plan) err
 	files := source.files
 
 	skillName := exportedName(p.Skill.Name, source.report)
-	for i, f := range files {
-		if f.path != "SKILL.md" {
-			continue
-		}
-
-		patched, err := addFrontmatter(f.data, p.Profile.FrontmatterAdditions)
-		if err != nil {
-			return err
-		}
-		files[i].data = patched
+	if err := patchFrontmatter(files, p.Profile.FrontmatterAdditions); err != nil {
+		return err
 	}
 
 	files, err = s.withTestCases(ctx, ws, p, files)
@@ -384,9 +399,14 @@ func (s *Service) build(ctx context.Context, ws identity.Workspace, p *Plan) err
 
 	report := validate(files)
 	p.Dependencies = dependencyNotes(report)
+	p.understanding, err = understandingOf(ctx, s, ws.ID, p.Skill.ID, p.Version.ID)
+	if err != nil {
+		return err
+	}
+	install := renderInstall(p.Profile, skillName, p.Dependencies, mcpNeedsOf(declaredTools(report), p.Version.MCPTools))
 	files = append(files, exportFile{
 		path: InstallFile,
-		data: []byte(renderInstall(p.Profile, skillName, p.Dependencies, mcpNeedsOf(declaredTools(report), p.Version.MCPTools)) + releaseDeclarationInstallNote(p.Version)),
+		data: []byte(install + releaseDeclarationInstallNote(p.Version) + understandingInstallNote(p.understanding)),
 	})
 
 	files = dedupeByPath(files)
@@ -519,6 +539,7 @@ func (s *Service) buildManifest(
 		Compatibility:     compat,
 		IncludedTestCases: p.Included,
 		ExcludedTestCases: p.Excluded,
+		Understanding:     p.understanding,
 		ExcludedFiles:     p.ExcludedFiles,
 		ManifestHash:      hash,
 	}

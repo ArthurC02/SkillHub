@@ -92,7 +92,7 @@ func TestARefusedPostureStopsTheWorkerBeforeTheDatabase(t *testing.T) {
 
 func TestAnUnparsableDatabaseURLStopsTheWorker(t *testing.T) {
 	got := runWorkerMain(t, "COOKIE_INSECURE=1", "DATABASE_URL=::not a url")
-	if got.code != 1 || !strings.Contains(got.stderr, "ERROR database pool") {
+	if got.code != 1 || !strings.Contains(got.stderr, `"level":"ERROR","msg":"database pool"`) {
 		t.Fatalf("exit %d, want 1 naming the pool; stderr:\n%s", got.code, got.stderr)
 	}
 	if strings.Contains(got.stderr, "queue schema") {

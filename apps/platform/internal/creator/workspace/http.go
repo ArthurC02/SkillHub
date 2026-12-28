@@ -52,11 +52,17 @@ type Handler struct {
 	PurgeGrace time.Duration
 
 	Disclosures map[string]bool
+
+	LimitLogin func(http.HandlerFunc) http.HandlerFunc
 }
 
 func (h *Handler) Mount(mux *http.ServeMux) {
-	mux.HandleFunc("GET /auth/github/login", h.startLogin)
-	mux.HandleFunc("GET /auth/github/callback", h.finishLogin)
+	limit := h.LimitLogin
+	if limit == nil {
+		limit = func(next http.HandlerFunc) http.HandlerFunc { return next }
+	}
+	mux.HandleFunc("GET /auth/github/login", limit(h.startLogin))
+	mux.HandleFunc("GET /auth/github/callback", limit(h.finishLogin))
 	mux.HandleFunc("POST /auth/logout", h.logout)
 	mux.HandleFunc("GET /me", h.RequireSession(h.me))
 	mux.HandleFunc("DELETE /me", h.RequireSession(h.requestDeletion))

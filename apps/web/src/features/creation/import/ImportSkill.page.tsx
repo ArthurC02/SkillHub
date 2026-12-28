@@ -250,6 +250,8 @@ function ImportSourceForm({
             required
             value={url}
             onChange={(event) => onURLChange(event.target.value)}
+            aria-invalid={Boolean(refusal)}
+            aria-describedby={refusal ? "import-refusal" : undefined}
           />
         </p>
       ) : (
@@ -261,6 +263,8 @@ function ImportSourceForm({
             required
             accept=".zip,application/zip"
             onChange={(event) => onFileChange(event.target.files?.[0])}
+            aria-invalid={Boolean(refusal)}
+            aria-describedby={refusal ? "import-refusal" : undefined}
           />
         </p>
       )}

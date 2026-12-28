@@ -4,7 +4,7 @@ status: stable
 root: Candidate Evaluation
 verified:
   - by: "human:ArthurC"
-    at: "2026-11-07T15:32:47.518774Z"
+    at: "2026-12-28T15:11:56.548960Z"
 sources:
   - resource: "db/migrations/0151_candidate_evaluation.sql#L57-62"
     excerpt_sha256: "sha256:5a89e8b4a9378ac6615fad8f340f582066ffb31d7218cd58022bfacbce1471af"
@@ -20,8 +20,8 @@ sources:
     excerpt_sha256: "sha256:f28f5e66c6c8176b4d7c2079d54c24d54632da3a9fb89157aceeb62cb24a80a2"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L188-220"
     excerpt_sha256: "sha256:b2cbc6fe5cd0a56b661a6a910ae5cda880c338932cc2ed8bf61730dc8d4182c5"
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L222-237"
-    excerpt_sha256: "sha256:2d1c8d8438117bc2049361f6b7e109951b9f00c53bb7a0afb03461a8e5637401"
+  - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L222-242"
+    excerpt_sha256: "sha256:726f81e80072e811bb0c4a4df92dcf8d0a7efd583293ac9c9e5ca0c3915bca86"
 ---
 # Relations
 - Context: [eval](/contexts/eval)

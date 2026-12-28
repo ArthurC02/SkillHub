@@ -24,6 +24,8 @@ const OrphanScanInterval = 5 * time.Minute
 
 const minRoundGap = OrphanScanInterval / 2
 
+const undatedOrphanRounds = 1 + int32(orphanGrace/minRoundGap)
+
 const OrphanScanJobKind = "run_orphan_scan"
 
 func (s *Service) CleanRun(ctx context.Context, workspaceID, runID pgtype.UUID) error {
@@ -71,7 +73,7 @@ func (s *Service) cleanup(ctx context.Context, run gen.Run) error {
 	halts := s.halts().FailClosed(ctx)
 	if halts.IncidentHeld(halt.Pool) {
 
-		slog.Warn("cleanup held: a P1 halt is preserving the scene", "run_id", pgconv.UUIDString(run.ID))
+		runLog(run.ID, run.Provider).Warn("cleanup held: a P1 halt is preserving the scene")
 		return nil
 	}
 	attempts, err := s.beginCleanup(ctx, run)
@@ -94,8 +96,7 @@ func (s *Service) cleanup(ctx context.Context, run gen.Run) error {
 
 	if preserved > 0 {
 
-		slog.Warn("cleanup partly held: a P1 halt is preserving the scene",
-			"run_id", pgconv.UUIDString(run.ID), "attempts_held", preserved)
+		runLog(run.ID, run.Provider).Warn("cleanup partly held: a P1 halt is preserving the scene", "attempts_held", preserved)
 		return nil
 	}
 	status := gen.RunCleanupStatusCleaned
@@ -248,11 +249,11 @@ func (s *Service) scanProvider(ctx context.Context, provider SandboxProvider) er
 
 			slog.Error("recording orphan sighting failed", "provider", provider.Name(), "error", err)
 		}
-		slog.Warn("destroying leaked sandbox", "provider", provider.Name(), "reason", why,
+		slog.Warn("leaked sandbox found", "provider", provider.Name(), "reason", why,
 			"consecutive_rounds", rounds,
 
 			"run_id", entry.RunID)
-		if preserveScene {
+		if preserveScene || (entry.CreatedAt == nil && rounds < undatedOrphanRounds) {
 			continue
 		}
 
@@ -306,10 +307,7 @@ func (s *Service) isOrphan(ctx context.Context, entry ProviderRun, observed time
 }
 
 func orphanByAge(entry ProviderRun, observed time.Time, why string) (bool, string) {
-	if entry.CreatedAt == nil {
-		return false, ""
-	}
-	if observed.Sub(*entry.CreatedAt) < orphanGrace {
+	if entry.CreatedAt != nil && observed.Sub(*entry.CreatedAt) < orphanGrace {
 		return false, ""
 	}
 	return true, why

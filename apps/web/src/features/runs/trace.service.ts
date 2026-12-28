@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isLastingReadFailure } from "../../core/api/client";
 import { queryKeys } from "../../core/api/queryKeys";
-import { isTraceAdvanced, isTraceSummary, RUN_POLL_MS, RUN_STATUSES } from "./trace-response.model";
+import { isTraceAdvanced, isTraceSummary, RUN_STATUSES } from "./trace-response.model";
 export { RUN_STATUSES } from "./trace-response.model";
 
 export type TraceMode = "general" | "advanced";
@@ -86,6 +86,8 @@ export const TERMINAL_RUN_STATUSES = new Set<string>(
   RUN_STATUSES.filter((status) => !IN_FLIGHT_RUN_STATUSES.has(status)),
 );
 
+const TRACE_POLL_MS = 1000;
+
 class InvalidTraceResponseError extends Error {}
 
 export function useTrace<M extends TraceMode>(runId: string, mode: M, active?: boolean, after = 0) {
@@ -105,7 +107,7 @@ export function useTrace<M extends TraceMode>(runId: string, mode: M, active?: b
         const data = query.state.data as TraceSummary | undefined;
         if (data?.status && TERMINAL_RUN_STATUSES.has(data.status)) return false;
       }
-      return RUN_POLL_MS;
+      return TRACE_POLL_MS;
     },
     gcTime: mode === "advanced" ? 0 : undefined,
   });

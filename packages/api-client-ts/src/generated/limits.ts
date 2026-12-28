@@ -71,6 +71,7 @@ export const MCPToolDraftServerUrlMaxLength = 500;
 export const MCPToolDraftToolMaxLength = 64;
 export const MCPToolRetirementNoteMaxLength = 500;
 export const MovePlatformAgentFindingBodyNoteMaxLength = 1000;
+export const OperatorNoteNoteMaxLength = 1000;
 export const OperatorSwitchChangeNoteMaxLength = 1000;
 export const PublicSearchResultRankMaximum = 1;
 export const PublicSearchSkillsLimitMaximum = 100;

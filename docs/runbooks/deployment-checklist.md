@@ -143,7 +143,7 @@ python tools/content/curate_seed.py --api http://127.0.0.1:18080 --user seed-imp
 ## 6. 對帳器與排程
 
 - [ ] `cmd/maintenance purge-accounts` 接上 cron（**程式刻意不自帶 scheduler**）；`PURGE_GRACE` 預設 720h
-- [ ] `cmd/maintenance purge-run-artifacts` 接上**每日** cron。承諾對象：資料保存政策（`GET /policy/data-retention`）「試跑產出的檔案」（90 天，[`05` R-11](../plans/05-pending-rulings.md)）。**驗一次真的刪掉了位元組，不只是標了欄位**——`expires_at` 到期只會讓畫面標示過期，位元組要這個 job 才會走
+- [ ] `cmd/maintenance purge-run-artifacts` 接上**每日** cron。承諾對象：資料保存政策（`GET /policy/data-retention`）「試跑產出的檔案」（121 天：Trace 90 天，加上月分割最多多留的一個月）。**驗一次真的刪掉了位元組，不只是標了欄位**——`expires_at` 到期只會讓畫面標示過期，位元組要這個 job 才會走
 - [ ] `cmd/maintenance purge-datasets` 接上**每日** cron。承諾對象：資料保存政策「上傳的 Dataset 90 天」。逐列 `expires_at`，**刻意沒有單一環境變數**（理由在 `cmd/maintenance/main.go`）。**同樣要驗位元組**
 - [ ] `cmd/maintenance purge-audit` 接上**每週** cron；`AUDIT_RETENTION` fail-closed（未設即拒絕啟動）。承諾對象：資料保存政策「稽核 400 天」。
 - [ ] `cmd/maintenance purge-feedback` 接上**每週** cron；`FEEDBACK_RETENTION` fail-closed（比照 `AUDIT_RETENTION`，見 §3）。承諾對象：`feedback_reports` 的自由文字——**使用者用自己的話描述他們卡在哪**，是三類裡最敏感的一種。**同批要驗 `GET /policy/data-retention` 真的把 feedback 列出來**：那個端點今天只列四個 analytics 事件，並逐字宣告「表裡沒有任何自由文字欄位」，那句話對 `analytics_events` 為真、對這個部署為假

@@ -53,8 +53,7 @@ var ErrContentNotCurated = errors.New("the clean test mode only runs curated mat
 func (s *Service) requireCuratedContent(ctx context.Context, run gen.Run) error {
 	released, err := s.curatedContentRefusal(ctx, run.WorkspaceID, run.SkillVersionID)
 	if released != "" {
-		slog.Warn("clean mode: an operator released this version to run with no isolation boundary",
-			"run_id", pgconv.UUIDString(run.ID),
+		runLog(run.ID, run.Provider).Warn("clean mode: an operator released this version to run with no isolation boundary",
 			"skill_version_id", pgconv.UUIDString(run.SkillVersionID),
 			"reason", released)
 	}

@@ -40,7 +40,7 @@ func TestARecordedAttemptsPossibleUploadIsDueWhenItsArtifactsExpire(t *testing.T
 	if finite.ObjectKey != wantKey || finite.RunAttemptID != attemptID {
 		t.Fatalf("intent = %q for %v, want %q for the attempt", finite.ObjectKey, finite.RunAttemptID, wantKey)
 	}
-	if !finite.NotBefore.Time.Equal(expires.Add(90 * 24 * time.Hour)) {
-		t.Fatalf("not before = %v, want 90 days after the grants expire", finite.NotBefore.Time)
+	if !finite.NotBefore.Time.Equal(expires.Add(121 * 24 * time.Hour)) {
+		t.Fatalf("not before = %v, want 121 days after the grants expire", finite.NotBefore.Time)
 	}
 }

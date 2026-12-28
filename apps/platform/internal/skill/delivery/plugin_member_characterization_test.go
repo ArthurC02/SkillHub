@@ -109,6 +109,7 @@ func planTestPlugin(f pluginFixture) (*PluginPlan, error) {
 	}
 	s.ReadLineage = func(context.Context, pgtype.UUID) (LineageStep, bool, error) { return LineageStep{}, false, nil }
 	s.ReadOldest = func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil }
+	s.ReadUnderstanding = noUnderstanding
 	s.CuratedSource = func(context.Context, pgtype.UUID, pgtype.UUID) (CuratedSource, bool, error) {
 		return CuratedSource{}, false, nil
 	}

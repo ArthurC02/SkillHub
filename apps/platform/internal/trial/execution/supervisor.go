@@ -3,7 +3,6 @@ package run
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"time"
 
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/metrics"
@@ -144,7 +143,7 @@ func (s *Service) superviseRun(ctx context.Context, run gen.Run, policy []byte) 
 		}
 		switch {
 		case err == nil:
-			slog.Warn("run timed out by the supervisor", "run_id", pgconv.UUIDString(run.ID), "status", run.Status)
+			runLog(run.ID, run.Provider).Warn("run timed out by the supervisor", "status", run.Status)
 		case errors.Is(err, errSuperseded):
 
 		default:
@@ -162,7 +161,7 @@ func (s *Service) superviseRun(ctx context.Context, run gen.Run, policy []byte) 
 		return err
 	}
 	if added {
-		slog.Info("re-enqueued a run with no live job", "run_id", pgconv.UUIDString(run.ID), "status", run.Status)
+		runLog(run.ID, run.Provider).Info("re-enqueued a run with no live job", "status", run.Status)
 	}
 	return nil
 }

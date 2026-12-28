@@ -1226,8 +1226,8 @@ const upsertSearchDocumentEnriched = `-- name: UpsertSearchDocumentEnriched :exe
 INSERT INTO search_documents (
     skill_id, workspace_id, name, summary,
     enriched_summary, task_examples, tags, limitations, scan, embedding,
-    enrichment_status, enrichment_model, enrichment_prompt_version, bigram, listable, has_script, enrichment_findings, updated_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, to_tsvector('simple', $14::text), $15, $16, $17::jsonb, now())
+    enrichment_status, enrichment_model, enrichment_prompt_version, bigram, listable, has_script, enrichment_findings, enriched_at, updated_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, to_tsvector('simple', $14::text), $15, $16, $17::jsonb, $18, now())
 ON CONFLICT (skill_id) DO UPDATE
 SET workspace_id = EXCLUDED.workspace_id,
     name = EXCLUDED.name,
@@ -1245,8 +1245,9 @@ SET workspace_id = EXCLUDED.workspace_id,
     listable = EXCLUDED.listable,
     has_script = EXCLUDED.has_script,
     enrichment_findings = EXCLUDED.enrichment_findings,
+    enriched_at = EXCLUDED.enriched_at,
     enrichment_attempted_at = CASE
-        WHEN $18::bool THEN NULL
+        WHEN $19::bool THEN NULL
         ELSE search_documents.enrichment_attempted_at END,
     updated_at = now()
 `
@@ -1269,6 +1270,7 @@ type UpsertSearchDocumentEnrichedParams struct {
 	Listable                  bool
 	HasScript                 *bool
 	EnrichmentFindings        []byte
+	EnrichedAt                pgtype.Timestamptz
 	RestartEnrichmentAttempts bool
 }
 
@@ -1291,6 +1293,7 @@ func (q *Queries) UpsertSearchDocumentEnriched(ctx context.Context, arg UpsertSe
 		arg.Listable,
 		arg.HasScript,
 		arg.EnrichmentFindings,
+		arg.EnrichedAt,
 		arg.RestartEnrichmentAttempts,
 	)
 	return err

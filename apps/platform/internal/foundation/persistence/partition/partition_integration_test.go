@@ -229,3 +229,18 @@ func assertNames(t *testing.T, label string, got []string, want ...string) {
 		t.Errorf("%s = %v, want %v", label, got, want)
 	}
 }
+
+func TestHasNextMonthReadsTheAttachedPartitions(t *testing.T) {
+	pool := requirePartitionDB(t)
+	ctx := context.Background()
+
+	for now, want := range map[time.Time]bool{date(2026, time.July, 15): true, date(2026, time.August, 15): false} {
+		got, err := HasNextMonth(ctx, pool, traceTable, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("HasNextMonth(%s) = %v, want %v", now, got, want)
+		}
+	}
+}

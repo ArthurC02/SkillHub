@@ -1,5 +1,7 @@
+import { act } from "react";
+import { queryClient } from "../../../core/api/queryClient";
 import { expect, test } from "vitest";
-import { ADMIN_AGENTS, TEST_CASE } from "../../../testing/fixtures/platform";
+import { ADMIN_AGENTS, SKILL, TEST_CASE } from "../../../testing/fixtures/platform";
 import { renderedApp, type Locator } from "../../../testing/app";
 
 const app = renderedApp();
@@ -170,3 +172,50 @@ for (const width of [375, 1280]) {
     });
   }
 }
+
+const NAME_OVER = "名稱最多 200 個字，目前 201 個字。";
+const PROMPT_OVER = "Prompt 最多 32768 個字，目前 32769 個字。";
+
+for (const [form, path, name, prompt] of [
+  ["create", "/lab/test-cases", "#tc-name", "#tc-prompt"],
+  ["edit", `/lab/test-cases/${TEST_CASE}`, "#edit-name", "#edit-prompt"],
+]) {
+  test(`the ${form} form marks only the over-long field, with its own sentence`, async () => {
+    const page = app();
+    await page.goto(path);
+    for (const [selector, max, why] of [
+      [name, 200, NAME_OVER],
+      [prompt, 32768, PROMPT_OVER],
+    ] as const) {
+      const input = page.locator(selector);
+      await page.eventually(() => expect(input.count()).toBe(1));
+      await input.fill("字".repeat(max + 1));
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(input).toHaveAccessibleDescription(why);
+      await input.fill("字".repeat(max));
+      await expect(input).toHaveAttribute("aria-invalid", "false");
+      expect(input.attribute("aria-describedby")).toBeNull();
+    }
+  });
+}
+
+test("a chosen skill that leaves the list marks the picker until another is chosen", async () => {
+  const page = app();
+  let gone = false;
+  page.route(
+    (url) => url.pathname === "/skills",
+    () => (gone ? { json: { skills: [], limit: 20, total: 0, truncated: false } } : undefined),
+  );
+  await page.goto("/lab/test-cases");
+  const picker = page.locator("#tc-skill");
+  await page.eventually(() => expect(picker.locator("option").count()).toBeGreaterThan(1));
+  await picker.select(SKILL);
+  await expect(picker).toHaveAttribute("aria-invalid", "false");
+  gone = true;
+  await act(async () => queryClient.invalidateQueries());
+  await page.eventually(() => expect(picker.attribute("aria-invalid")).toBe("true"));
+  await expect(picker).toHaveAccessibleDescription("選擇的小工具目前不在可用清單裡，請重新選擇。");
+  await picker.select("");
+  await expect(picker).toHaveAttribute("aria-invalid", "false");
+  expect(picker.attribute("aria-describedby")).toBeNull();
+});

@@ -1077,14 +1077,14 @@ func assertArtifactUploadRemembered(t *testing.T, pool *pgxpool.Pool, runID stri
 	var intentKey string
 	var dueWhenArtifactsExpire bool
 	if err := pool.QueryRow(context.Background(), `SELECT i.object_key,
-		i.not_before = a.object_grants_expire_at + interval '90 days'
+		i.not_before = a.object_grants_expire_at + interval '121 days'
 		FROM run_artifact_upload_intents i JOIN run_attempts a ON a.id = i.run_attempt_id
 		WHERE a.id = $1`, attemptID).Scan(&intentKey, &dueWhenArtifactsExpire); err != nil {
 		t.Fatalf("writing the attempt's grants did not remember its possible artifact upload: %v", err)
 	}
 	want := "run-artifacts/" + runID + "/" + pgconv.UUIDString(attemptID) + "/artifacts.tar"
 	if intentKey != want || !dueWhenArtifactsExpire {
-		t.Fatalf("upload intent = %q due with the artifacts %v; want %q due 90 days after the grants expire",
+		t.Fatalf("upload intent = %q due with the artifacts %v; want %q due 121 days after the grants expire",
 			intentKey, dueWhenArtifactsExpire, want)
 	}
 }
@@ -1422,6 +1422,24 @@ func TestOrphanScanReclaimsASandboxWhoseHandleWasNeverRecorded(t *testing.T) {
 	}
 	if got := fake.Destroys() - destroysBefore; got != 1 || fake.Live() != 1 {
 		t.Errorf("the scan issued %d destroys and left %d sandboxes, want 1 and 1", got, fake.Live())
+	}
+}
+
+func TestASandboxWithoutACreationTimeIsDestroyedOnceItOutlivesTheGraceInRounds(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	newFixture(t, a, pool, "alice-undated-orphan")
+	fake, svc := withProvider(t, a, pool, providertest.Plan{})
+	fake.Seed("00000000-0000-4000-8000-000000000021", "00000000-0000-4000-8000-000000000022", time.Time{})
+
+	for round, wantLive := range []int{1, 1, 0} {
+		if err := (&worker.RunOrphanScanWorker{Runs: svc}).Work(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := fake.Live(); got != wantLive {
+			t.Fatalf("after round %d the provider holds %d sandboxes, want %d", round+1, got, wantLive)
+		}
+		letAScanIntervalPass(t, pool)
 	}
 }
 

@@ -19,6 +19,9 @@ func New(pool *pgxpool.Pool, cfg *river.Config) (*river.Client[pgx.Tx], error) {
 	if cfg == nil {
 		cfg = &river.Config{}
 	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
 	return river.NewClient(riverpgxv5.New(pool), cfg)
 }
 
@@ -35,7 +38,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func EnsureSchemaAsSoleProcess(ctx context.Context, pool *pgxpool.Pool) error {
-	m, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	m, err := rivermigrate.New(riverpgxv5.New(pool), &rivermigrate.Config{Logger: slog.Default()})
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { serverReason } from "../../../../core/api/client";
+import { userFacingReason } from "../../../../core/api/client";
 import { ReadFailure } from "../../../../shared/ui/LoginRequired";
 import { focusFeedback } from "../../../../shared/ui/focusFeedback";
 import { isContinuationResultUnknown } from "../../runs.service";
@@ -32,7 +32,7 @@ export function ContinuationFailure({ error }: { error: unknown }) {
             </p>
           </>
         ) : (
-          <p>回答未被接受。{serverReason(error)}</p>
+          <p>回答未被接受。{userFacingReason(error) ?? "請檢查回答內容後再送出一次。"}</p>
         )}
       </div>
     </ReadFailure>

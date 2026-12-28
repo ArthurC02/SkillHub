@@ -333,6 +333,11 @@ func TestAcceptanceCriteriaLifecycle(t *testing.T) {
 	if len(criteriaOf(t, body)) != 0 {
 		t.Fatalf("criterion was not removed: %v", body)
 	}
+	if n := countRow(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'test_case.criterion_delete'
+		AND resource_id = $1 AND actor_user_id = $2 AND metadata->>'criterion_id' = $3`,
+		mustUUID(t, id), mustUUID(t, alice.userID), cid); n != 1 {
+		t.Errorf("criterion deletion audit rows = %d, want 1", n)
+	}
 }
 
 func TestRubricIsEditableAndBoundToTheCriteriaItStrengthens(t *testing.T) {
@@ -1089,5 +1094,39 @@ func TestTestCaseSkillFilterDoesNotReachAnotherWorkspace(t *testing.T) {
 
 	if rows := alice.listTestCases(t, aliceSkill); len(rows) != 1 {
 		t.Errorf("owner lost her filtered list: %v", rows)
+	}
+}
+
+func seedTestCases(t *testing.T, pool *pgxpool.Pool, workspaceID, skillID string, count int) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+		INSERT INTO test_cases (workspace_id, skill_id, name, user_prompt, created_at)
+		SELECT $1, $2, 'case ' || lpad(n::text, 3, '0'), 'run it', now() - interval '1 hour' + n * interval '1 second'
+		FROM generate_series(1, $3::int) AS n`,
+		mustUUID(t, workspaceID), mustUUID(t, skillID), count); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheFiftiethTestCaseIsAcceptedAndTheFiftyFirstAnswersConflict(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	c := a.login(t, "case-ceiling")
+	skillID := seedSkill(t, pool, c.workspaceID, "case-ceiling-skill")
+	seedTestCases(t, pool, c.workspaceID, skillID, 49)
+	create := fmt.Sprintf(`{"skill_id":%q,"name":"n","user_prompt":"p"}`, skillID)
+
+	if code, body := c.doJSON(t, http.MethodPost, "/test-cases", create); code != http.StatusCreated {
+		t.Fatalf("test case 50: got %d, body %v", code, body)
+	}
+	code, body := c.doJSON(t, http.MethodPost, "/test-cases", create)
+	const refusal = "這個小工具的測試題已經到上限（每個小工具最多 50 題），請先刪掉用不到的測試題再建立。"
+	if code != http.StatusConflict || body["error"] != refusal {
+		t.Fatalf("test case 51: got %d, body %v", code, body)
+	}
+
+	code, body = c.doJSON(t, http.MethodGet, "/test-cases/limits", "")
+	if code != http.StatusOK || body["max_test_cases_per_skill"] != float64(50) {
+		t.Fatalf("limits: got %d, body %v", code, body)
 	}
 }

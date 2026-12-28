@@ -21,7 +21,7 @@ import { GenerateInFlight } from "./components/GenerateInFlight";
 import { GenerateFailed } from "./components/GenerateFailed";
 import { GenerateSucceeded } from "./components/GenerateSucceeded";
 import { ReferencePicker } from "../components/ReferencePicker";
-import { fieldCount } from "../../../shared/textLength.model";
+import { fieldCount, runeCount } from "../../../shared/textLength.model";
 
 const GENERATE_MAX_TASK_RUNES = GenerateSkillBodyTaskDescriptionMaxLength;
 
@@ -90,6 +90,35 @@ function useGenerateDiagram() {
   };
 }
 
+function TaskField({
+  task,
+  onTask,
+  disabled,
+}: {
+  task: string;
+  onTask: (task: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor="generate-task">任務描述</label>
+      <textarea
+        id="generate-task"
+        rows={4}
+        value={task}
+        onChange={(e) => onTask(e.target.value)}
+        placeholder="要完成什麼、輸入是什麼、預期產出是什麼。"
+        aria-invalid={runeCount(task) > GENERATE_MAX_TASK_RUNES}
+        aria-describedby="generate-task-count"
+        disabled={disabled}
+      />
+      <p className="note field-count" id="generate-task-count">
+        {fieldCount(task, GENERATE_MAX_TASK_RUNES)}
+      </p>
+    </div>
+  );
+}
+
 export function GenerateSkill({ initialTask = "" }: { initialTask?: string }) {
   const [task, setTask] = useState(initialTask);
   const {
@@ -133,21 +162,7 @@ export function GenerateSkill({ initialTask = "" }: { initialTask?: string }) {
         <strong>不會進入公開目錄，也不會出現在搜尋結果裡</strong>——包括你自己搜尋的時候。
       </p>
 
-      <div className="field">
-        <label htmlFor="generate-task">任務描述</label>
-        <textarea
-          id="generate-task"
-          rows={4}
-          value={task}
-          onChange={(e) => setTask(e.target.value)}
-          placeholder="要完成什麼、輸入是什麼、預期產出是什麼。"
-          aria-describedby="generate-task-count"
-          disabled={mutation.isPending}
-        />
-        <p className="note field-count" id="generate-task-count">
-          {fieldCount(task, GENERATE_MAX_TASK_RUNES)}
-        </p>
-      </div>
+      <TaskField task={task} onTask={setTask} disabled={mutation.isPending} />
 
       <details>
         <summary>附一張流程圖，或指定要參考的小工具（都是選填）</summary>
@@ -159,9 +174,14 @@ export function GenerateSkill({ initialTask = "" }: { initialTask?: string }) {
             ref={diagramFileRef}
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            aria-describedby={
-              reading ? "generate-diagram-note generate-diagram-reading" : "generate-diagram-note"
-            }
+            aria-invalid={diagramError !== ""}
+            aria-describedby={[
+              diagramError && "generate-diagram-problem",
+              "generate-diagram-note",
+              reading && "generate-diagram-reading",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             disabled={mutation.isPending || reading}
             onChange={handleDiagramChange}
           />
@@ -175,7 +195,11 @@ export function GenerateSkill({ initialTask = "" }: { initialTask?: string }) {
             正在讀取流程圖…
           </p>
         )}
-        {diagramError && <p role="alert">{diagramError}</p>}
+        {diagramError && (
+          <p role="alert" id="generate-diagram-problem">
+            {diagramError}
+          </p>
+        )}
         {diagram && (
           <p>
             已選擇 {diagramName}{" "}

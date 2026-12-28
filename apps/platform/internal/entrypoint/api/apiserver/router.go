@@ -81,6 +81,7 @@ func NewRouter(d Deps) http.Handler {
 
 	mux.Handle("GET /healthz", newGeneratedHealthHandler())
 	mux.HandleFunc("GET /readyz", readinessHandler(d))
+	d.Auth.LimitLogin = func(next http.HandlerFunc) http.HandlerFunc { return limited(d, "auth_login", next) }
 	d.Auth.Mount(mux)
 
 	mountAdmissionRoutes(mux, d)
@@ -101,7 +102,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /policy/data-retention", d.Analytics.DataRetention)
 	mux.HandleFunc("POST "+trace.IngestPath+"{token}", d.Trace.Ingest)
 
-	return httpx.LogServerErrors(d.Analytics.Svc.Sessions(httpx.SameOriginWrites(mux, d.AppURL)))
+	return httpx.LogServerErrors(timedRoutes(mux, d.Analytics.Svc.Sessions(httpx.SameOriginWrites(mux, d.AppURL))))
 }
 
 func mountAdmissionRoutes(mux *http.ServeMux, d Deps) {
@@ -202,6 +203,9 @@ func mountOperatorRoutes(mux *http.ServeMux, d Deps) {
 
 	mux.HandleFunc("PUT /admin/skills/{id}/restriction", auth.RequireOperator(d.Governance.SetRestriction))
 	mux.HandleFunc("DELETE /admin/skills/{id}/restriction", auth.RequireOperator(d.Governance.ClearRestriction))
+
+	mux.HandleFunc("PUT /admin/skill-versions/{id}/suspension", auth.RequireOperator(d.Governance.SuspendVersion))
+	mux.HandleFunc("DELETE /admin/skill-versions/{id}/suspension", auth.RequireOperator(d.Governance.LiftVersionSuspension))
 
 	mux.HandleFunc("PUT /admin/skills/{id}/redistribution", auth.RequireOperator(d.Governance.SetRedistribution))
 	mux.HandleFunc("PUT /admin/skills/{id}/tier", auth.RequireOperator(d.Governance.SetCurationTier))

@@ -4,14 +4,35 @@ import {
   emptySearchIntent,
   correctedSearchText,
   CORRECTED_QUERY_LIMIT,
+  INTENT_FIELD_LIMIT,
   INTENT_FIELDS,
   INTENT_KEYWORD_LIMIT,
   INTENT_KEYWORD_LENGTH,
   readSearchCorrection,
 } from "../../../../core/api/searchIntent";
+import { runeCount } from "../../../../shared/textLength.model";
 import "./IntentInterpretation.css";
 
 const labels = { input: "輸入", output: "輸出", tools: "工具", data: "資料", environment: "環境" };
+
+const keywordLines = (keywords: string) =>
+  keywords
+    .split("\n")
+    .map((text) => text.trim())
+    .filter(Boolean);
+
+function refusedNames(intent: SearchInterpretation["intent"], keywords: string): string[] {
+  const fields = INTENT_FIELDS.filter((field) => {
+    const text = intent[field];
+    return text !== null && (!text?.trim() || runeCount(text) > INTENT_FIELD_LIMIT);
+  });
+  if (fields.length > 0) return fields;
+  const lines = keywordLines(keywords);
+  return lines.length > INTENT_KEYWORD_LIMIT ||
+    lines.some((line) => runeCount(line) > INTENT_KEYWORD_LENGTH)
+    ? ["keywords"]
+    : [];
+}
 
 export function IntentInterpretation({
   interpretation,
@@ -24,24 +45,22 @@ export function IntentInterpretation({
   const [intent, setIntent] = useState(interpretation.intent);
   const [keywords, setKeywords] = useState(interpretation.keywords.join("\n"));
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState<string[]>([]);
+  const invalid = (name: string) =>
+    error !== "" && refused.includes(name) && refusedNames(intent, keywords).includes(name);
   const analyzed = interpretation.status === "analyzed" || interpretation.status === "corrected";
 
   function submit(event: FormEvent) {
     event.preventDefault();
     try {
       const correction = readSearchCorrection(
-        JSON.stringify({
-          intent,
-          keywords: keywords
-            .split("\n")
-            .map((text) => text.trim())
-            .filter(Boolean),
-        }),
+        JSON.stringify({ intent, keywords: keywordLines(keywords) }),
       );
       setError("");
       onCorrect(correction);
       setEditing(false);
     } catch (error) {
+      setRefused(refusedNames(intent, keywords));
       setError(error instanceof Error ? error.message : "搜尋修正內容無效。");
     }
   }
@@ -89,18 +108,29 @@ export function IntentInterpretation({
               <input
                 value={intent[field] ?? ""}
                 onChange={(event) => setIntent({ ...intent, [field]: event.target.value || null })}
+                aria-invalid={invalid(field)}
+                aria-describedby={invalid(field) ? "intent-correction-problem" : undefined}
               />
             </label>
           ))}
           <label>
             檢索關鍵詞（一行一組）
-            <textarea value={keywords} onChange={(event) => setKeywords(event.target.value)} />
+            <textarea
+              value={keywords}
+              onChange={(event) => setKeywords(event.target.value)}
+              aria-invalid={invalid("keywords")}
+              aria-describedby={invalid("keywords") ? "intent-correction-problem" : undefined}
+            />
           </label>
           <p className="note">
             最多 {INTENT_KEYWORD_LIMIT} 組，每組最多 {INTENT_KEYWORD_LENGTH}{" "}
             字；五欄與關鍵詞全部留白才使用原句。
           </p>
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p role="alert" id="intent-correction-problem">
+              {error}
+            </p>
+          )}
           <button type="submit">套用修正並搜尋</button>
         </form>
       )}

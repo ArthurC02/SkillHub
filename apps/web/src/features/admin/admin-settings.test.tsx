@@ -1453,3 +1453,103 @@ test.each([
     expect(has("理由：compare three")()).toBe(true);
   },
 );
+
+const refusalOf = (el: HTMLElement) =>
+  (el.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join("");
+
+async function expectRefusals(selector: string, phases: [string, string][]) {
+  await waitFor(() => container.querySelector(selector) !== null);
+  for (const [value, sentence] of phases) {
+    await type(selector, value);
+    const input = field<HTMLInputElement>(selector);
+    expect(input.getAttribute("aria-invalid"), value).toBe(String(sentence !== ""));
+    expect(refusalOf(input), value).toBe(sentence);
+  }
+}
+
+const ROUNDS_REFUSED = "要填 1 到 10 之間的整數輪數。";
+const BUDGET_REFUSED = "要填 65 到 6500 之間的整數點數。";
+const RATE_REFUSED = "要填 10000 到 2000000 之間的整數。";
+const PRICE_REFUSED = "要填 1 到 1000000 之間的整數點數。";
+const COUNT_REFUSED = "要填 1 到 4 之間的整數。";
+const CAP_REFUSED = "要填 1 到 2147483647 之間的整數點數，或留空。";
+
+test.each([
+  [
+    "#admin-settings-rounds-value",
+    [
+      ["0", ROUNDS_REFUSED],
+      ["1", ""],
+      ["11", ROUNDS_REFUSED],
+      ["10", ""],
+    ],
+  ],
+  [
+    "#admin-settings-run-budget-value",
+    [
+      ["64", BUDGET_REFUSED],
+      ["65", ""],
+      ["6501", BUDGET_REFUSED],
+      ["6500", ""],
+    ],
+  ],
+  [
+    "#admin-settings-run-tpm-value",
+    [
+      ["9999", RATE_REFUSED],
+      ["10000", ""],
+      ["2000001", RATE_REFUSED],
+      ["2000000", ""],
+    ],
+  ],
+  [
+    "#admin-settings-injection-check-price",
+    [
+      ["0", PRICE_REFUSED],
+      ["1", ""],
+      ["1000001", PRICE_REFUSED],
+      ["", ""],
+    ],
+  ],
+  [
+    "#admin-settings-reflection-candidates-count",
+    [
+      ["0", COUNT_REFUSED],
+      ["1", ""],
+      ["5", COUNT_REFUSED],
+      ["4", ""],
+    ],
+  ],
+  [
+    "#admin-settings-reflection-candidates-cap",
+    [
+      ["0", CAP_REFUSED],
+      ["1", ""],
+      ["2147483648", CAP_REFUSED],
+      ["", ""],
+    ],
+  ],
+] as [string, [string, string][]][])(
+  "%s is marked with its reason only while its value is refused",
+  async (selector, phases) => {
+    stub(true);
+    await mountAt("/admin/settings");
+    await expectRefusals(selector, phases);
+  },
+);
+
+test("a model timeout outside its range marks the field until it is back inside", async () => {
+  const refused =
+    "要填 1 到 130 之間的整數秒。上限是程式裡的 deadline 扣掉安全邊界，超過它平台會比模型服務先放棄等待。";
+  stub(true);
+  await mountAt("/admin/model-budgets");
+  await expectRefusals("#admin-budget-judge-run-seconds", [
+    ["0", refused],
+    ["1", ""],
+    ["131", refused],
+    ["130", ""],
+  ]);
+});

@@ -280,3 +280,28 @@ func TestStatusTransitionUsesAnEmptyFromStatusForTheFirstRecordedState(t *testin
 		t.Fatalf("transition occurred at = %v, want %v", got, occurred)
 	}
 }
+
+func TestAQueuedRunIsRefusedOnceItsVersionIsSuspended(t *testing.T) {
+	unread := errors.New("the registry is away")
+	for _, tc := range []struct {
+		name  string
+		facts VersionFacts
+		found bool
+		err   error
+		want  error
+	}{
+		{"suspended", VersionFacts{Suspended: true}, true, nil, ErrVersionSuspended},
+		{"not suspended", VersionFacts{}, true, nil, nil},
+		{"unreadable", VersionFacts{}, false, unread, unread},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			registry := registryReaderFuncs{version: func(context.Context, pgtype.UUID, pgtype.UUID) (VersionFacts, bool, error) {
+				return tc.facts, tc.found, tc.err
+			}}
+
+			if err := requireStillRunnable(context.Background(), registry, gen.Run{}); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
+	}
+}

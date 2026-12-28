@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/metrics"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
@@ -101,6 +102,7 @@ func (s *Service) PlanPlugin(ctx context.Context, source identity.Workspace, spe
 	if err := s.requireOwnerReads(); err != nil {
 		return nil, err
 	}
+	defer metrics.ObserveSince(metrics.PackageBuildDuration.WithLabelValues("plugin"), time.Now())
 	p := &PluginPlan{}
 	var files []exportFile
 	var members []exportedMember

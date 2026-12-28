@@ -3900,6 +3900,34 @@ func (s *DataRetentionPolicy) Validate() error {
 		})
 	}
 	if err := func() error {
+		if s.Kept == nil {
+			return errors.New("nil is invalid value")
+		}
+		var failures []validate.FieldError
+		for i, elem := range s.Kept {
+			if err := func() error {
+				if err := elem.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				failures = append(failures, validate.FieldError{
+					Name:  fmt.Sprintf("[%d]", i),
+					Error: err,
+				})
+			}
+		}
+		if len(failures) > 0 {
+			return &validate.Error{Fields: failures}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "kept",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if err := s.Feedback.Validate(); err != nil {
 			return err
 		}
@@ -4021,6 +4049,46 @@ func (s DataRetentionPolicyFeedbackKindItem) Validate() error {
 	case "blocking_issue":
 		return nil
 	case "need_signal":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s *DataRetentionPolicyKeptItem) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Class.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "class",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s DataRetentionPolicyKeptItemClass) Validate() error {
+	switch s {
+	case "dataset":
+		return nil
+	case "run_output":
+		return nil
+	case "download_package":
+		return nil
+	case "trace":
+		return nil
+	case "audit_event":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)
@@ -5627,8 +5695,6 @@ func (s EvidenceRefMatch) Validate() error {
 		return nil
 	case "normalized":
 		return nil
-	case "not_found":
-		return nil
 	case "not_checked":
 		return nil
 	default:
@@ -5967,6 +6033,23 @@ func (s *FindSkillsForGovernanceOK) Validate() error {
 	if err := func() error {
 		if s.Skills == nil {
 			return errors.New("nil is invalid value")
+		}
+		var failures []validate.FieldError
+		for i, elem := range s.Skills {
+			if err := func() error {
+				if err := elem.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				failures = append(failures, validate.FieldError{
+					Name:  fmt.Sprintf("[%d]", i),
+					Error: err,
+				})
+			}
+		}
+		if len(failures) > 0 {
+			return &validate.Error{Fields: failures}
 		}
 		return nil
 	}(); err != nil {
@@ -8931,6 +9014,41 @@ func (s OperatorAuditEventActorKind) Validate() error {
 	}
 }
 
+func (s *OperatorNote) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := (validate.String{
+			MinLength:     0,
+			MinLengthSet:  false,
+			MaxLength:     1000,
+			MaxLengthSet:  true,
+			Email:         false,
+			Hostname:      false,
+			Regex:         nil,
+			MinNumeric:    0,
+			MinNumericSet: false,
+			MaxNumeric:    0,
+			MaxNumericSet: false,
+		}).Validate(string(s.Note)); err != nil {
+			return errors.Wrap(err, "string")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "note",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
 func (s *OperatorSwitchChange) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -9569,6 +9687,8 @@ func (s PackagingPreviewExcludedTestCasesItemReason) Validate() error {
 	case "user_opted_out":
 		return nil
 	case "unsafe_dataset_file_name":
+		return nil
+	case "over_limit":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)
@@ -11910,6 +12030,8 @@ func (s *RunPermissionSummary) Validate() error {
 func (s RunPermissionSummaryBlocked) Validate() error {
 	switch s {
 	case "access_restricted":
+		return nil
+	case "version_suspended":
 		return nil
 	case "capability_mismatch":
 		return nil
@@ -14340,6 +14462,29 @@ func (s SkillFilterValidation) Validate() error {
 	default:
 		return errors.Errorf("invalid value: %v", s)
 	}
+}
+
+func (s *SkillGovernance) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if s.Versions == nil {
+			return errors.New("nil is invalid value")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "versions",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
 }
 
 func (s *SkillImportLimits) Validate() error {

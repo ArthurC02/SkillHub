@@ -60,6 +60,14 @@ export type SkillGovernance = {
   takedown_at: string | null;
   takedown_reason: string | null;
   deleted_at: string | null;
+  versions: SkillGovernanceVersion[];
+};
+
+export type SkillGovernanceVersion = {
+  version_id: string;
+  version_number: number;
+  created_at: string;
+  suspended: boolean;
 };
 
 export type DispatchHalt = {
@@ -308,7 +316,20 @@ function isSkillGovernance(value: unknown): value is SkillGovernance {
     [skill.access_restriction, skill.takedown_reason].every(
       (text) => text === null || typeof text === "string",
     ) &&
-    [skill.takedown_at, skill.deleted_at].every((at) => at === null || isDate(at))
+    [skill.takedown_at, skill.deleted_at].every((at) => at === null || isDate(at)) &&
+    Array.isArray(skill.versions) &&
+    skill.versions.every(isSkillGovernanceVersion)
+  );
+}
+
+function isSkillGovernanceVersion(value: unknown): value is SkillGovernanceVersion {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const version = value as Partial<SkillGovernanceVersion>;
+  return (
+    isUuid(version.version_id) &&
+    Number.isSafeInteger(version.version_number) &&
+    isDate(version.created_at) &&
+    typeof version.suspended === "boolean"
   );
 }
 
@@ -320,15 +341,28 @@ export function useGovernance(q: string) {
   });
 }
 
+type GovernanceWrite = { method: "PUT" | "DELETE"; body: Record<string, unknown> };
+
 export function useGovernanceAction(
   skillId: string,
   action: "restriction" | "redistribution" | "takedown",
-  onComplete?: (submitted: { method: "PUT" | "DELETE"; body: Record<string, unknown> }) => void,
+  onComplete?: (submitted: GovernanceWrite) => void,
 ) {
+  return useGovernanceWrite(`/admin/skills/${skillId}/${action}`, onComplete);
+}
+
+export function useVersionSuspension(
+  versionId: string,
+  onComplete: (submitted: GovernanceWrite) => void,
+) {
+  return useGovernanceWrite(`/admin/skill-versions/${versionId}/suspension`, onComplete);
+}
+
+function useGovernanceWrite(path: string, onComplete?: (submitted: GovernanceWrite) => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ method, body }: { method: "PUT" | "DELETE"; body: Record<string, unknown> }) =>
-      apiFetch<unknown>(`/admin/skills/${skillId}/${action}`, jsonInit(method, body)),
+    mutationFn: ({ method, body }: GovernanceWrite) =>
+      apiFetch<unknown>(path, jsonInit(method, body)),
     onSuccess: (_result, submitted) => {
       onComplete?.(submitted);
       return queryClient.invalidateQueries({ queryKey: queryKeys.admin.skills });

@@ -118,6 +118,7 @@ paths:
           description: Redirect to GitHub authorization, with a one-shot state cookie.
         "303":
           description: Login unavailable; redirect to the app with login_error.
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /auth/github/callback:
     get:
       operationId: finishGithubLogin
@@ -147,6 +148,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /auth/dev/login:
     post:
       operationId: devLogin
@@ -1736,14 +1738,16 @@ paths:
   /publications/{publisher}/{name}/acquisitions:
     post:
       operationId: acquirePublication
-      summary: Build this publication's current release into a download in the caller's own workspace (PACK-006)
+      summary: Build one release of this publication into a download in the caller's own workspace (PACK-006)
       description: |
-        Builds the standard Agent Skill package of the version the newest
-        release pins, without test cases, and records it as a download
-        artifact in the caller's workspace, so its retention and download
+        Builds the standard Agent Skill package of the version the named
+        release pins, or the newest release when none is named, without test
+        cases, and records it as a download artifact in the caller's workspace, so its retention and download
         records follow the same rules as a package the caller built. Fetch the
         bytes from content_url. The availability check is the public
-        address's, made on the same read.
+        address's, made on the same read; an earlier release is offered only
+        while the publication itself is, and its own version or members are
+        checked again.
       parameters:
         - name: publisher
           in: path
@@ -1753,12 +1757,25 @@ paths:
           in: path
           required: true
           schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                release_id: { type: string, format: uuid }
       responses:
         "201":
           description: The download artifact, new or an identical one still being kept.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Acquisition" }
+        "400":
+          description: The body is not JSON, or release_id is not a UUID.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "401":
           description: No valid session.
           content:
@@ -1774,7 +1791,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "404":
-          description: No publication has this address.
+          description: No publication has this address, or it has no such release.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2565,6 +2582,67 @@ paths:
             both, the same way every other operator route on this table replies:
             an endpoint that moves balances is one whose existence is worth not
             confirming.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /admin/skill-versions/{id}/suspension:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: suspendSkillVersion
+      summary: Stop new runs from using a Skill version (SEC-011)
+      description: |
+        Operator only. No new run may use the version, nor any version with the
+        same content, so forks of it are stopped too. A run already queued is
+        refused when it is dispatched. Finished runs, downloads and the
+        catalogue are unchanged. Idempotent; every call writes an audit event
+        with the state before and after, in one transaction with the change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OperatorNote" }
+      responses:
+        "200":
+          description: The version is suspended.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillVersionSuspension" }
+        "400":
+          description: Body is not JSON, or `note` is blank or over 1000 characters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Not an operator, or no such version. The two are one answer on purpose.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      operationId: liftSkillVersionSuspension
+      summary: Let new runs use a suspended Skill version again (SEC-011)
+      description: Operator only. Idempotent; every call writes an audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OperatorNote" }
+      responses:
+        "200":
+          description: This version is not suspended. Another version with the same content may still be.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillVersionSuspension" }
+        "400":
+          description: Body is not JSON, or `note` is blank or over 1000 characters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Not an operator, or no such version. The two are one answer on purpose.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -6840,6 +6918,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The Skill already has the most test cases it may have.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
     get:
       operationId: listTestCases
       summary: List the caller's test cases (WS-004)
@@ -9298,7 +9381,7 @@ components:
         created_at: { type: string, format: date-time }
     SkillGovernance:
       type: object
-      required: [skill_id, workspace_id, name, access_restriction, redistribution, takedown_at, takedown_reason, deleted_at]
+      required: [skill_id, workspace_id, name, access_restriction, redistribution, takedown_at, takedown_reason, deleted_at, versions]
       properties:
         skill_id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -9315,6 +9398,17 @@ components:
           type: [string, "null"]
           format: date-time
           description: When the owner deleted the skill, or null. A deleted skill is listed until it is purged so an operator can still take it down or restrict it.
+        versions:
+          type: array
+          description: Every version, newest first. `suspended` is this version's own stop; another version with the same content stops it too.
+          items:
+            type: object
+            required: [version_id, version_number, created_at, suspended]
+            properties:
+              version_id: { type: string, format: uuid }
+              version_number: { type: integer }
+              created_at: { type: string, format: date-time }
+              suspended: { type: boolean }
     ModelCallBudget:
       type: object
       required: [kind, seconds, default_seconds, min_seconds, max_seconds, reason, set_at]
@@ -10375,8 +10469,9 @@ components:
     PublicRelease:
       type: object
       description: A Skill release carries version_number; a Bundle release carries version and, except for the first, changes.
-      required: [content_hash, released_at]
+      required: [release_id, content_hash, released_at]
       properties:
+        release_id: { type: string, format: uuid }
         version_number: { type: integer }
         version: { type: string }
         content_hash: { type: string }
@@ -11859,15 +11954,35 @@ components:
           description: Hosts this deployment will fetch an import from; anything else is refused before a request is made.
           items: { type: string }
         note: { type: string }
+    OperatorNote:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          maxLength: 1000
+          description: Why, in the operator's own words. Whitespace alone is refused; it goes into the audit event.
+    SkillVersionSuspension:
+      type: object
+      required: [version_id, skill_id, version_number, suspended]
+      properties:
+        version_id: { type: string, format: uuid }
+        skill_id: { type: string, format: uuid }
+        version_number: { type: integer }
+        suspended: { type: boolean }
     DatasetLimits:
       description: PDM-005 §5.1, served from the constants the upload path enforces.
       type: object
       required:
-        [max_file_bytes, max_test_case_bytes, max_files_per_test_case, retention_days, allowed_kinds, note]
+        [max_file_bytes, max_test_case_bytes, max_files_per_test_case, max_test_cases_per_skill,
+         retention_days, allowed_kinds, note]
       properties:
         max_file_bytes: { type: integer, format: int64 }
         max_test_case_bytes: { type: integer, format: int64 }
         max_files_per_test_case: { type: integer }
+        max_test_cases_per_skill:
+          type: integer
+          description: Creating one more is refused with 409. Cases a Skill already had beyond it stay.
         retention_days: { type: integer }
         allowed_kinds:
           type: array
@@ -11879,7 +11994,7 @@ components:
         this deployment actually applies. Served from the constants in
         internal/analytics, never from numbers typed into a document.
       type: object
-      required: [collecting, retention_days, events, note, feedback]
+      required: [collecting, retention_days, events, note, feedback, kept]
       properties:
         collecting:
           type: boolean
@@ -11916,6 +12031,21 @@ components:
                 type: string
                 description: The disclosure that a summary of what *is* stored would hide.
         note: { type: string }
+        kept:
+          type: array
+          description: |
+            How long this deployment keeps each class of user content and
+            record, one entry per class, always all of them.
+          items:
+            type: object
+            required: [class, retention_days]
+            properties:
+              class:
+                type: string
+                enum: [dataset, run_output, download_package, trace, audit_event]
+              retention_days:
+                type: [integer, "null"]
+                description: Null when this deployment has set no window for the class.
         feedback:
           type: object
           description: |
@@ -12004,7 +12134,7 @@ components:
             at all.
         blocked:
           type: string
-          enum: [access_restricted, capability_mismatch, scan_blocked, scan_unavailable, content_not_curated, credit_balance, platform_model_budget, workspace_concurrency, quota_daily, quota_window, quota_unavailable]
+          enum: [access_restricted, version_suspended, capability_mismatch, scan_blocked, scan_unavailable, content_not_curated, credit_balance, platform_model_budget, workspace_concurrency, quota_daily, quota_window, quota_unavailable]
           description: |
             Why this pair cannot start a run at all, absent when it can. A code
             rather than a sentence: the wording belongs to the interface, and an
@@ -12733,7 +12863,7 @@ components:
           enum: [trace_event, artifact, agent_output]
         match:
           type: string
-          enum: [exact, normalized, not_found, not_checked]
+          enum: [exact, normalized, not_checked]
           description: |
             Absent on a report produced before citations were verified: that
             report never recorded how its excerpts were found.
@@ -12748,23 +12878,16 @@ components:
               trimmed). A real citation losing to one stray colon is the failure
               that put 45 correct verdicts on the floor in the A round, and it
               cost the platform a `judge-run/v2`.
-            - `not_found` — the quote is in none of the run's verifiable sources.
-              It does not become evidence, whatever it was filed as.
             - `not_checked` — no comparison happened. This is what an `artifact`
               citation carries: the path is on the run's manifest, so the file
               exists and is that size and that hash, but the archive is never
               opened in the control plane (evaluation-design §2.2), so no quote
               of its **contents** was verified against anything.
 
-              `not_checked` and `not_found` are not the same claim, and must not
-              be folded into one value. `not_found` says the platform searched and
-              the quote is nowhere, which is close to an accusation; this says
-              the platform never looked. Filing the second under the first made
-              the report sound certain about something it had not examined. It
-              is the independent field that telling misfiled citations from fabricated ones apart asked for, rather than the
-              statement being left implicit in `excerpt`.
+              A quote the platform searched for and did not find never appears
+              here: it is not evidence, and its criterion says so in words.
 
-              Like `not_found` it never counts as verified evidence, so a rubric
+              It never counts as verified evidence, so a rubric
               item with `evidence_required` is not satisfied by it.
         reattributed_from:
           type: string
@@ -13597,7 +13720,7 @@ components:
                   The machine code. On its own a page prints it raw
                   (「not_curated」); `label` and `note` are the served words, the
                   same three-part shape as `excluded_files` one field down.
-                enum: [user_uploaded_dataset, not_curated, user_opted_out, unsafe_dataset_file_name]
+                enum: [user_uploaded_dataset, not_curated, user_opted_out, unsafe_dataset_file_name, over_limit]
               label: { type: string }
               note: { type: string }
         excluded_files:

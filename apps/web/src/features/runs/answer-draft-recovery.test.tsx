@@ -241,3 +241,30 @@ test("a cached next Run receives a fresh answer draft rather than the previous R
   await expect(answersOf(page).nth(0)).toHaveValue("");
   await expect(answersOf(page).nth(1)).toHaveValue("");
 });
+
+test("an English refusal of an answer is replaced by the page's next step", async () => {
+  const page = app();
+  askingReads(page);
+  page.route(`**/runs/${RUN}/continuations`, () => ({
+    status: 422,
+    json: { error: "round limit reached" },
+  }));
+  const region = await openQuestions(page);
+  await fillAnswers(page);
+  await region.getByRole("button", { name: SUBMIT, exact: true }).click();
+  await expect(region.getByRole("alert")).toHaveText("回答未被接受。請檢查回答內容後再送出一次。");
+});
+
+test("an over-long answer marks that box alone, with its count, until shortened", async () => {
+  const page = app();
+  askingReads(page);
+  await openQuestions(page);
+  const second = answersOf(page).nth(1);
+  await second.fill("字".repeat(2001));
+  await expect(second).toHaveAttribute("aria-invalid", "true");
+  await expect(second).toHaveAccessibleDescription("回答最多 2000 個字，目前 2001 個字。");
+  await expect(answersOf(page).first()).toHaveAttribute("aria-invalid", "false");
+  await second.fill("字".repeat(2000));
+  await expect(second).toHaveAttribute("aria-invalid", "false");
+  expect(second.attribute("aria-describedby")).toBeNull();
+});

@@ -1170,3 +1170,44 @@ test.each([
     expect(text.includes("免費生成額度")).toBe(shown);
   },
 );
+
+test("an over-long task and a refused diagram mark their own fields until replaced", async () => {
+  stubSession({ features: { generate_skill: true } });
+  await render();
+  await submitSearch("沒有人做過的事");
+  const describe = (el: Element) =>
+    (el.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+
+  const task = container.querySelector<HTMLTextAreaElement>("#generate-task")!;
+  const write = async (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        task,
+        value,
+      );
+      task.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await write("字".repeat(4001));
+  expect(task.getAttribute("aria-invalid")).toBe("true");
+  expect(describe(task)).toBe("4,001 / 4,000 字——超過了，送出會被伺服器擋下");
+  await write("字".repeat(4000));
+  expect(task.getAttribute("aria-invalid")).toBe("false");
+
+  const file = container.querySelector<HTMLInputElement>("#generate-diagram-file")!;
+  const note = container.querySelector("#generate-diagram-note")!.textContent!;
+  const choose = async (picked: File) =>
+    act(async () => {
+      Object.defineProperty(file, "files", { value: [picked], configurable: true });
+      file.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  await choose(new File(["x"], "spec.pdf", { type: "application/pdf" }));
+  expect(file.getAttribute("aria-invalid")).toBe("true");
+  expect(describe(file)).toBe(`流程圖只收 PNG、JPEG 或 WebP。 ${note}`);
+  await choose(new File(["x"], "flow.png", { type: "image/png" }));
+  await waitFor(() => (container.textContent ?? "").includes("flow.png"));
+  expect(file.getAttribute("aria-invalid")).toBe("false");
+  expect(describe(file)).toBe(note);
+});

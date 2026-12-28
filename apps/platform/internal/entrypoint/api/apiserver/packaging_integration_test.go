@@ -216,7 +216,7 @@ func importSource(
 			EnrichedSummary: p.EnrichedSummary, TaskExamples: p.TaskExamples, Tags: p.Tags,
 			Limitations: p.Limitations, Scan: p.Scan, Embedding: p.Embedding,
 			EnrichmentStatus: p.EnrichmentStatus, EnrichmentModel: p.EnrichmentModel,
-			EnrichmentPromptVersion: p.EnrichmentPromptVersion,
+			EnrichmentPromptVersion: p.EnrichmentPromptVersion, EnrichedAt: p.EnrichedAt,
 		})
 	}}
 	if llm != nil {
@@ -1794,5 +1794,96 @@ func TestTheImportLimitsPublishedAreTheOnesTheArchiveReaderEnforces(t *testing.T
 	}
 	if !slices.IsSorted(named) {
 		t.Errorf("allowed_hosts = %v, want a stable order", named)
+	}
+}
+
+func TestAPackageCarriesTheOldestFiftyCuratedCasesAndListsTheRest(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	for _, tc := range []struct {
+		name     string
+		cases    int
+		excluded []string
+	}{
+		{"exactly the limit", 50, nil},
+		{"one over", 51, []string{"case 051"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			curator := a.login(t, fmt.Sprintf("case-curator-%d", tc.cases))
+			if _, err := pool.Exec(context.Background(),
+				"UPDATE workspaces SET is_catalog = true WHERE id = $1", mustUUID(t, curator.workspaceID)); err != nil {
+				t.Fatal(err)
+			}
+			skillID, versionID := packagedSkill(t, a, pool, curator, fmt.Sprintf("many-cases-%d", tc.cases))
+			seedTestCases(t, pool, curator.workspaceID, skillID, tc.cases)
+
+			var preview struct {
+				Included []struct{ Name string }         `json:"included_test_cases"`
+				Excluded []struct{ Name, Reason string } `json:"excluded_test_cases"`
+			}
+			if code := getJSON(t, curator.Client,
+				curator.base+packagingPath(skillID, versionID)+"/preview?target=standard&include_test_cases=true", &preview); code != http.StatusOK {
+				t.Fatalf("GET preview: got %d", code)
+			}
+
+			assertOverLimitCases(t, preview.Excluded, tc.excluded)
+			if len(preview.Included) != 50 || preview.Included[0].Name != "case 001" || preview.Included[49].Name != "case 050" {
+				t.Fatalf("included = %v", preview.Included)
+			}
+		})
+	}
+}
+
+func assertOverLimitCases(t *testing.T, got []struct{ Name, Reason string }, want []string) {
+	t.Helper()
+	var names []string
+	for _, e := range got {
+		if e.Reason != "over_limit" {
+			t.Errorf("%s excluded as %q", e.Name, e.Reason)
+		}
+		names = append(names, e.Name)
+	}
+	if !slices.Equal(names, want) {
+		t.Fatalf("excluded = %v, want %v", names, want)
+	}
+}
+
+func TestAPackageSaysWhatThePlatformUnderstoodOfThisVersion(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	c := a.login(t, "understanding-reader")
+	skillID, versionID := packagedSkill(t, a, pool, c, "understood-skill")
+	if _, err := pool.Exec(context.Background(), `UPDATE search_documents
+		SET enriched_summary = 'Turns rows into a report.', task_examples = E'整理月報\nSummarise a ledger',
+		    enrichment_prompt_version = 'enrich-skill/v9', enriched_at = '2026-08-17T09:00:00Z'
+		WHERE skill_id = $1`, mustUUID(t, skillID)); err != nil {
+		t.Fatal(err)
+	}
+
+	code, body := postJSON(t, c, packagingPath(skillID, versionID), `{"target":"standard"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("POST packaging: got %d, body %v", code, body)
+	}
+	hash, _ := body["content_hash"].(string)
+	entries := zipEntries(t, a, hash)
+	var m struct {
+		Understanding map[string]any `json:"understanding"`
+	}
+	if err := json.Unmarshal(entries["skillhub-manifest.json"], &m); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"generated_by": "platform", "summary": "Turns rows into a report.",
+		"task_examples":  []any{"整理月報", "Summarise a ledger"},
+		"prompt_version": "enrich-skill/v9", "generated_at": "2026-08-17T09:00:00Z",
+	}
+	if !reflect.DeepEqual(m.Understanding, want) {
+		t.Errorf("understanding = %v, want %v", m.Understanding, want)
+	}
+	if !bytes.Contains(entries["INSTALL.md"], []byte("- 整理月報\n")) {
+		t.Errorf("INSTALL.md lists no suitable task:\n%s", entries["INSTALL.md"])
+	}
+	if bytes.Contains(entries["SKILL.md"], []byte("Turns rows into a report.")) {
+		t.Error("the platform's words were written into SKILL.md")
 	}
 }

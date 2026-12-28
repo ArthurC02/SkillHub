@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/library"
 	testlab "github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
 )
@@ -392,6 +393,107 @@ func TestARestrictionSetWhileARunWaitsStopsItBeforeAnySandbox(t *testing.T) {
 	}
 	if _, view := f.getRun(t, lifted.RunID); view.Status != string(gen.RunStatusSucceeded) {
 		t.Fatalf("after lifting the restriction the run ended as %q (%s), want succeeded", view.Status, view.StatusReason)
+	}
+}
+
+func changeSuspensionTwice(t *testing.T, operator *client, method, versionID, note string) {
+	t.Helper()
+	for range 2 {
+		if code, body := operatorCall(t, operator, method, "/admin/skill-versions/"+versionID+"/suspension", `{"note":"`+note+`"}`); code != http.StatusOK {
+			t.Fatalf("%s suspension: got %d (%v)", method, code, body)
+		}
+	}
+}
+
+func assertSecondChangeAudit(t *testing.T, operator *client, action, versionID, state, note string) {
+	t.Helper()
+	before, after, kept, count := auditNote(t, operator, action, versionID)
+	if count != 2 || deref(before) != state || deref(after) != state || deref(kept) != note {
+		t.Errorf("%s: %d audits, last %s -> %s (%s); want 2, %s -> %s (%s)",
+			action, count, deref(before), deref(after), deref(kept), state, state, note)
+	}
+}
+
+func TestAnOperatorStopsOneVersionFromNewRunsUntilTheStopIsLifted(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	fake, svc := haltHarness(t, a, pool)
+	f := newFixture(t, a, pool, "alice-version-suspended")
+	operator := a.login(t, "operator-version-suspended")
+	a.auth.Operators = map[string]bool{operator.userID: true}
+	queued := f.start(t)
+
+	changeSuspensionTwice(t, operator, http.MethodPut, f.versionID, "leaks a key")
+	assertSecondChangeAudit(t, operator, "skill.version_suspend", f.versionID, "true", "leaks a key")
+
+	if err := driveThroughPolls(context.Background(), svc.Drive, mustUUID(t, f.workspaceID), mustUUID(t, queued.RunID)); err != nil {
+		t.Fatalf("driving the queued run: %v", err)
+	}
+	_, view := f.getRun(t, queued.RunID)
+	if view.Status != string(gen.RunStatusFailed) || view.FailureClass.Value != "policy_refused" ||
+		!strings.Contains(view.StatusReason, "停用了這個版本") || fake.Dispatches() != 0 {
+		t.Fatalf("queued run ended %q %q (%s) after %d dispatches, want policy_refused naming the stop and no dispatch",
+			view.Status, view.FailureClass.Value, view.StatusReason, fake.Dispatches())
+	}
+	hash := f.confirmPermissions(t)
+	if code, refused := f.startWithHash(t, hash); code != http.StatusUnprocessableEntity ||
+		!strings.Contains(refused.Error, "停用了這個版本") || refused.RunID != "" {
+		t.Fatalf("a new run on the suspended version: got %d (%s) run %q, want 422 naming the stop", code, refused.Error, refused.RunID)
+	}
+
+	changeSuspensionTwice(t, operator, http.MethodDelete, f.versionID, "key rotated")
+	assertSecondChangeAudit(t, operator, "skill.version_resume", f.versionID, "false", "key rotated")
+	if code, view := f.startWithHash(t, hash); code != http.StatusCreated {
+		t.Fatalf("a run after the stop was lifted: got %d (%s), want 201", code, view.Error)
+	}
+}
+
+func TestSuspendingAVersionNeedsAReason(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	f := newFixture(t, a, pool, "alice-suspension-note")
+	operator := a.login(t, "operator-suspension-note")
+	a.auth.Operators = map[string]bool{operator.userID: true}
+
+	for _, note := range []string{"", "   ", strings.Repeat("字", 1001)} {
+		code, _ := operatorCall(t, operator, http.MethodPut, "/admin/skill-versions/"+f.versionID+"/suspension", `{"note":"`+note+`"}`)
+		if code != http.StatusBadRequest {
+			t.Errorf("a note of %d characters: got %d, want 400", len([]rune(note)), code)
+		}
+	}
+}
+
+func TestAStopReachesAForkWithTheSameContentButNotAnotherVersion(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	f := newFixture(t, a, pool, "alice-stop-content")
+	stopped := mustUUID(t, f.versionID)
+	forkSkill := seedSkill(t, pool, f.workspaceID, "alice-stop-content-fork")
+	insert := func(skillID, hashSuffix string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(t.Context(), `
+			INSERT INTO skill_versions (workspace_id, skill_id, version_number, content_hash, package_object_key, manifest)
+			SELECT workspace_id, $2, version_number + 1, content_hash || $3, package_object_key, manifest
+			FROM skill_versions WHERE id = $1 RETURNING id::text`, stopped, mustUUID(t, skillID), hashSuffix).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	sameContent := insert(forkSkill, "")
+	otherContent := insert(f.skillID, "-changed")
+	if _, err := pool.Exec(t.Context(), "INSERT INTO skill_version_suspensions (version_id) VALUES ($1)", stopped); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, tc := range map[string]struct {
+		version string
+		want    bool
+	}{"the named version": {f.versionID, true}, "a fork with the same content": {sameContent, true}, "other content": {otherContent, false}} {
+		got, err := registry.VersionSuspended(t.Context(), pool, mustUUID(t, f.workspaceID), mustUUID(t, tc.version))
+		if err != nil || got != tc.want {
+			t.Errorf("%s: suspended = %v (%v), want %v", name, got, err, tc.want)
+		}
 	}
 }
 

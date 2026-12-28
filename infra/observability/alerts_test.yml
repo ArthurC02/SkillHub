@@ -1564,3 +1564,131 @@ tests:
         exp_samples:
           - labels: 'ALERTS{alertname="OrphanScanNotRunning",alertstate="firing",severity="critical"}'
             value: 1
+
+  - name: slow run creation pages
+    interval: 1m
+    input_series:
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="3"}'
+        values: "0+0x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="5"}'
+        values: "0+10x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="+Inf"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CreateRunLatencyAboveTarget
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "建立 Run 的 p95 回應時間超過 NFR-004 的 3 秒目標"
+              description: "只量 POST /skills/{id}/runs，含被拒絕的請求。先查資料庫負載與連線池，再查這條路由同步呼叫的依賴。"
+
+  - name: fast run creation stays quiet
+    interval: 1m
+    input_series:
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="2"}'
+        values: "0+10x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="3"}'
+        values: "0+10x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="5"}'
+        values: "0+10x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="POST /skills/{id}/runs",le="+Inf"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CreateRunLatencyAboveTarget
+        exp_alerts: []
+
+  - name: another slow route does not page run creation
+    interval: 1m
+    input_series:
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="GET /runs",le="3"}'
+        values: "0+0x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="GET /runs",le="5"}'
+        values: "0+10x40"
+      - series: 'skillhub_http_request_duration_seconds_bucket{route="GET /runs",le="+Inf"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CreateRunLatencyAboveTarget
+        exp_alerts: []
+
+  - name: an exhausted queue job pages with its kind
+    interval: 1m
+    input_series:
+      - series: 'skillhub_queue_job_exhausted_total{kind="evaluate_run"}'
+        values: "0x10 1x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: QueueJobExhausted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: evaluate_run
+            exp_annotations:
+              summary: "佇列工作 evaluate_run 用盡重試次數後失敗"
+              description: "Run 以外的工作最後一次嘗試仍失敗，River 不會再跑它。查 worker log 與 river_job 裡 state=discarded 的列，修好原因後決定是否重送。"
+
+  - name: a queue with no exhausted job stays quiet
+    interval: 1m
+    input_series:
+      - series: 'skillhub_queue_job_exhausted_total{kind="evaluate_run"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: QueueJobExhausted
+        exp_alerts: []
+
+  - name: a missing next month partition pages for that table only
+    interval: 1m
+    input_series:
+      - series: 'skillhub_next_month_partition_exists{process="worker",table="trace_events"}'
+        values: "0x90"
+      - series: 'skillhub_next_month_partition_exists{process="worker",table="analytics_events"}'
+        values: "1x90"
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: NextMonthPartitionMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              table: trace_events
+              process: worker
+            exp_annotations:
+              summary: "trace_events 的下個月分割表無法確認存在"
+              description: "到了下個月，寫入會落進 default 分割，之後建不出那個月的分割表。先查 worker 的 partition_create 工作錯誤與資料庫連線。"
+
+  - name: present next month partitions stay quiet
+    interval: 1m
+    input_series:
+      - series: 'skillhub_next_month_partition_exists{process="worker",table="trace_events"}'
+        values: "1x90"
+      - series: 'skillhub_next_month_partition_exists{process="worker",table="analytics_events"}'
+        values: "1x90"
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: NextMonthPartitionMissing
+        exp_alerts: []
+
+  - name: an unpublished partition gauge pages for both tables
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: NextMonthPartitionMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              table: trace_events
+              process: worker
+            exp_annotations:
+              summary: "trace_events 的下個月分割表無法確認存在"
+              description: "到了下個月，寫入會落進 default 分割，之後建不出那個月的分割表。先查 worker 的 partition_create 工作錯誤與資料庫連線。"
+          - exp_labels:
+              severity: warning
+              table: analytics_events
+              process: worker
+            exp_annotations:
+              summary: "analytics_events 的下個月分割表無法確認存在"
+              description: "到了下個月，寫入會落進 default 分割，之後建不出那個月的分割表。先查 worker 的 partition_create 工作錯誤與資料庫連線。"

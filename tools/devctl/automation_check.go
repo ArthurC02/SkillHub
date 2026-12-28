@@ -197,6 +197,7 @@ func documentCheckers() []namedChecker {
 		{"contract-length-units", contractLengthUnitProblems},
 		{"python-ratchet", pythonRatchetProblems},
 		{"characterization-main", characterizationMainProblems},
+		{"allow-list-changes", allowListProblems},
 	}
 }
 

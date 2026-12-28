@@ -79,13 +79,6 @@ export function canRetainLoadedPage(error: unknown, nextPageFailure: boolean): b
   );
 }
 
-export function serverReason(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) return undefined;
-  if (error.status === 401) return undefined;
-  const reason = errorMessageFromBody(error.body, "");
-  return reason === "" ? undefined : reason;
-}
-
 export function isInAppWords(text: string): boolean {
   return /[㐀-鿿]/u.test(text);
 }

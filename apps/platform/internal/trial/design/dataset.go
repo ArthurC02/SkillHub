@@ -44,7 +44,7 @@ func (s *Service) UploadDataset(ctx context.Context, ws identity.Workspace, test
 	if err != nil {
 		return Dataset{}, err
 	}
-	locks := &datasetObjectLocks{conn: conn, workspaceID: ws.ID, key: file.key(ws.ID)}
+	locks := &datasetObjectLocks{conn: conn, workspaceID: ws.ID, uploader: ws.OwnerUserID, key: file.key(ws.ID)}
 	defer locks.release()
 	intentID, err := s.reserveDatasetObject(ctx, locks)
 	if err != nil {
@@ -97,6 +97,7 @@ func (f datasetFile) key(workspaceID pgtype.UUID) string {
 type datasetObjectLocks struct {
 	conn          *pgxpool.Conn
 	workspaceID   pgtype.UUID
+	uploader      pgtype.UUID
 	key           string
 	workspaceHeld bool
 	objectHeld    bool
@@ -236,6 +237,16 @@ func recordDataset(
 	}
 	if err := q.DeleteDatasetCleanupIntent(ctx, gen.DeleteDatasetCleanupIntentParams{
 		ID: intentID, WorkspaceID: workspaceID,
+	}); err != nil {
+		return gen.Dataset{}, false, err
+	}
+	if err := audit.Log(ctx, tx, audit.Event{
+		Actor:        locks.uploader,
+		Workspace:    workspaceID,
+		Action:       audit.ActionDatasetUpload,
+		ResourceType: audit.ResourceDataset,
+		ResourceID:   ds.ID,
+		Metadata:     map[string]any{"test_case_id": pgconv.UUIDString(tc.ID)},
 	}); err != nil {
 		return gen.Dataset{}, false, err
 	}

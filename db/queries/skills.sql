@@ -99,7 +99,7 @@ WHERE id = $1 AND workspace_id = $2;
 
 -- name: GetSkillEnrichment :one
 SELECT summary, enriched_summary, task_examples, tags, limitations,
-       enrichment_status, enrichment_model, enrichment_prompt_version
+       enrichment_status, enrichment_model, enrichment_prompt_version, enriched_at, latest_version_id
 FROM search_documents
 WHERE skill_id = $1 AND workspace_id = $2;
 

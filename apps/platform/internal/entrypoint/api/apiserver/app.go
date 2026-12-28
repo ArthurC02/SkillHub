@@ -98,6 +98,7 @@ type Config struct {
 	RateLimits *httpx.RateLimiter
 
 	FeedbackRetention time.Duration
+	KeptFor           map[analytics.DataClass]time.Duration
 
 	CleanMode bool
 }
@@ -148,9 +149,9 @@ func NewApp(cfg Config) (*App, error) {
 	}
 	wiring.WireEvaluation(evalSvc, runSvc, registrySvc)
 
-	packagingSvc := newPackagingService(cfg, testlabSvc, identitySvc, evalSvc, versions)
-	wirePackagingRegistryReaders(packagingSvc, registrySvc)
 	catalogSvc := newCatalogService(cfg, identitySvc, funnel, versions)
+	packagingSvc := newPackagingService(cfg, testlabSvc, identitySvc, evalSvc, versions)
+	wirePackagingReaders(packagingSvc, registrySvc, catalogSvc)
 
 	budgets := wiring.NewModelBudgets(cfg.Pool)
 	versions.Budgets, testlabSvc.Budgets, catalogSvc.Budgets, evalSvc.Budgets = budgets, budgets, budgets, budgets
@@ -392,7 +393,7 @@ func newDeps(cfg Config, app *App, creditSvc *credit.Service, funnel *analytics.
 			Now:                      time.Now,
 		},
 		Analytics: &analytics.Handler{
-			Svc: funnel, Identity: auth.Service, FeedbackRetention: cfg.FeedbackRetention,
+			Svc: funnel, Identity: auth.Service, FeedbackRetention: cfg.FeedbackRetention, KeptFor: cfg.KeptFor,
 		},
 		GenerateExposed: cfg.GenerateExposed,
 		Limits:          cfg.RateLimits,
@@ -470,7 +471,8 @@ func catalogRuntimeCompatibilityFacts(compat registry.RuntimeCompatibility) cata
 	}
 }
 
-func wirePackagingRegistryReaders(service *packaging.Service, registryService *registry.Service) {
+func wirePackagingReaders(service *packaging.Service, registryService *registry.Service, catalogService *catalog.Service) {
+	service.ReadUnderstanding = wiring.PackagingUnderstanding(catalogService)
 	service.ReadSkill = func(ctx context.Context, workspaceID, skillID pgtype.UUID) (packaging.SkillFacts, bool, error) {
 		skill, found, err := registryService.WorkspaceSkill(ctx, workspaceID, skillID)
 		return packagingSkillFacts(skill), found, err

@@ -114,6 +114,9 @@ func (s *Service) blockingReason(
 			return reason, nil
 		}
 	}
+	if version.Suspended {
+		return ReasonVersionSuspended, nil
+	}
 	if reason := refusalReason(s.schedulableRefusal(ctx, snap)); reason != "" {
 		return reason, nil
 	}

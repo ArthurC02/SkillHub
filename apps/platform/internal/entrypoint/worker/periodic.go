@@ -37,6 +37,26 @@ func partitionedTables() []string {
 	return []string{analytics.PartitionedTable, trace.PartitionedTable}
 }
 
+func partitionGauge(pool *pgxpool.Pool) func(context.Context) error {
+	return func(ctx context.Context) error {
+		var failures []error
+		for _, table := range partitionedTables() {
+			exists, err := partition.HasNextMonth(ctx, pool, table, time.Now())
+			if err != nil {
+				metrics.NextMonthPartition.DeleteLabelValues(table)
+				failures = append(failures, err)
+				continue
+			}
+			value := 0.0
+			if exists {
+				value = 1
+			}
+			metrics.NextMonthPartition.WithLabelValues(table).Set(value)
+		}
+		return errors.Join(failures...)
+	}
+}
+
 type CapacitySampleArgs struct{}
 
 func (CapacitySampleArgs) Kind() string { return "capacity_sample" }

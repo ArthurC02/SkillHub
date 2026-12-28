@@ -21,6 +21,7 @@ func TestPublishingRequestsStopReadingABodyPastSixtyFourKilobytes(t *testing.T) 
 		{"create a bundle version", "/me/bundles", `{"name":"cap","version":"1.0.0","member_version_ids":[]}`, owner},
 		{"publish a bundle", "/me/bundles/cap/publication", `{"name":"cap","version":"1.0.0","rights_attested":true}`, owner},
 		{"publish a skill", "/skills/00000000-0000-4000-8000-0000000000aa/publication", `{"name":"cap","version_id":"00000000-0000-4000-8000-0000000000ab"}`, owner},
+		{"name a release to acquire", "/publications/someone/cap/acquisitions", `{"release_id":"00000000-0000-4000-8000-0000000000ad"}`, owner},
 		{"review an exposure", "/admin/publications/someone/cap/exposure", `{"release_id":"00000000-0000-4000-8000-0000000000ac","decision":"approve"}`, operator},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

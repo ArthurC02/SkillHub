@@ -38,7 +38,8 @@ func (r runRegistryReader) Version(ctx context.Context, workspaceID, versionID p
 	}
 	facts := runVersionFacts(version)
 	facts.MCPTools = runStandIns(offered)
-	return facts, true, nil
+	facts.Suspended, err = registry.VersionSuspended(ctx, r.service.Pool, workspaceID, versionID)
+	return facts, err == nil, err
 }
 
 func runStandIns(tools []mcptools.Tool) []run.MCPToolStandIn {

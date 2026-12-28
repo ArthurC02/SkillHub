@@ -14,11 +14,14 @@ import (
 type DBTX = gen.DBTX
 
 const (
-	ActionLogin              = "auth.login"
-	ActionLogout             = "auth.logout"
-	ActionSkillImport        = "skill.import"
-	ActionSkillVersionCreate = "skill.version_create"
-	ActionSkillFork          = "skill.fork"
+	ActionLogin               = "auth.login"
+	ActionLogout              = "auth.logout"
+	ActionSkillImport         = "skill.import"
+	ActionSkillVersionCreate  = "skill.version_create"
+	ActionSkillVersionAdopt   = "skill.version_adopt"
+	ActionSkillVersionSuspend = "skill.version_suspend"
+	ActionSkillVersionResume  = "skill.version_resume"
+	ActionSkillFork           = "skill.fork"
 
 	ActionSkillGenerateFailed = "skill.generate_failed"
 	ActionSkillDelete         = "skill.delete"
@@ -54,8 +57,10 @@ const (
 
 	ActionRunCleanup = "run.cleanup"
 
-	ActionTestCaseDelete = "test_case.delete"
-	ActionDatasetDelete  = "dataset.delete"
+	ActionTestCaseDelete  = "test_case.delete"
+	ActionCriterionDelete = "test_case.criterion_delete"
+	ActionDatasetUpload   = "dataset.upload"
+	ActionDatasetDelete   = "dataset.delete"
 
 	ActionArtifactDownload = "artifact.download"
 	ActionArtifactDelete   = "artifact.delete"

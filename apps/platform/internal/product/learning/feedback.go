@@ -49,6 +49,7 @@ type Handler struct {
 	Identity *identity.Service
 
 	FeedbackRetention time.Duration
+	KeptFor           map[DataClass]time.Duration
 }
 
 func (h *Handler) DownloadStartedOn(next http.HandlerFunc) http.HandlerFunc {

@@ -165,3 +165,19 @@ for (const outcome of ["error", "success"] as const) {
     });
   }
 }
+
+test("an over-long reason marks the note with its reason until it fits", async () => {
+  await act(async () =>
+    root.render(
+      <ActionForm id="note" submitLabel="確認" pending={false} error={null} onSubmit={() => {}} />,
+    ),
+  );
+  const note = await type("#note-note", "字".repeat(1001));
+  expect(note.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(note.getAttribute("aria-describedby")!)?.textContent).toBe(
+    "理由最多 1000 個字，目前 1001 個字。",
+  );
+  await type("#note-note", "字".repeat(1000));
+  expect(note.getAttribute("aria-invalid")).toBe("false");
+  expect(note.getAttribute("aria-describedby")).toBeNull();
+});

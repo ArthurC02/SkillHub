@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { useGovernanceAction, type SkillGovernance } from "../../admin.service";
+import {
+  useGovernanceAction,
+  useVersionSuspension,
+  type SkillGovernance,
+} from "../../admin.service";
+import { formatAt } from "../../../../shared/ui/Timestamp.model";
 import { ConfirmDelete } from "../../../../shared/ui/ConfirmDelete";
 import { WriteFailure } from "../../components/WriteFailure";
 import { ActionForm } from "../../components/ActionForm";
@@ -23,6 +28,8 @@ export function GovernanceActions({
     <>
       <h2>對「{skill.name}」的動作</h2>
       <RestrictionAction skill={skill} onOutcome={onOutcome} onDraftChange={onDraftChange} />
+
+      <VersionSuspensionAction skill={skill} onOutcome={onOutcome} onDraftChange={onDraftChange} />
 
       <RedistributionAction skill={skill} onOutcome={onOutcome} onDraftChange={onDraftChange} />
 
@@ -186,6 +193,76 @@ function RestrictionAction({
             onDraftChange();
             if (skill.access_restriction) restriction.mutate({ method: "DELETE", body: { note } });
             else restriction.mutate({ method: "PUT", body: { reason: "license-review", note } });
+          }}
+        />
+      </details>
+    </>
+  );
+}
+
+function VersionSuspensionAction({
+  skill,
+  onOutcome,
+  onDraftChange,
+}: {
+  skill: SkillGovernance;
+  onOutcome: (message: string) => void;
+  onDraftChange: () => void;
+}) {
+  const [versionId, setVersionId] = useState("");
+  const chosen = skill.versions.find((version) => version.version_id === versionId);
+  const suspension = useVersionSuspension(versionId, ({ method }) =>
+    onOutcome(
+      `「${skill.name}」第 ${chosen?.version_number} 版${method === "DELETE" ? "已解除停用" : "已停用"}。`,
+    ),
+  );
+  const stopped = skill.versions.filter((version) => version.suspended);
+
+  return (
+    <>
+      <h3>停用單一版本</h3>
+      <p className="note">
+        停用後，新的試跑不能再用這一版，內容完全相同的複本也一併停止；還在排隊等待的試跑會被拒絕。過去的試跑紀錄、下載與目錄不受影響。可以在同一個地方解除停用。
+      </p>
+      <p>
+        {stopped.length === 0
+          ? "沒有停用中的版本。"
+          : `停用中：${stopped.map((version) => `第 ${version.version_number} 版`).join("、")}。`}
+      </p>
+      <details id="admin-skill-suspension" onInput={onDraftChange}>
+        <summary>選擇版本並填寫理由</summary>
+        <div className="field">
+          <label htmlFor="admin-suspension-version">版本</label>
+          <select
+            id="admin-suspension-version"
+            value={versionId}
+            onChange={(event) => {
+              onDraftChange();
+              setVersionId(event.target.value);
+              suspension.reset();
+            }}
+            disabled={suspension.isPending}
+          >
+            <option value="" disabled>
+              選擇版本
+            </option>
+            {skill.versions.map((version) => (
+              <option key={version.version_id} value={version.version_id}>
+                第 {version.version_number} 版（{formatAt(version.created_at, "day")}）
+                {version.suspended && "已停用"}
+              </option>
+            ))}
+          </select>
+        </div>
+        <ActionForm
+          id="admin-suspension"
+          submitLabel={chosen?.suspended ? "解除停用" : "停用這一版"}
+          pending={suspension.isPending}
+          error={suspension.error}
+          ready={chosen !== undefined}
+          onSubmit={(note) => {
+            onDraftChange();
+            suspension.mutate({ method: chosen?.suspended ? "DELETE" : "PUT", body: { note } });
           }}
         />
       </details>

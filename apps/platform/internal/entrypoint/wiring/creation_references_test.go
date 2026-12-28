@@ -8,9 +8,13 @@ import (
 	"testing"
 
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	ingest "github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission/mcptools"
 	catalog "github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
+	testlab "github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestCreationRedactsSecretsWithTheTraceMasker(t *testing.T) {
@@ -60,6 +64,37 @@ func TestOnlyAnUnusableReferenceReachesCreationAsNotFound(t *testing.T) {
 			got := referenceReadError(tc.err)
 			if errors.Is(got, creation.ErrNotFound) != tc.wantNotFound || !errors.Is(got, tc.err) {
 				t.Errorf("err = %v, want not-found %v and the cause kept", got, tc.wantNotFound)
+			}
+		})
+	}
+}
+
+func TestSavingACreationIntoAFullSkillSaysWhyAndWhatToDo(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		failure error
+		limit   bool
+	}{
+		{"the skill is full", testlab.ErrSkillFull, true},
+		{"another failure", testlab.ErrNotFound, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &creation.Service{CreateAcceptanceTestCase: func(context.Context, pgx.Tx, identity.Workspace, string, string, string, []string) (string, error) {
+				return "", tc.failure
+			}}
+			ExplainFullSkillToCreator(s)
+
+			_, err := s.CreateAcceptanceTestCase(t.Context(), nil, identity.Workspace{}, "", "", "", nil)
+
+			var reached creation.LimitReached
+			if errors.As(err, &reached) != tc.limit {
+				t.Fatalf("err = %v, want a creation limit: %t", err, tc.limit)
+			}
+			if tc.limit && (!strings.Contains(reached.Sentence, "50 題") || !strings.Contains(reached.Sentence, "刪掉")) {
+				t.Fatalf("sentence = %q, want the limit and what to do", reached.Sentence)
+			}
+			if !tc.limit && !errors.Is(err, tc.failure) {
+				t.Fatalf("err = %v, want %v untouched", err, tc.failure)
 			}
 		})
 	}

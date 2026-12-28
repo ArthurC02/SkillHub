@@ -64,9 +64,15 @@ export function SessionHeader({
   onToggleSessions: () => void;
 }) {
   const [raiseBudget, setRaiseBudget] = useState("");
+  const [raiseProblem, setRaiseProblem] = useState<string>();
+  const changeRaiseBudget = (value: string) => {
+    setRaiseBudget(value);
+    setRaiseProblem(undefined);
+  };
   const submitRaiseBudget = async () => {
     if (!p || !limits) return;
     const problem = raiseBudgetProblem(raiseBudget, p.budget_credits, limits.max_budget_credits);
+    setRaiseProblem(problem);
     if (problem) {
       onError(new Error(problem));
       return;
@@ -104,7 +110,8 @@ export function SessionHeader({
           busy={busy}
           perform={perform}
           raiseBudget={raiseBudget}
-          onRaiseBudget={setRaiseBudget}
+          raiseProblem={raiseProblem}
+          onRaiseBudget={changeRaiseBudget}
           onSubmitRaiseBudget={submitRaiseBudget}
         />
       )}
@@ -130,6 +137,7 @@ function SessionCostDetails({
   busy,
   perform,
   raiseBudget,
+  raiseProblem,
   onRaiseBudget,
   onSubmitRaiseBudget,
 }: {
@@ -141,6 +149,7 @@ function SessionCostDetails({
   busy: boolean;
   perform: Perform;
   raiseBudget: string;
+  raiseProblem: string | undefined;
   onRaiseBudget: (value: string) => void;
   onSubmitRaiseBudget: () => void;
 }) {
@@ -179,8 +188,15 @@ function SessionCostDetails({
                 disabled={busy}
                 value={raiseBudget}
                 onChange={(e) => onRaiseBudget(e.target.value)}
+                aria-invalid={raiseProblem !== undefined}
+                aria-describedby={raiseProblem ? "creation-raise-budget-problem" : undefined}
               />
             </label>
+            {raiseProblem && (
+              <span id="creation-raise-budget-problem" hidden>
+                {raiseProblem}
+              </span>
+            )}
             <button type="button" disabled={busy} onClick={() => void onSubmitRaiseBudget()}>
               提高預算上限
             </button>

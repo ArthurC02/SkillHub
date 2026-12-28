@@ -1,5 +1,6 @@
 import type {
   DataRetentionPolicyEventsInnerNameEnum,
+  DataRetentionPolicyKeptInnerClassEnum,
   FindingSeverityEnum,
   GenerationFailureFailureEnum,
   ImportResultShapeEnum,
@@ -97,6 +98,7 @@ export interface DataRetentionPolicy {
   events: AnalyticsEventDisclosure[];
   note: string;
   feedback: DataRetentionPolicyFeedback;
+  kept: { class: DataRetentionPolicyKeptInnerClassEnum; retention_days: number | null }[];
 }
 
 export interface DataRetentionPolicyFeedback {

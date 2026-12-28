@@ -322,7 +322,7 @@ func (q *Queries) GetSkill(ctx context.Context, arg GetSkillParams) (Skill, erro
 
 const getSkillEnrichment = `-- name: GetSkillEnrichment :one
 SELECT summary, enriched_summary, task_examples, tags, limitations,
-       enrichment_status, enrichment_model, enrichment_prompt_version
+       enrichment_status, enrichment_model, enrichment_prompt_version, enriched_at, latest_version_id
 FROM search_documents
 WHERE skill_id = $1 AND workspace_id = $2
 `
@@ -341,6 +341,8 @@ type GetSkillEnrichmentRow struct {
 	EnrichmentStatus        string
 	EnrichmentModel         *string
 	EnrichmentPromptVersion *string
+	EnrichedAt              pgtype.Timestamptz
+	LatestVersionID         pgtype.UUID
 }
 
 func (q *Queries) GetSkillEnrichment(ctx context.Context, arg GetSkillEnrichmentParams) (GetSkillEnrichmentRow, error) {
@@ -355,6 +357,8 @@ func (q *Queries) GetSkillEnrichment(ctx context.Context, arg GetSkillEnrichment
 		&i.EnrichmentStatus,
 		&i.EnrichmentModel,
 		&i.EnrichmentPromptVersion,
+		&i.EnrichedAt,
+		&i.LatestVersionID,
 	)
 	return i, err
 }

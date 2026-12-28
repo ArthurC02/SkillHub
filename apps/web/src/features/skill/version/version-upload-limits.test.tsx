@@ -113,3 +113,17 @@ for (const fault of ["server", "unreadable limits"] as const) {
     });
   }
 }
+
+test("an oversized version zip marks the file field with the refusal until a smaller one is chosen", async () => {
+  const page = app();
+  page.route("**/skills/import/limits", () => ({ json: { ...RULES, max_zip_bytes: 4 } }));
+  await page.goto(`/skills/${SKILL}/versions/${VERSION}`);
+  await expect(page.getByText(/平台限制：zip 最大/)).toHaveCount(1);
+  const file = page.getByLabel("小工具 zip", { exact: true });
+  await chooseZipWithoutNativeValidation(page, "big.zip", "12345");
+  await expect(file).toHaveAttribute("aria-invalid", "true");
+  await expect(file).toHaveAccessibleDescription("big.zip 是 5 B，超過 zip 上限 4 B，沒有送出。");
+  await chooseZipWithoutNativeValidation(page, "ok.zip", "1234");
+  await expect(file).toHaveAttribute("aria-invalid", "false");
+  expect(file.attribute("aria-describedby")).toBeNull();
+});

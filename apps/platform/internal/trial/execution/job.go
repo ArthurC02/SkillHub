@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -66,7 +67,7 @@ func (s *Service) Drive(ctx context.Context, workspaceID, runID pgtype.UUID) err
 		return err
 	}
 	if IsTerminal(current.Status) {
-		slog.Info("run job skipped, run already finished", "run_id", pgconv.UUIDString(runID), "status", current.Status)
+		runLog(current.ID, current.Provider).Info("run job skipped, run already finished", "status", current.Status)
 		return nil
 	}
 
@@ -82,11 +83,17 @@ func (s *Service) Drive(ctx context.Context, workspaceID, runID pgtype.UUID) err
 		svc: s, cur: current, policy: snapshots.PolicySnapshot, clock: s.DispatchGate().runClock(ctx, current, snapshots.PolicySnapshot, attempts),
 	}).execute(ctx, attempts)
 	if errors.Is(err, errSuperseded) {
-		slog.Info("run driver superseded", "run_id", pgconv.UUIDString(runID))
+		runLog(current.ID, current.Provider).Info("run driver superseded")
 		return nil
 	}
 	return err
 }
+
+func runLog(runID pgtype.UUID, provider string) *slog.Logger {
+	return slog.With("run_id", pgconv.UUIDString(runID), "provider", provider)
+}
+
+func driverLog(d *driver) *slog.Logger { return runLog(d.cur.ID, d.cur.Provider) }
 
 type driver struct {
 	svc      *Service
@@ -160,8 +167,7 @@ func (d *driver) dispatch(ctx context.Context) error {
 
 	halts := d.svc.halts().FailClosed(ctx)
 	if halts.DispatchPaused(d.svc.providers().Names()) {
-		slog.Warn("dispatch paused; leaving the run queued",
-			"run_id", pgconv.UUIDString(d.cur.ID), "status", d.cur.Status)
+		driverLog(d).Warn("dispatch paused; leaving the run queued", "status", d.cur.Status)
 		return nil
 	}
 
@@ -172,12 +178,11 @@ func (d *driver) dispatch(ctx context.Context) error {
 		return err
 	}
 
-	if err := requireStillRunnable(ctx, d.svc.Registry, d.cur); errors.Is(err, ErrAccessRestricted) {
+	if err := requireStillRunnable(ctx, d.svc.Registry, d.cur); errors.Is(err, ErrAccessRestricted) || errors.Is(err, ErrVersionSuspended) {
 		return d.finish(ctx, pgtype.UUID{}, gen.RunStatusFailed, failurePolicy,
 			d.reasonFor(failurePolicy, err))
 	} else if err != nil {
-		slog.Warn("whether this skill is under an access restriction cannot be read yet; the run waits instead of reaching a sandbox unchecked",
-			"run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+		driverLog(d).Warn("whether this skill is under an access restriction cannot be read yet; the run waits instead of reaching a sandbox unchecked", "error", err)
 		return tryAgainIn(d.svc.slotWaitInterval())
 	}
 
@@ -312,14 +317,13 @@ func (d *driver) tryPlacement(ctx context.Context, round *dispatchRound) (attemp
 
 func (d *driver) closeUnbuiltGrants(ctx context.Context, attempt gen.RunAttempt) {
 	if expiryErr := d.svc.recordObjectGrantExpiry(ctx, attempt, objectGrantsExpiredOnArrival()); expiryErr != nil {
-		slog.Error("could not close undispatched attempt object grants", "run_id", pgconv.UUIDString(d.cur.ID), "error", expiryErr)
+		runLog(d.cur.ID, attempt.Provider).Error("could not close undispatched attempt object grants", "error", expiryErr)
 	}
 }
 
 func (d *driver) setAsideUnbuiltAttempt(ctx context.Context, attempt gen.RunAttempt, err error, reason string) error {
 	d.closeUnbuiltGrants(ctx, attempt)
-	slog.Warn("this attempt's request could not be built right now; the run keeps its place in the queue",
-		"run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+	runLog(d.cur.ID, attempt.Provider).Warn("this attempt's request could not be built right now; the run keeps its place in the queue", "error", err)
 	if err := d.finishAttempt(ctx, attempt, errClassProvision, reason); err != nil {
 		return err
 	}
@@ -346,8 +350,7 @@ func (d *driver) startRefused(
 	case !retryable(err):
 		return attemptGiveUp, nil
 	}
-	slog.Warn("run dispatch failed, retrying with a new attempt",
-		"run_id", pgconv.UUIDString(d.cur.ID), "attempt", attempt.AttemptNumber, "error", err)
+	runLog(d.cur.ID, attempt.Provider).Warn("run dispatch failed, retrying with a new attempt", "attempt", attempt.AttemptNumber, "error", err)
 	return attemptRetry, nil
 }
 
@@ -367,8 +370,7 @@ func (d *driver) startAccepted(
 		destroyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ProviderRequestTimeout)
 		defer cancel()
 		if destroyErr := provider.Destroy(destroyCtx, pr.ProviderRunID); destroyErr != nil {
-			slog.Error("leaked a sandbox: its mapping could not be recorded and it could not be destroyed; the orphan scan will reclaim it",
-				"run_id", pgconv.UUIDString(d.cur.ID), "error", destroyErr)
+			runLog(d.cur.ID, provider.Name()).Error("leaked a sandbox: its mapping could not be recorded and it could not be destroyed; the orphan scan will reclaim it", "error", destroyErr)
 		}
 		return attemptSettled, err
 	}
@@ -380,8 +382,7 @@ func (d *driver) startAccepted(
 	}
 
 	if pr.State == ProviderStateFailed {
-		slog.Error("a run failed on an external system; the run carries the platform's own wording instead",
-			"run_id", pgconv.UUIDString(d.cur.ID),
+		driverLog(d).Error("a run failed on an external system; the run carries the platform's own wording instead",
 			"error", fmt.Errorf("provider failed during provisioning: %s", truncate(pr.StateReason)))
 		round.lastReason = "執行沙箱在準備階段就失敗了"
 		if err := d.finishAttempt(ctx, attempt, errClassProvision, string(round.lastReason)); err != nil {
@@ -429,13 +430,12 @@ func (d *driver) follow(ctx context.Context, attempts []gen.RunAttempt, attempt 
 		}
 		silent := d.providerSilentFor(silentSince)
 		if silent >= ProviderLostAfter {
-			slog.Error("a provider stopped answering; the run carries the platform's own wording instead",
-				"run_id", pgconv.UUIDString(d.cur.ID), "provider", provider.Name(), "error", err)
+			runLog(d.cur.ID, provider.Name()).Error("a provider stopped answering; the run carries the platform's own wording instead", "error", err)
 			return d.providerLost(ctx, attempt,
 				"執行沙箱 "+statusReason(provider.Name())+" 已經 "+
 					statusReason(silent.Round(time.Second).String())+" 沒有回應")
 		}
-		slog.Warn("provider poll failed", "run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+		driverLog(d).Warn("provider poll failed", "error", err)
 	}
 
 	return d.stopOrPollAgain(ctx, provider, attempts, attempt)
@@ -449,13 +449,13 @@ func (d *driver) stopOrPollAgain(ctx context.Context, provider SandboxProvider, 
 	}
 	if cancelled {
 		if _, err := provider.Cancel(ctx, handle); err != nil {
-			slog.Warn("provider cancel failed", "run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+			driverLog(d).Warn("provider cancel failed", "error", err)
 		}
 	}
 
 	if d.expired() {
 		if _, err := provider.Cancel(ctx, handle); err != nil {
-			slog.Warn("provider cancel on timeout failed", "run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+			driverLog(d).Warn("provider cancel on timeout failed", "error", err)
 		}
 		return d.finishAttemptAndRun(ctx, attempt, errClassTimeout, string(d.timeoutReason()),
 			runEnding{to: gen.RunStatusTimedOut, failure: failureTimeout, reason: d.timeoutReason()})
@@ -463,7 +463,7 @@ func (d *driver) stopOrPollAgain(ctx context.Context, provider SandboxProvider, 
 
 	if reason := d.tokenCeilingBreach(ctx, attempts); reason != "" {
 		if _, err := provider.Cancel(ctx, handle); err != nil {
-			slog.Warn("provider cancel on token ceiling failed", "run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+			driverLog(d).Warn("provider cancel on token ceiling failed", "error", err)
 		}
 		return d.finishAttemptAndRun(ctx, attempt, errClassBudgetExhausted, string(reason),
 			runEnding{to: gen.RunStatusFailed, failure: failureWorkload, reason: reason})
@@ -500,7 +500,7 @@ func (d *driver) settle(ctx context.Context, attempt gen.RunAttempt, pr Provider
 	}
 	if ending.to != gen.RunStatusSucceeded {
 		d.keepWorkloadOutput(ctx, attempt, pr)
-		return d.finishAttemptAndRun(ctx, attempt, errClass, string(ending.reason), ending)
+		return d.finishAttemptAndRun(ctx, attempt, errClass, orDefault(providerText(pr), string(ending.reason)), ending)
 	}
 	if err := d.finishAttempt(ctx, attempt, errClass, string(ending.reason)); err != nil {
 		return err
@@ -515,8 +515,7 @@ func (d *driver) keepWorkloadOutput(ctx context.Context, attempt gen.RunAttempt,
 	}
 	err := d.svc.captureWorkloadOutput(ctx, attempt, pr.Result.AgentOutput)
 	if err != nil {
-		slog.Warn("the workload's own output could not be kept; this run's failure may have no explanation",
-			"run_id", pgconv.UUIDString(attempt.RunID), "error", err)
+		runLog(attempt.RunID, attempt.Provider).Warn("the workload's own output could not be kept; this run's failure may have no explanation", "error", err)
 	}
 }
 
@@ -586,7 +585,19 @@ func classifyResult(pr ProviderRun) (ending runEnding, errClass string) {
 
 type statusReason string
 
-func relayed(fromProvider string) statusReason { return statusReason(fromProvider) }
+func relayed(fromProvider string) statusReason {
+	if !strings.ContainsFunc(fromProvider, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+		return ""
+	}
+	return statusReason(fromProvider)
+}
+
+func providerText(pr ProviderRun) string {
+	if pr.Result != nil && pr.Result.Error != nil {
+		return pr.Result.Error.Message
+	}
+	return pr.StateReason
+}
 
 func platformWordingFor(class FailureClass) statusReason {
 	return statusReason(failureClassWords[class][0])
@@ -606,6 +617,8 @@ func namedRefusal(err error) statusReason {
 		return "這個部署沒有接上模型閘道,試跑沒有辦法連到模型"
 	case errors.Is(err, ErrAccessRestricted):
 		return "這個 Skill 的來源授權還在審查中，審查期間不能試跑"
+	case errors.Is(err, ErrVersionSuspended):
+		return "平台停用了這個版本，不能再用它開始新的試跑"
 	case errors.Is(err, ErrContentNotCurated):
 		return "淨測試模式只跑已策展的內容,這個版本不在其中"
 	case errors.Is(err, ErrNoProvider):
@@ -617,8 +630,7 @@ func namedRefusal(err error) statusReason {
 }
 
 func (d *driver) reasonFor(class FailureClass, err error) statusReason {
-	slog.Error("a run failed; the run carries the platform's own wording instead of this error",
-		"run_id", pgconv.UUIDString(d.cur.ID), "failure_class", string(class), "error", err)
+	driverLog(d).Error("a run failed; the run carries the platform's own wording instead of this error", "failure_class", string(class), "error", err)
 	if refused := namedRefusal(err); refused != "" {
 		return refused
 	}
@@ -734,7 +746,7 @@ func validateArtifactContent(artifact RunArtifact) error {
 	return nil
 }
 
-const runArtifactRetention = 90 * 24 * time.Hour
+const runArtifactRetention = 121 * 24 * time.Hour
 
 const (
 	maxArtifactContentTypeBytes = 255
@@ -998,27 +1010,23 @@ func (d *driver) providerSilentFor(since time.Time) time.Duration { return d.svc
 func (d *driver) timeoutReason() statusReason { return d.clock.timeoutReason() }
 
 func (d *driver) waitForSlot() error {
-	slog.Info("every sandbox provider that can run this is full; the run keeps its place in the queue",
-		"run_id", pgconv.UUIDString(d.cur.ID), "status", d.cur.Status)
+	driverLog(d).Info("every sandbox provider that can run this is full; the run keeps its place in the queue", "status", d.cur.Status)
 	return tryAgainIn(d.svc.slotWaitInterval())
 }
 
 func (d *driver) waitForSandbox(err error) error {
-	slog.Warn("no sandbox provider is available right now; the run keeps its place in the queue "+
-		"instead of failing, because waiting can fix this",
-		"run_id", pgconv.UUIDString(d.cur.ID), "status", d.cur.Status, "error", err)
+	driverLog(d).Warn("no sandbox provider is available right now; the run keeps its place in the queue "+
+		"instead of failing, because waiting can fix this", "status", d.cur.Status, "error", err)
 	return tryAgainIn(d.svc.slotWaitInterval())
 }
 
 func (d *driver) waitForSpend(err error) error {
-	slog.Warn("the earlier attempts' model spend cannot be read yet; the run waits instead of failing or running past its budget",
-		"run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+	driverLog(d).Warn("the earlier attempts' model spend cannot be read yet; the run waits instead of failing or running past its budget", "error", err)
 	return tryAgainIn(d.svc.slotWaitInterval())
 }
 
 func (d *driver) waitForTurn() error {
-	slog.Info("a run that waited longer, or whose workspace holds fewer sandboxes, takes the free slot first",
-		"run_id", pgconv.UUIDString(d.cur.ID))
+	driverLog(d).Info("a run that waited longer, or whose workspace holds fewer sandboxes, takes the free slot first")
 	return tryAgainIn(d.svc.slotWaitInterval())
 }
 
@@ -1033,14 +1041,12 @@ func (d *driver) tokenCeilingBreach(ctx context.Context, attempts []gen.RunAttem
 	if err != nil {
 
 		metrics.RunTokenUsageUnreadable.Inc()
-		slog.Warn("could not read this run's token usage; the token ceiling is not being enforced for it",
-			"run_id", pgconv.UUIDString(d.cur.ID), "error", err)
+		driverLog(d).Warn("could not read this run's token usage; the token ceiling is not being enforced for it", "error", err)
 		return ""
 	}
 	if used.Incomplete {
 		metrics.RunTokenUsageUnreadable.Inc()
-		slog.Warn("this run's token usage runs past what is read; the ceiling is checked against the calls read",
-			"run_id", pgconv.UUIDString(d.cur.ID))
+		driverLog(d).Warn("this run's token usage runs past what is read; the ceiling is checked against the calls read")
 	}
 	switch {
 	case limits.MaxInputTokens > 0 && used.InputTokens > limits.MaxInputTokens:
@@ -1078,3 +1084,5 @@ func truncate[T ~string](s T) T {
 	}
 	return s
 }
+
+const RunArtifactRetention = runArtifactRetention

@@ -1114,3 +1114,15 @@ func TestTheRateLimitIsSetFromTheEnvironmentAndRefusesNonsense(t *testing.T) {
 	setenv(t, "RATE_LIMIT_PER_MINUTE", "", true)
 	setenv(t, "RATE_LIMIT_BURST", "", true)
 }
+
+func TestARetentionFloorRefusesTheAPIEvenBesideBadTrustedProxies(t *testing.T) {
+	t.Setenv("DOWNLOAD_ARTIFACT_RETENTION", "1h")
+
+	refusals := startupRefusals(envx.Posture{AppURL: "https://skillhub.example", SecureCookies: true}, run.NewRegistry(), nil,
+		errors.New("TRUSTED_PROXIES is unreadable"))
+
+	if len(refusals) != 2 || !strings.HasPrefix(refusals[0], "DOWNLOAD_ARTIFACT_RETENTION=1h breaks a retention floor") ||
+		refusals[1] != "TRUSTED_PROXIES is unreadable" {
+		t.Fatalf("refusals = %q, want the retention floor then the trusted proxies", refusals)
+	}
+}

@@ -51,6 +51,14 @@ const EVENTS = [
   },
 ];
 
+const KEPT = [
+  { class: "dataset", retention_days: 90 },
+  { class: "run_output", retention_days: 91 },
+  { class: "download_package", retention_days: 30 },
+  { class: "trace", retention_days: 92 },
+  { class: "audit_event", retention_days: null },
+];
+
 const FEEDBACK = {
   what: "由已登入的參與者在 POST /feedback 送出的回報（BETA-003/004/005）",
   collected: ["kind", "message", "page_path", "run_id"],
@@ -72,6 +80,7 @@ test("O11Y-004 an unconfigured deployment says 目前不收集 rather than a pro
       events: EVENTS,
       note: "no free-text column",
       feedback: FEEDBACK,
+      kept: KEPT,
     }),
   );
   await render(<DataPolicy />, () => text().includes("目前不收集"));
@@ -91,6 +100,7 @@ test("O11Y-004 a collecting deployment states the window it actually applies", a
       events: EVENTS,
       note: "no free-text column",
       feedback: FEEDBACK,
+      kept: KEPT,
     }),
   );
   await render(<DataPolicy />, () => text().includes("180"));
@@ -117,6 +127,7 @@ test("丙-154② the feedback data class is disclosed with the server's own sent
       events: EVENTS,
       note: "no free-text column",
       feedback: FEEDBACK,
+      kept: KEPT,
     }),
   );
   await render(<DataPolicy />, () => text().includes("回報問題的資料"));
@@ -141,10 +152,38 @@ test("丙-154② a configured retention window prints the number, not 尚未定�
       events: EVENTS,
       note: "no free-text column",
       feedback: { ...FEEDBACK, retention_days: 90, note: undefined },
+      kept: KEPT.filter((entry) => entry.retention_days !== null),
     }),
   );
   await render(<DataPolicy />, () => text().includes("回報問題的資料"));
 
   expect(text()).toContain("90 天");
   expect(text()).not.toContain("尚未定值");
+});
+
+test("NFR-002 every class of data states the days this deployment keeps it", async () => {
+  vi.stubGlobal("fetch", () =>
+    json({
+      collecting: false,
+      retention_days: 0,
+      events: EVENTS,
+      note: "no free-text column",
+      feedback: FEEDBACK,
+      kept: KEPT,
+    }),
+  );
+  await render(<DataPolicy />, () => text().includes("你的東西各自保存多久"));
+
+  const heading = Array.from(container.querySelectorAll("h2")).find(
+    (h) => h.textContent === "你的東西各自保存多久",
+  )!;
+  expect(Array.from(heading.nextElementSibling!.children).map((li) => li.textContent)).toEqual([
+    "你上傳的測試資料：90 天",
+    "試跑產出的檔案：91 天",
+    "打包好的下載檔案：30 天",
+    "試跑的執行過程（按月整批刪除，最多會再多留一個月）：92 天",
+    "操作稽核紀錄：這個部署尚未定值",
+    "試跑紀錄本身：沒有期限，一直保留",
+  ]);
+  expect(text()).not.toContain("核定中");
 });

@@ -70,3 +70,14 @@ func TestTheWorkerRefusesToStartWithAnUnusableRestoreRate(t *testing.T) {
 		t.Fatalf("an unset restore rate was refused instead of falling back to the default: %q", refusals)
 	}
 }
+
+func TestARetentionFloorRefusesTheWorker(t *testing.T) {
+	t.Setenv("COOKIE_INSECURE", "1")
+	t.Setenv("ANALYTICS_RETENTION", "24h")
+
+	refusals := startupRefusals(run.NewRegistry())
+
+	if len(refusals) != 1 || !strings.HasPrefix(refusals[0], "ANALYTICS_RETENTION=24h breaks a retention floor") {
+		t.Fatalf("refusals = %q, want the retention floor alone", refusals)
+	}
+}

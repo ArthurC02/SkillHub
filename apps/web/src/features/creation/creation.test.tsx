@@ -3326,3 +3326,104 @@ test("past its deadline a session's decision cards lock", async () => {
   expect(button("以這些為參考").disabled).toBe(true);
   expect(button("都不是，從頭寫").disabled).toBe(true);
 });
+
+test("past its deadline a duplicate can still be saved as its own version but not swapped", async () => {
+  const v = sample({ state: "waiting_confirmation", deadline: "2020-01-01T00:00:00Z" });
+  v.snapshot.draft = DRAFT;
+  v.snapshot.pending_action = "confirm_duplicate";
+  v.snapshot.duplicates = [
+    {
+      skill_id: "dup-1",
+      version_id: "v1",
+      name: "摘要小工具",
+      available: true,
+      confirmed: false,
+      description: "整理輸入並輸出摘要",
+      compatibility: "需要文字輸入",
+      allowed_tools: "Bash",
+      tier: "curated",
+      scan_status: "scanned",
+      warnings: 0,
+    },
+  ];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => routeGet(url, [v], v)),
+  );
+  await render();
+  await resume();
+  await waitFor(() => box.textContent!.includes(pastDeadline));
+
+  expect(button("仍然建立").disabled).toBe(false);
+  expect(button("直接採用").disabled).toBe(true);
+});
+
+test("an English refusal of a new creation is replaced by the page's sentence", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? response({ error: "budget_credits is out of range" }, 400)
+        : routeGet(url, [], sample()),
+    ),
+  );
+  await render();
+  await input("想完成的任務", "幫我整理發票");
+  await pickBudget();
+  await click(START);
+
+  await waitFor(() => box.querySelector('[role="alert"]') !== null);
+  expect(box.querySelector('[role="alert"]')!.textContent).toBe("這一步未完成，請重試。");
+});
+
+const describedSentence = (el: Element) =>
+  (el.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+
+test("a refused raise amount marks the budget field with its sentence until it is edited", async () => {
+  const v = sample({ state: "failed" });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => routeGet(url, [v], v)),
+  );
+  await render();
+  await resume();
+  const label = "提高這次預算上限（點）";
+  await waitFor(() => !!box.querySelector(`[aria-label="${label}"]`));
+  const field = box.querySelector(`[aria-label="${label}"]`)!;
+  expect(field.getAttribute("aria-invalid")).toBe("false");
+  await input(label, "6501");
+  await click("提高預算上限");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(describedSentence(field)).toBe("請填寫高於目前上限 1300 點且不超過 6500 點的點數。");
+  await input(label, "6500");
+  expect(field.getAttribute("aria-invalid")).toBe("false");
+  expect(field.getAttribute("aria-describedby")).toBeNull();
+});
+
+test("an over-long message and a refused attachment mark their own composer fields", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => routeGet(url, [], sample())),
+  );
+  await render();
+  await pickBudget();
+  const message = box.querySelector('[aria-label="想完成的任務"]')!;
+  await input("想完成的任務", "字".repeat(4001));
+  expect(message.getAttribute("aria-invalid")).toBe("true");
+  expect(describedSentence(message)).toContain("4,001 / 4,000 字——超過了，送出會被伺服器擋下");
+  await input("想完成的任務", "字".repeat(4000));
+  expect(message.getAttribute("aria-invalid")).toBe("false");
+
+  const file = box.querySelector('input[type="file"]')!;
+  const composer = box.querySelector(".composer")!;
+  const limits = box.querySelector("#composer-limits")!.textContent!;
+  await dropFiles("drop", [new File(["x"], "spec.pdf", { type: "application/pdf" })], composer);
+  expect(file.getAttribute("aria-invalid")).toBe("true");
+  expect(describedSentence(file)).toBe(`流程圖只收 PNG、JPEG 或 WebP。 ${limits}`);
+  await dropFiles("drop", [png("flow.png")], composer);
+  expect(file.getAttribute("aria-invalid")).toBe("false");
+  expect(describedSentence(file)).toBe(limits);
+});

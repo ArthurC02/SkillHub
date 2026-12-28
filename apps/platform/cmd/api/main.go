@@ -34,7 +34,9 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/httpx"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/storage/objstore"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/product/entitlements"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/product/learning"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/delivery"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
 )
@@ -236,6 +238,7 @@ func (c *navigationCatcher) Write(b []byte) (int, error) {
 
 func startupRefusals(posture envx.Posture, providers *run.Registry, rateLimits *httpx.RateLimiter, rateLimitErr error) []string {
 	refusals := append(posture.APIRefusals(), providers.UnauthenticatedProviderRefusals()...)
+	refusals = append(refusals, wiring.RetentionRefusals()...)
 	if rateLimitErr != nil {
 		return append(refusals, rateLimitErr.Error())
 	}
@@ -243,6 +246,7 @@ func startupRefusals(posture envx.Posture, providers *run.Registry, rateLimits *
 }
 
 func main() {
+	wiring.InstallLogging()
 	if failed := runAPI(); failed {
 		os.Exit(1)
 	}
@@ -384,6 +388,7 @@ func apiConfigFromEnv(posture envx.Posture) apiserver.Config {
 		DownloadRetention: retentionFromEnv(),
 		AccountPurgeGrace: accountPurgeGrace(),
 		FeedbackRetention: feedbackRetentionFromEnv(),
+		KeptFor:           keptForFromEnv(),
 		OAuth: &identity.GitHubOAuth{
 			ClientID:     os.Getenv("GITHUB_CLIENT_ID"),
 			ClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
@@ -673,6 +678,23 @@ func onOffFlag(name, onWarning, badWarning string) bool {
 		slog.Warn(badWarning, "value", raw)
 	}
 	return false
+}
+
+func keptForFromEnv() map[analytics.DataClass]time.Duration {
+	kept := map[analytics.DataClass]time.Duration{
+		analytics.ClassDataset:   testlab.DatasetRetention,
+		analytics.ClassRunOutput: run.RunArtifactRetention,
+	}
+	for class, key := range map[analytics.DataClass]string{
+		analytics.ClassDownloadPackage: wiring.DownloadArtifactRetentionEnv,
+		analytics.ClassTrace:           wiring.TraceRetentionEnv,
+		analytics.ClassAuditEvent:      wiring.AuditRetentionEnv,
+	} {
+		if d, err := wiring.MaintenanceDuration(key); err == nil {
+			kept[class] = d
+		}
+	}
+	return kept
 }
 
 func feedbackRetentionFromEnv() time.Duration {

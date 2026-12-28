@@ -12,11 +12,8 @@ function BuildErrorReason({ error }: { error: unknown }) {
       </p>
     );
   }
-  if (error instanceof ApiError && error.status === 422 && error.message) {
-    return <p role="alert">套件沒有建立：{error.message}。</p>;
-  }
   const lasting =
-    error instanceof ApiError && (error.status === 404 || error.status === 503)
+    error instanceof ApiError && [404, 422, 503].includes(error.status)
       ? userFacingReason(error)
       : undefined;
   if (lasting) return <p role="alert">套件沒有建立：{lasting}。</p>;

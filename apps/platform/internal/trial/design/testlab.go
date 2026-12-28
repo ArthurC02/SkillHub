@@ -42,6 +42,8 @@ const (
 	MaxCriterionChars = limits.AcceptanceCriterionTextMaxLength
 	MaxCriteria       = 20 // one-number: maxCriteria
 
+	MaxTestCasesPerSkill = 50
+
 	maxConfirmedCreationCriteria = 12 // one-number: creationMaxAcceptanceCriteria
 )
 
@@ -51,6 +53,7 @@ var (
 	ErrInvalid = errors.New("請求內容無效")
 
 	ErrLimitExceeded             = errors.New("超過上限")
+	ErrSkillFull                 = fmt.Errorf("這個小工具的測試題已經到上限（每個小工具最多 %d 題），請先刪掉用不到的測試題再建立。", MaxTestCasesPerSkill)
 	errRegistryReadNotConfigured = errors.New("testlab: registry owner read is not configured")
 	errPersistenceNotConfigured  = errors.New("testlab: persistence is not configured")
 )
@@ -286,11 +289,7 @@ func (s *Service) CreateTestCase(ctx context.Context, ws identity.Workspace, ski
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	found, err := s.LockLiveSkillForCreate(ctx, tx, ws.ID, skillID)
-	if !found && err == nil {
-		return TestCase{}, ErrNotFound
-	}
-	if err != nil {
+	if err := lockSkillWithRoom(ctx, s, tx, ws.ID, skillID); err != nil {
 		return TestCase{}, err
 	}
 
@@ -308,6 +307,24 @@ func (s *Service) CreateTestCase(ctx context.Context, ws identity.Workspace, ski
 		return TestCase{}, err
 	}
 	return testCaseOf(row), nil
+}
+
+func lockSkillWithRoom(ctx context.Context, s *Service, tx pgx.Tx, workspaceID, skillID pgtype.UUID) error {
+	found, err := s.LockLiveSkillForCreate(ctx, tx, workspaceID, skillID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	held, err := gen.New(tx).CountSkillTestCases(ctx, gen.CountSkillTestCasesParams{WorkspaceID: workspaceID, SkillID: skillID})
+	if err != nil {
+		return err
+	}
+	if held >= MaxTestCasesPerSkill {
+		return ErrSkillFull
+	}
+	return nil
 }
 
 type ConfirmedTestCase struct {
@@ -338,6 +355,12 @@ func (s *Service) CreateTestCaseWithCriteria(
 
 	encoded, err := json.Marshal(list)
 	if err != nil {
+		return TestCase{}, err
+	}
+	if s.LockLiveSkillForCreate == nil {
+		return TestCase{}, errRegistryReadNotConfigured
+	}
+	if err := lockSkillWithRoom(ctx, s, tx, ws.ID, skillID); err != nil {
 		return TestCase{}, err
 	}
 	row, err := gen.New(tx).CreateTestCase(ctx, gen.CreateTestCaseParams{
@@ -429,6 +452,7 @@ type Case struct {
 	UserPrompt         string
 	AcceptanceCriteria []byte
 	Rubric             []byte
+	CreatedAt          pgtype.Timestamptz
 }
 
 func (s *Service) CasesForSkill(ctx context.Context, workspaceID, skillID pgtype.UUID) ([]Case, error) {
@@ -446,7 +470,7 @@ func (s *Service) CasesForSkill(ctx context.Context, workspaceID, skillID pgtype
 		out[i] = Case{
 			ID: row.ID, WorkspaceID: row.WorkspaceID, SkillID: row.SkillID,
 			Name: row.Name, UserPrompt: row.UserPrompt,
-			AcceptanceCriteria: row.AcceptanceCriteria, Rubric: row.Rubric,
+			AcceptanceCriteria: row.AcceptanceCriteria, Rubric: row.Rubric, CreatedAt: row.CreatedAt,
 		}
 	}
 	return out, nil
@@ -688,10 +712,17 @@ func (s *Service) DeleteCriterion(ctx context.Context, ws identity.Workspace, id
 			return nil, fmt.Errorf("%w: 找不到這條驗收條件", ErrNotFound)
 		}
 		return append(list[:i], list[i+1:]...), nil
+	}, audit.Event{
+		Actor:        ws.OwnerUserID,
+		Workspace:    ws.ID,
+		Action:       audit.ActionCriterionDelete,
+		ResourceType: audit.ResourceTestCase,
+		ResourceID:   id,
+		Metadata:     map[string]any{"criterion_id": criterionID},
 	})
 }
 
-func (s *Service) mutateCriteria(ctx context.Context, ws identity.Workspace, id pgtype.UUID, fn func([]Criterion) ([]Criterion, error)) (TestCase, error) {
+func (s *Service) mutateCriteria(ctx context.Context, ws identity.Workspace, id pgtype.UUID, fn func([]Criterion) ([]Criterion, error), events ...audit.Event) (TestCase, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return TestCase{}, err
@@ -726,6 +757,11 @@ func (s *Service) mutateCriteria(ctx context.Context, ws identity.Workspace, id 
 
 	if updated, err = pruneRubric(ctx, q, ws, updated, list); err != nil {
 		return TestCase{}, err
+	}
+	for _, event := range events {
+		if err := audit.Log(ctx, tx, event); err != nil {
+			return TestCase{}, err
+		}
 	}
 	return testCaseOf(updated), tx.Commit(ctx)
 }

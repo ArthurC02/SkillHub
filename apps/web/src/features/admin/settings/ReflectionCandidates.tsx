@@ -52,6 +52,7 @@ export function ReflectionCandidates({ setting, readable, refreshing }: Reflecti
   const [cap, setCap] = useState(String(setting.round_credit_cap ?? ""));
   const capValid = cap.trim() === "" || isWhole(cap, 1, MAX_CAP);
   const valid = isWhole(count, 1, MAX_COUNT) && capValid;
+  const countRefused = count.trim() !== "" && !isWhole(count, 1, MAX_COUNT);
   const unverified =
     save.isSuccess &&
     (!readable ||
@@ -100,7 +101,16 @@ export function ReflectionCandidates({ setting, readable, refreshing }: Reflecti
                   value={count}
                   onChange={(event) => setCount(event.target.value)}
                   readOnly={save.isPending}
+                  aria-invalid={countRefused}
+                  aria-describedby={
+                    countRefused ? "admin-settings-reflection-candidates-count-problem" : undefined
+                  }
                 />
+                {countRefused && (
+                  <p id="admin-settings-reflection-candidates-count-problem" className="note">
+                    要填 1 到 {MAX_COUNT} 之間的整數。
+                  </p>
+                )}
               </div>
               <div className="field">
                 <label htmlFor="admin-settings-reflection-candidates-cap">
@@ -115,7 +125,16 @@ export function ReflectionCandidates({ setting, readable, refreshing }: Reflecti
                   value={cap}
                   onChange={(event) => setCap(event.target.value)}
                   readOnly={save.isPending}
+                  aria-invalid={!capValid}
+                  aria-describedby={
+                    capValid ? undefined : "admin-settings-reflection-candidates-cap-problem"
+                  }
                 />
+                {!capValid && (
+                  <p id="admin-settings-reflection-candidates-cap-problem" className="note">
+                    要填 1 到 {MAX_CAP} 之間的整數點數，或留空。
+                  </p>
+                )}
               </div>
             </ActionForm>
           </details>

@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	traceInterval = 2 * time.Second
+	traceInterval = time.Second
 
 	traceBatch = 200
 

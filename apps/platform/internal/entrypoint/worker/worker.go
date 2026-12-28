@@ -319,7 +319,7 @@ func addGaugePublishers(set *Set, workers *river.Workers, outboxWorker *outbox.W
 
 func addCapacityObserver(set *Set, workers *river.Workers, store capacity.Store) {
 	addWorker(set, workers, &CapacitySampleWorker{Store: store})
-	set.Gauges = append(set.Gauges, store.PublishGauges, jobruns.PublishGauges(store.Pool))
+	set.Gauges = append(set.Gauges, store.PublishGauges, jobruns.PublishGauges(store.Pool), partitionGauge(store.Pool))
 }
 
 func connectQueue(set *Set, client *river.Client[pgx.Tx]) {
@@ -349,11 +349,15 @@ func riverConfig(workers *river.Workers, periodic []*river.PeriodicJob, pollOnly
 		Queues:       wiring.Queues,
 		PeriodicJobs: periodic,
 		PollOnly:     pollOnly,
+		ErrorHandler: exhaustedJobs{},
 	}
 }
 
 func addWorker[T river.JobArgs](set *Set, workers *river.Workers, worker river.Worker[T]) {
 	var args T
 	set.WorkerKinds[args.Kind()] = true
+	if !isRunJob(args.Kind()) {
+		metrics.QueueJobExhausted.WithLabelValues(args.Kind())
+	}
 	river.AddWorker(workers, worker)
 }

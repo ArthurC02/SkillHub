@@ -47,6 +47,7 @@ type VersionFacts struct {
 	PackageObjectKey string
 	SourcePath       string
 	MCPTools         []MCPToolStandIn
+	Suspended        bool
 }
 
 func (v VersionFacts) withoutPackage() VersionFacts {
@@ -489,6 +490,9 @@ func (s *Service) admitRun(ctx context.Context, p CreateParams) (admittedRun, er
 	if err := s.requireRunnableSkill(ctx, p); err != nil {
 		return admittedRun{}, err
 	}
+	if err := requireVersionNotSuspended(version); err != nil {
+		return admittedRun{}, err
+	}
 
 	decoded := defaultPolicy(s.Deployment)
 	decoded.SkillWithheld = p.WithholdSkill
@@ -532,6 +536,9 @@ func requireStillRunnable(ctx context.Context, registry RegistryReader, run gen.
 	}
 	version, found, err := registry.Version(ctx, run.WorkspaceID, run.SkillVersionID)
 	if err != nil || !found {
+		return err
+	}
+	if err := requireVersionNotSuspended(version); err != nil {
 		return err
 	}
 	skill, found, err := registry.Skill(ctx, run.WorkspaceID, version.SkillID)

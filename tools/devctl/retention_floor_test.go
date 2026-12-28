@@ -38,7 +38,7 @@ func retentionGo(expr string) string {
 		"const runArtifactRetention = " + expr + "\n"
 }
 
-const ninetyDays = "90 * 24 * time.Hour"
+const longEnough = "121 * 24 * time.Hour"
 
 const manifestSQL = "-- name: InsertRunArtifact :exec\n" +
 	"INSERT INTO artifacts (workspace_id, run_id, kind, file_name, object_key, expires_at)\n" +
@@ -53,7 +53,7 @@ const allFloorsMet = "METRICS_ADDR=\n" +
 
 func TestRetentionFloorAcceptsATreeWhereBothFloorsAreMet(t *testing.T) {
 	t.Parallel()
-	root := writeRetention(t, retentionGo(ninetyDays), allFloorsMet)
+	root := writeRetention(t, retentionGo(longEnough), allFloorsMet)
 	if problems := retentionFloorProblems(root); len(problems) != 0 {
 		t.Fatalf("a tree meeting both floors was rejected: %v", problems)
 	}
@@ -61,13 +61,13 @@ func TestRetentionFloorAcceptsATreeWhereBothFloorsAreMet(t *testing.T) {
 
 func TestRetentionFloorReadsTheConstantHoweverItsArithmeticIsWritten(t *testing.T) {
 	t.Parallel()
-	for _, expr := range []string{"90 * 24 * time.Hour", "(90 * 24) * time.Hour", "2160 * time.Hour", "129600 * time.Minute"} {
+	for _, expr := range []string{"121 * 24 * time.Hour", "(121 * 24) * time.Hour", "2904 * time.Hour", "174240 * time.Minute"} {
 		root := writeRetention(t, retentionGo(expr), allFloorsMet)
 		if problems := retentionFloorProblems(root); len(problems) != 0 {
 			t.Fatalf("%s: %v", expr, problems)
 		}
-		if _, retention, _ := runArtifactRetention(root); retention != 90*24*time.Hour {
-			t.Fatalf("%s read as %v, want 90 days", expr, retention)
+		if _, retention, _ := runArtifactRetention(root); retention != 121*24*time.Hour {
+			t.Fatalf("%s read as %v, want 121 days", expr, retention)
 		}
 	}
 }
@@ -83,17 +83,17 @@ func TestRetentionFloorSpeaksForEachOfTheTwoRules(t *testing.T) {
 		want:      "rule 2 requires Run Artifact retention",
 	}, {
 		name:      "rule 2: one hour under the re-evaluation window",
-		retention: "2159 * time.Hour",
+		retention: "2903 * time.Hour",
 		env:       allFloorsMet,
 		want:      "rule 2 requires Run Artifact retention",
 	}, {
 		name:      "rule 3: analytics below one complete funnel",
-		retention: ninetyDays,
+		retention: longEnough,
 		env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=720h", 1),
 		want:      "rule 3 requires analytics retention",
 	}, {
 		name:      "rule 3: one hour under the funnel floor",
-		retention: ninetyDays,
+		retention: longEnough,
 		env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=4319h", 1),
 		want:      "rule 3 requires analytics retention",
 	}} {
@@ -111,13 +111,13 @@ func TestRetentionFloorSpeaksForEachOfTheTwoRules(t *testing.T) {
 func TestRetentionFloorAcceptsAnalyticsRetainedLongerThanTheFunnelFloor(t *testing.T) {
 	t.Parallel()
 	longer := strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h", "ANALYTICS_RETENTION=4344h", 1)
-	root := writeRetention(t, retentionGo(ninetyDays), longer)
+	root := writeRetention(t, retentionGo(longEnough), longer)
 	if problems := retentionFloorProblems(root); len(problems) != 0 {
 		t.Fatalf("analytics kept one day above the funnel floor was rejected: %v", problems)
 	}
 }
 
-var retentionFloorNinetyDaysGo = retentionGo(ninetyDays)
+var retentionFloorLongEnoughGo = retentionGo(longEnough)
 
 type retentionFloorMissingSubjectCase struct {
 	name, retention, sql, env, want string
@@ -150,7 +150,7 @@ func TestRetentionFloorSaysSoWhenTheGoConstantLosesItsSubject(t *testing.T) {
 		},
 		{
 			name:      "the SQL stamps a retention of its own again",
-			retention: retentionFloorNinetyDaysGo,
+			retention: retentionFloorLongEnoughGo,
 			sql: "-- name: InsertRunArtifact :exec\n" +
 				"INSERT INTO artifacts (workspace_id, run_id, kind, expires_at)\n" +
 				"VALUES (@workspace_id, @run_id, 'run_output', now() + interval '90 days');\n",
@@ -158,7 +158,7 @@ func TestRetentionFloorSaysSoWhenTheGoConstantLosesItsSubject(t *testing.T) {
 		},
 		{
 			name:      "the SQL adds a deployment parameter to now()",
-			retention: retentionFloorNinetyDaysGo,
+			retention: retentionFloorLongEnoughGo,
 			sql: "-- name: InsertRunArtifact :exec\n" +
 				"INSERT INTO artifacts (workspace_id, run_id, kind, expires_at)\n" +
 				"VALUES (@workspace_id, @run_id, 'run_output', now() + @retention);\n",
@@ -166,7 +166,7 @@ func TestRetentionFloorSaysSoWhenTheGoConstantLosesItsSubject(t *testing.T) {
 		},
 		{
 			name:      "two declarations of the constant",
-			retention: retentionFloorNinetyDaysGo + "\nconst runArtifactRetention = 30 * 24 * time.Hour\n",
+			retention: retentionFloorLongEnoughGo + "\nconst runArtifactRetention = 30 * 24 * time.Hour\n",
 			env:       allFloorsMet, want: "there are now two authors of it",
 		},
 		{
@@ -182,19 +182,19 @@ func TestRetentionFloorSaysSoWhenAnEnvFloorLosesItsSubject(t *testing.T) {
 	runRetentionFloorMissingSubjectCases(t, []retentionFloorMissingSubjectCase{
 		{
 			name:      "TRACE_RETENTION is gone",
-			retention: retentionFloorNinetyDaysGo,
+			retention: retentionFloorLongEnoughGo,
 			env:       strings.Replace(allFloorsMet, "TRACE_RETENTION=2160h\n", "", 1),
 			want:      "no longer assigns TRACE_RETENTION",
 		},
 		{
 			name:      "ANALYTICS_RETENTION is gone",
-			retention: retentionFloorNinetyDaysGo,
+			retention: retentionFloorLongEnoughGo,
 			env:       strings.Replace(allFloorsMet, "ANALYTICS_RETENTION=4320h\n", "", 1),
 			want:      "no longer assigns ANALYTICS_RETENTION",
 		},
 		{
 			name:      "two assignments of one window",
-			retention: retentionFloorNinetyDaysGo,
+			retention: retentionFloorLongEnoughGo,
 			env:       allFloorsMet + "TRACE_RETENTION=1h\n",
 			want:      "cannot have two values",
 		},
@@ -212,7 +212,7 @@ func TestRetentionFloorIgnoresCommentsAndTests(t *testing.T) {
 	t.Parallel()
 	source := "package run\n\nimport \"time\"\n\n" +
 		"// const runArtifactRetention = 30 * 24 * time.Hour\n" +
-		"const runArtifactRetention = 90 * 24 * time.Hour\n"
+		"const runArtifactRetention = 121 * 24 * time.Hour\n"
 	root := writeRetention(t, source, allFloorsMet)
 	if problems := retentionFloorProblems(root); len(problems) != 0 {
 		t.Fatalf("a comment or a test file voted on the value: %v", problems)

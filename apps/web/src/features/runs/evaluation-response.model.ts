@@ -44,7 +44,6 @@ const EVIDENCE_KINDS = contractEnum<EvidenceRefKindEnum>({
 const EVIDENCE_MATCHES = contractEnum<EvidenceRefMatchEnum>({
   exact: true,
   normalized: true,
-  not_found: true,
   not_checked: true,
 });
 const EVIDENCE_REATTRIBUTIONS = contractEnum<EvidenceRefReattributedFromEnum>({

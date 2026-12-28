@@ -30,6 +30,10 @@ export interface DatasetLimits {
      */
     maxFilesPerTestCase: number;
     /**
+     * Creating one more is refused with 409. Cases a Skill already had beyond it stay.
+     */
+    maxTestCasesPerSkill: number;
+    /**
      * 
      */
     retentionDays: number;

@@ -11,6 +11,8 @@
  * Do not edit it manually.
  */
 
+import type { SkillGovernanceVersionsInner } from './SkillGovernanceVersionsInner';
+
 /**
  * 
  * @export
@@ -49,5 +51,9 @@ export interface SkillGovernance {
      * When the owner deleted the skill, or null. A deleted skill is listed until it is purged so an operator can still take it down or restrict it.
      */
     deletedAt: Date | null;
+    /**
+     * Every version, newest first. `suspended` is this version's own stop; another version with the same content stops it too.
+     */
+    versions: Array<SkillGovernanceVersionsInner>;
 }
 

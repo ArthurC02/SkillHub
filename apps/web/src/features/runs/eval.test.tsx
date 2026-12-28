@@ -371,7 +371,7 @@ const evaluation: Evaluation = {
       evidence: [
         {
           kind: "trace_event",
-          match: "not_found",
+          match: "not_checked",
           available: true,
           excerpt: "skill_activated",
           excerpt_truncated: false,
@@ -649,18 +649,20 @@ test("§2.13 引文回驗結果是徽章，解釋在清單層級只印一次", a
       (b) => b.textContent,
     ),
   ).toEqual(["回驗結果未記錄", "正規化後比對", "正規化後比對", "未回驗引文", "已逐字回驗"]);
-  expect(rowFor("skill_activated")?.querySelector(".badge")?.textContent).toBe("找不到");
+  expect(rowFor("skill_activated")?.querySelector(".badge")?.textContent).toBe("未回驗引文");
 
   const text = container.textContent ?? "";
   expect(occurrences(text, "需要正規化後才比對得上")).toBe(1);
-  expect(occurrences(text, "沒有回驗任何引文")).toBe(1);
+  expect(occurrences(criteria.previousElementSibling!.textContent ?? "", "沒有回驗任何引文")).toBe(
+    1,
+  );
   expect(occurrences(text, "還沒有記錄引文回驗結果")).toBe(1);
 
   const findingLegend = container.querySelector(
     "ul.note + ul.finding-list",
   )!.previousElementSibling;
   expect(Array.from(findingLegend!.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-    "找不到 這段引文在本次試跑的可回驗來源裡找不到，因此不作為證據。",
+    "未回驗引文 只證明這個檔案存在（路徑、大小、雜湊都在 manifest 上），沒有回驗任何引文——平台不會打開產物內容。",
   ]);
 });
 

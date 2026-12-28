@@ -39,11 +39,14 @@ func TestRequireOwnerReadsDoesNotInspectTestLabInternals(t *testing.T) {
 		ReadCompatibility: func(context.Context, pgtype.UUID) (RuntimeCompatibility, bool, error) {
 			return RuntimeCompatibility{}, false, nil
 		},
-		ReadPrevious: func(context.Context, pgtype.UUID, pgtype.UUID, int32) (PreviousVersion, bool, error) {
-			return PreviousVersion{}, false, nil
+		LineageReads: LineageReads{
+			ReadPrevious: func(context.Context, pgtype.UUID, pgtype.UUID, int32) (PreviousVersion, bool, error) {
+				return PreviousVersion{}, false, nil
+			},
+			ReadLineage: func(context.Context, pgtype.UUID) (LineageStep, bool, error) { return LineageStep{}, false, nil },
+			ReadOldest:  func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil },
 		},
-		ReadLineage: func(context.Context, pgtype.UUID) (LineageStep, bool, error) { return LineageStep{}, false, nil },
-		ReadOldest:  func(context.Context, pgtype.UUID) (OldestVersion, bool, error) { return OldestVersion{}, false, nil },
+		ReadUnderstanding: noUnderstanding,
 		CuratedSource: func(context.Context, pgtype.UUID, pgtype.UUID) (CuratedSource, bool, error) {
 			return CuratedSource{}, false, nil
 		},
@@ -712,8 +715,8 @@ func TestShippedProfilesSpeakTheInterfaceLanguageAndKeepTheReviewedOriginal(t *t
 }
 
 func TestManifestWritesTheSourceVersionTimeUnderBothNames(t *testing.T) {
-	if ManifestSchemaVersion != "1.3" {
-		t.Fatalf("the release-declaration source tier landed in 1.3; version says %s", ManifestSchemaVersion)
+	if ManifestSchemaVersion != "1.4" {
+		t.Fatalf("the platform-written understanding landed in 1.4; version says %s", ManifestSchemaVersion)
 	}
 	m := Manifest{PackagedAt: "2026-08-17T09:00:00Z", SourceVersionCreatedAt: "2026-08-17T09:00:00Z"}
 	blob, err := json.Marshal(m)
@@ -730,4 +733,8 @@ func TestManifestWritesTheSourceVersionTimeUnderBothNames(t *testing.T) {
 	if _, ok := back["packaged_at"]; !ok {
 		t.Fatal("the deprecated field is still required; dropping it is a major version")
 	}
+}
+
+func noUnderstanding(context.Context, pgtype.UUID, pgtype.UUID) (Understanding, bool, error) {
+	return Understanding{}, false, nil
 }

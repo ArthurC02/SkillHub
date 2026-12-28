@@ -24,12 +24,42 @@ import (
 const defaultMaintenanceBatch = 100
 
 const (
+	downloadArtifactRetentionFloor = 24 * time.Hour
+	analyticsRetentionFloor        = 180 * 24 * time.Hour
+)
+
+const (
 	TraceRetentionEnv     = "TRACE_RETENTION"
 	AnalyticsRetentionEnv = "ANALYTICS_RETENTION"
 	AuditRetentionEnv     = "AUDIT_RETENTION"
 	FeedbackRetentionEnv  = "FEEDBACK_RETENTION"
 	SkillDeletionGraceEnv = "SKILL_DELETION_GRACE"
+
+	DownloadArtifactRetentionEnv = "DOWNLOAD_ARTIFACT_RETENTION"
 )
+
+const longestTraceMonth = 31 * 24 * time.Hour
+
+func RetentionRefusals() []string {
+	var refusals []string
+	hold := func(key string, kept func(time.Duration) bool, floor string, bound time.Duration) {
+		raw := os.Getenv(key)
+		if d, err := time.ParseDuration(raw); err == nil && !kept(d) {
+			refusals = append(refusals, fmt.Sprintf("%s=%s breaks a retention floor: "+floor, key, raw, bound))
+		}
+	}
+	hold(DownloadArtifactRetentionEnv,
+		func(d time.Duration) bool { return d >= downloadArtifactRetentionFloor },
+		"a download must stay available for at least %s", downloadArtifactRetentionFloor)
+	hold(TraceRetentionEnv,
+		func(d time.Duration) bool { return d <= run.RunArtifactRetention-longestTraceMonth },
+		"it must be at most %s, because traces go a whole month at a time and run artifacts must outlive the traces a re-evaluation reads",
+		run.RunArtifactRetention-longestTraceMonth)
+	hold(AnalyticsRetentionEnv,
+		func(d time.Duration) bool { return d >= analyticsRetentionFloor },
+		"it must be at least %s, one complete funnel", analyticsRetentionFloor)
+	return refusals
+}
 
 func AnalyticsCollected() bool {
 	return os.Getenv(AnalyticsRetentionEnv) != ""

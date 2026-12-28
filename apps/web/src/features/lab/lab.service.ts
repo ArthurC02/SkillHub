@@ -77,6 +77,7 @@ export interface DatasetLimits {
   max_file_bytes: number;
   max_test_case_bytes: number;
   max_files_per_test_case: number;
+  max_test_cases_per_skill: number;
   retention_days: number;
   allowed_kinds: string[];
   note: string;

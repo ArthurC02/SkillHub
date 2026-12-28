@@ -2,7 +2,12 @@ import { ReadFailure } from "../../../../shared/ui/LoginRequired";
 import type { OwnSkills } from "../../../../core/api/types";
 import { useCreateTestCase } from "../../testcases.service";
 import { CreateValidation } from "./CreateValidation";
-import { MAX_NAME_CHARS, MAX_PROMPT_CHARS, oversizeReason } from "../test-cases.model";
+import {
+  MAX_NAME_CHARS,
+  MAX_PROMPT_CHARS,
+  oversizeReason,
+  textLengthReason,
+} from "../test-cases.model";
 import { MutationError } from "./MutationError";
 
 export function CreateTestCaseForm({
@@ -32,8 +37,10 @@ export function CreateTestCaseForm({
   create: ReturnType<typeof useCreateTestCase>;
   onCreated: (testCaseId: string) => void;
 }) {
-  const sizeReason = oversizeReason(name, prompt);
+  const nameReason = textLengthReason(name.trim(), "名稱", MAX_NAME_CHARS);
+  const promptReason = textLengthReason(prompt.trim(), "Prompt ", MAX_PROMPT_CHARS);
   const skillUnavailable = !skills?.skills.some((skill) => skill.skill_id === chosenSkill);
+  const skillRefused = !skillsError && Boolean(skills && chosenSkill) && skillUnavailable;
 
   return (
     <>
@@ -56,7 +63,13 @@ export function CreateTestCaseForm({
       >
         <p className="field">
           <label htmlFor="tc-skill">小工具</label>
-          <select id="tc-skill" value={chosenSkill} onChange={(e) => onSkillChange(e.target.value)}>
+          <select
+            id="tc-skill"
+            value={chosenSkill}
+            onChange={(e) => onSkillChange(e.target.value)}
+            aria-invalid={skillRefused}
+            aria-describedby={skillRefused ? "create-skills-why" : undefined}
+          >
             <option value="">請選擇</option>
             {skills?.skills.map((s) => (
               <option key={s.skill_id} value={s.skill_id}>
@@ -65,39 +78,20 @@ export function CreateTestCaseForm({
             ))}
           </select>
         </p>
-        <p className="field">
-          <label htmlFor="tc-name">名稱</label>
-          <input
-            id="tc-name"
-            value={name}
-            onChange={(e) => onNameChange(e.target.value)}
-            size={40}
-          />{" "}
-          <span className="note">名稱最多 {MAX_NAME_CHARS} 個字。</span>
-        </p>
-        <p className="field">
-          <label htmlFor="tc-prompt">User Prompt</label>
-          <textarea
-            id="tc-prompt"
-            rows={4}
-            cols={60}
-            value={prompt}
-            onChange={(e) => onPromptChange(e.target.value)}
-          />
-          <br />
-          <span className="note">User Prompt 最多 {MAX_PROMPT_CHARS} 個字。</span>
-        </p>
+        <NameAndPromptFields
+          name={name}
+          onNameChange={onNameChange}
+          nameReason={nameReason}
+          prompt={prompt}
+          onPromptChange={onPromptChange}
+          promptReason={promptReason}
+        />
         <CreateValidation skillId={chosenSkill} name={name} prompt={prompt} />
         {(skillsError || (chosenSkill && skillUnavailable)) && (
           <p className="note" role="status" id="create-skills-why">
             {skillsError
               ? "目前無法確認可用的小工具，請先重新讀取清單。"
               : "選擇的小工具目前不在可用清單裡，請重新選擇。"}
-          </p>
-        )}
-        {sizeReason && (
-          <p className="note" role="status" id="create-size-why">
-            {sizeReason}
           </p>
         )}
         <CreateTestCaseButton
@@ -107,7 +101,7 @@ export function CreateTestCaseForm({
           chosenSkill={chosenSkill}
           name={name}
           prompt={prompt}
-          sizeReason={sizeReason}
+          sizeWhy={nameReason ? "create-name-why" : promptReason ? "create-prompt-why" : undefined}
         />
       </form>
       <MutationError
@@ -120,6 +114,63 @@ export function CreateTestCaseForm({
   );
 }
 
+function NameAndPromptFields({
+  name,
+  onNameChange,
+  nameReason,
+  prompt,
+  onPromptChange,
+  promptReason,
+}: {
+  name: string;
+  onNameChange: (name: string) => void;
+  nameReason: string | null;
+  prompt: string;
+  onPromptChange: (prompt: string) => void;
+  promptReason: string | null;
+}) {
+  return (
+    <>
+      <p className="field">
+        <label htmlFor="tc-name">名稱</label>
+        <input
+          id="tc-name"
+          value={name}
+          onChange={(e) => onNameChange(e.target.value)}
+          size={40}
+          aria-invalid={nameReason !== null}
+          aria-describedby={nameReason ? "create-name-why" : undefined}
+        />{" "}
+        <span className="note">名稱最多 {MAX_NAME_CHARS} 個字。</span>
+        {nameReason && (
+          <span className="note" role="status" id="create-name-why">
+            {nameReason}
+          </span>
+        )}
+      </p>
+      <p className="field">
+        <label htmlFor="tc-prompt">User Prompt</label>
+        <textarea
+          id="tc-prompt"
+          rows={4}
+          cols={60}
+          value={prompt}
+          onChange={(e) => onPromptChange(e.target.value)}
+          aria-invalid={promptReason !== null}
+          aria-describedby={promptReason ? "create-prompt-why" : undefined}
+        />
+        <br />
+        <span className="note">User Prompt 最多 {MAX_PROMPT_CHARS} 個字。</span>
+        {promptReason && (
+          <span className="note" role="status" id="create-prompt-why">
+            {promptReason}
+          </span>
+        )}
+      </p>
+    </>
+  );
+}
+
 function CreateTestCaseButton({
   pending,
   skillsError,
@@ -127,7 +178,7 @@ function CreateTestCaseButton({
   chosenSkill,
   name,
   prompt,
-  sizeReason,
+  sizeWhy,
 }: {
   pending: boolean;
   skillsError: Error | null;
@@ -135,7 +186,7 @@ function CreateTestCaseButton({
   chosenSkill: string;
   name: string;
   prompt: string;
-  sizeReason: string | null;
+  sizeWhy: string | undefined;
 }) {
   return (
     <button
@@ -148,16 +199,14 @@ function CreateTestCaseButton({
         chosenSkill === "" ||
         name.trim() === "" ||
         prompt.trim() === "" ||
-        sizeReason !== null
+        sizeWhy !== undefined
       }
       aria-describedby={
         skillsError || (chosenSkill && skillUnavailable)
           ? "create-skills-why"
           : chosenSkill === "" || name.trim() === "" || prompt.trim() === ""
             ? "create-why"
-            : sizeReason
-              ? "create-size-why"
-              : undefined
+            : sizeWhy
       }
     >
       {pending ? "建立中…" : "建立"}

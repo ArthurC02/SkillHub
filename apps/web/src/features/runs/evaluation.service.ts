@@ -37,7 +37,7 @@ export type EvaluationVerdict = EvaluationOverallEnum;
 export type CriterionVerdict = CriterionResultResultEnum;
 export type VerdictSource = "rule" | "model" | "user";
 
-export type EvidenceMatch = "exact" | "normalized" | "not_found" | "not_checked";
+export type EvidenceMatch = "exact" | "normalized" | "not_checked";
 
 export type EvidenceRef = {
   kind: EvidenceRefKindEnum;

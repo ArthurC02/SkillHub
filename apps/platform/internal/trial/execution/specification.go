@@ -25,10 +25,13 @@ var (
 	ErrRunLimitReached = errors.New("this workspace already has the maximum number of runs in progress")
 
 	ErrAccessRestricted = errors.New("this skill cannot be run while its source license is under review")
+
+	ErrVersionSuspended = errors.New("an operator stopped this skill version from being run")
 )
 
 const (
 	ReasonAccessRestricted       = "access_restricted"
+	ReasonVersionSuspended       = "version_suspended"
 	ReasonScanUnavailable        = "scan_unavailable"
 	ReasonScanBlocked            = "scan_blocked"
 	ReasonWorkspaceConcurrency   = "workspace_concurrency"
@@ -41,6 +44,7 @@ const (
 func RefusalReasons() []string {
 	reasons := []string{
 		ReasonAccessRestricted,
+		ReasonVersionSuspended,
 		ReasonScanUnavailable,
 		ReasonScanBlocked,
 		ReasonWorkspaceConcurrency,
@@ -79,6 +83,13 @@ func accessVerdict(skill SkillFacts) (string, error) {
 	}
 	return ReasonAccessRestricted,
 		fmt.Errorf("%w (%s)", ErrAccessRestricted, skill.AccessRestrictionReason)
+}
+
+func requireVersionNotSuspended(version VersionFacts) error {
+	if version.Suspended {
+		return refused(ReasonVersionSuspended, ErrVersionSuspended)
+	}
+	return nil
 }
 
 type packageScan struct {

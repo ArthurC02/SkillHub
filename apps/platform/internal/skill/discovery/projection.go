@@ -38,6 +38,7 @@ type EnrichedSkillProjection struct {
 	EnrichmentModel         *string
 	EnrichmentPromptVersion *string
 	EnrichmentFindings      []byte
+	EnrichedAt              pgtype.Timestamptz
 }
 
 func (s *Service) IndexSkill(ctx context.Context, tx pgx.Tx, projection SkillProjection) error {
@@ -74,6 +75,7 @@ func enrichedDocumentOf(projection EnrichedSkillProjection) gen.UpsertSearchDocu
 		Listable:                  EnrichmentStatus(projection.EnrichmentStatus).listable(projection.Embedding != nil),
 		HasScript:                 scriptPresence(projection.Scan),
 		EnrichmentFindings:        projection.EnrichmentFindings,
+		EnrichedAt:                projection.EnrichedAt,
 	}
 }
 

@@ -1,14 +1,31 @@
 import { useState } from "react";
 import { useUpdateTestCase } from "../../testcases.service";
 import type { TestCase } from "../../testcases.service";
-import { MAX_NAME_CHARS, MAX_PROMPT_CHARS, SAVE_FAILED, oversizeReason } from "../test-cases.model";
+import {
+  MAX_NAME_CHARS,
+  MAX_PROMPT_CHARS,
+  SAVE_FAILED,
+  oversizeReason,
+  textLengthReason,
+} from "../test-cases.model";
 import { MutationError } from "./MutationError";
+
+function SizeReason({ id, reason }: { id: string; reason: string | null }) {
+  if (!reason) return null;
+  return (
+    <span id={id} className="note" role="status">
+      {reason}
+    </span>
+  );
+}
 
 export function PromptForm({ testCase }: { testCase: TestCase }) {
   const [draft, setDraft] = useState<{ name?: string; prompt?: string } | null>(null);
   const name = draft?.name ?? testCase.name;
   const prompt = draft?.prompt ?? testCase.user_prompt;
   const sizeReason = oversizeReason(name, prompt);
+  const nameReason = textLengthReason(name.trim(), "名稱", MAX_NAME_CHARS);
+  const promptReason = textLengthReason(prompt.trim(), "Prompt ", MAX_PROMPT_CHARS);
   const save = useUpdateTestCase(testCase.test_case_id);
 
   return (
@@ -26,8 +43,11 @@ export function PromptForm({ testCase }: { testCase: TestCase }) {
           }}
           readOnly={save.isPending}
           size={40}
+          aria-invalid={nameReason !== null}
+          aria-describedby={nameReason ? "edit-name-reason" : undefined}
         />{" "}
         <span className="note">名稱最多 {MAX_NAME_CHARS} 個字。</span>
+        <SizeReason id="edit-name-reason" reason={nameReason} />
       </p>
       <p className="field">
         <label htmlFor="edit-prompt">User Prompt</label>
@@ -42,9 +62,12 @@ export function PromptForm({ testCase }: { testCase: TestCase }) {
             setDraft((current) => ({ ...current, prompt: value }));
           }}
           readOnly={save.isPending}
+          aria-invalid={promptReason !== null}
+          aria-describedby={promptReason ? "edit-prompt-reason" : undefined}
         />
         <br />
         <span className="note">User Prompt 最多 {MAX_PROMPT_CHARS} 個字。</span>
+        <SizeReason id="edit-prompt-reason" reason={promptReason} />
       </p>
       <button
         type="button"
@@ -54,9 +77,11 @@ export function PromptForm({ testCase }: { testCase: TestCase }) {
         aria-describedby={
           name.trim() === "" || prompt.trim() === ""
             ? "edit-required-reason"
-            : sizeReason
-              ? "edit-size-reason"
-              : undefined
+            : nameReason
+              ? "edit-name-reason"
+              : promptReason
+                ? "edit-prompt-reason"
+                : undefined
         }
         onClick={() => {
           if (sizeReason) return;
@@ -79,11 +104,6 @@ export function PromptForm({ testCase }: { testCase: TestCase }) {
             .filter((s) => s !== "")
             .join("、")}
           。兩個都是必填。
-        </span>
-      )}
-      {sizeReason && name.trim() !== "" && prompt.trim() !== "" && (
-        <span id="edit-size-reason" className="note" role="status">
-          {sizeReason}
         </span>
       )}
       {save.isSuccess && <p role="status">已儲存。</p>}

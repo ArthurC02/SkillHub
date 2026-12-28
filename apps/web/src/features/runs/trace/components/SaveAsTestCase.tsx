@@ -2,14 +2,14 @@ import { CreateTestCaseBodyNameMaxLength as MAX_NAME } from "@skillhub/api-clien
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { ReadFailure } from "../../../../shared/ui/LoginRequired";
-import { isWriteResultUnknown, serverReason } from "../../../../core/api/client";
+import { isWriteResultUnknown, userFacingReason } from "../../../../core/api/client";
 import { useSaveRunAsTestCase } from "../../runs.service";
 import { runeCount } from "../../../../shared/textLength.model";
 
 function saveFailureSentence(error: unknown) {
   if (isWriteResultUnknown(error))
     return "尚未確認是否已存成測試題；請先到測試題清單確認，再決定要不要重送，以免重複。";
-  return serverReason(error) ?? "沒有存成測試題，可以再試一次。";
+  return userFacingReason(error) ?? "沒有存成測試題，可以再試一次。";
 }
 
 function blockedBy(name: string) {
@@ -37,6 +37,7 @@ export function SaveAsTestCase({ runId, versionId }: { runId: string; versionId?
             setName(e.target.value);
           }}
           aria-invalid={trimmed !== "" && reason !== undefined}
+          aria-describedby={trimmed !== "" && reason ? reasonId : undefined}
         />{" "}
         <button
           type="button"

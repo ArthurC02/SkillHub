@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
-import { ApiError, isNotFound } from "../../../../core/api/client";
+import { ApiError, isInAppWords, isNotFound } from "../../../../core/api/client";
 import { useDeadlinePassed } from "../../../../shared/useDeadlinePassed";
 import {
   useCreationLimits,
@@ -325,7 +325,7 @@ function FailureToast({
         <p role="alert" ref={message} tabIndex={-1}>
           {error instanceof ApiError && error.status === 409
             ? "進度已更新，輸入仍保留。請檢查最新內容後再送出。"
-            : error instanceof Error
+            : error instanceof Error && isInAppWords(error.message)
               ? error.message
               : "這一步未完成，請重試。"}
         </p>
