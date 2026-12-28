@@ -3,12 +3,12 @@
   "proposal_id": "version-stop-rule",
   "proposer": "agent:coding-agent",
   "requirement_id": "version-stop-rule",
-  "status": "verified",
+  "status": "applied",
   "change_classification": "material",
   "submitted_at": "2026-12-28T15:46:50.354114Z",
   "verified_at": "2026-12-28T15:46:52.170483Z",
-  "finalized_at": null,
-  "applied_at": null,
+  "finalized_at": "2026-12-28T15:46:53.549100Z",
+  "applied_at": "2026-12-28T15:46:59.636603Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "50fade3cc24d74a528b07caec57defef223a2948",
@@ -203,5 +203,9 @@
   ],
   "supersedes": [
     "candidate-evaluation-2026-11-07"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "d1350ac994cc8159195e950a0a37814d8a9281b7",
+    "registry_digest": "sha256:1be6bb93693ab6a2a0df9db059ffbbdd401acda8f18421710e58a6273e2a3ee3"
+  }
 }

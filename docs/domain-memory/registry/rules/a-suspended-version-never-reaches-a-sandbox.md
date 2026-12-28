@@ -1,6 +1,9 @@
 ---
 type: Business Rule
-status: draft
+status: stable
+verified:
+  - by: "human:ArthurC"
+    at: "2026-12-28T15:46:51.859100Z"
 sources:
   - resource: "apps/platform/internal/trial/execution/service.go#L533-549"
     excerpt_sha256: "sha256:7b1fdefd5f84199074c4bff08e657f13c24f5e71b10e50d52ca86c9810b9beb0"
