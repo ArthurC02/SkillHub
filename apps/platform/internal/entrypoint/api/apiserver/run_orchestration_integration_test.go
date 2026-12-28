@@ -1077,14 +1077,14 @@ func assertArtifactUploadRemembered(t *testing.T, pool *pgxpool.Pool, runID stri
 	var intentKey string
 	var dueWhenArtifactsExpire bool
 	if err := pool.QueryRow(context.Background(), `SELECT i.object_key,
-		i.not_before = a.object_grants_expire_at + interval '90 days'
+		i.not_before = a.object_grants_expire_at + interval '121 days'
 		FROM run_artifact_upload_intents i JOIN run_attempts a ON a.id = i.run_attempt_id
 		WHERE a.id = $1`, attemptID).Scan(&intentKey, &dueWhenArtifactsExpire); err != nil {
 		t.Fatalf("writing the attempt's grants did not remember its possible artifact upload: %v", err)
 	}
 	want := "run-artifacts/" + runID + "/" + pgconv.UUIDString(attemptID) + "/artifacts.tar"
 	if intentKey != want || !dueWhenArtifactsExpire {
-		t.Fatalf("upload intent = %q due with the artifacts %v; want %q due 90 days after the grants expire",
+		t.Fatalf("upload intent = %q due with the artifacts %v; want %q due 121 days after the grants expire",
 			intentKey, dueWhenArtifactsExpire, want)
 	}
 }

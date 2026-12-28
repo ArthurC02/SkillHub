@@ -756,11 +756,11 @@ async function verifyAdminSkillActionsOnPhone(page: Page) {
   await page.goto(`/admin/skills?q=${SKILL}`);
 
   const choices = page.locator("main details[id^='admin-skill-'] summary");
-  await expect(choices).toHaveCount(3);
+  await expect(choices).toHaveCount(4);
   await expect(page.locator("#admin-takedown-consequences")).toBeVisible();
   await expect(page.locator("#admin-redistribution-value")).not.toBeVisible();
 
-  await choices.nth(1).focus();
+  await choices.nth(2).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#admin-redistribution-value")).toBeVisible();
   await expect(page.locator("#admin-redistribution-value")).toHaveValue("");
