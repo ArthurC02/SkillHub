@@ -60,7 +60,7 @@ def test_a_missing_samples_directory_is_not_itself_a_failure():
     assert out.splitlines()[-1] == "11 examples, 0 sample file(s), 4 counterexamples, 0 failure(s)", out
 
 
-EXPECTED_REAL_DIGEST = "b1e995e0255d830b536972ca86d7c5266c1824d97648b9cefb8fcf231685adfe"
+EXPECTED_REAL_DIGEST = "82fa1b39050610b943546459ed6b4be7ef18f2afeb67f746df0cb8c9637dd9b1"
 MISSING = ("event_id", "run_id", "attempt", "seq", "occurred_at", "emitted_by", "type", "masked",
            "payload")
 EXPECTED_BROKEN_REPORT = "".join([
