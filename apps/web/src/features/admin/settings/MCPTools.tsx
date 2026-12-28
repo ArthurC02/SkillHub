@@ -66,7 +66,7 @@ const FIELD_LABELS: {
     key: "server_url",
     label: "伺服器位址（HTTPS）",
     max: MAX_URL,
-    rule: { form: URL_FORM, problem: "伺服器位址要以 https:// 開頭，後面接主機名稱。" },
+    rule: { form: URL_FORM, problem: "伺服器位址要以 https 開頭，後面接主機名稱。" },
   },
 ];
 

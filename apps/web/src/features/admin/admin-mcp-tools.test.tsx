@@ -144,7 +144,7 @@ test.each([
     "server_url",
     "http://mcp.example.com",
     "https://mcp.example.com",
-    "伺服器位址要以 https:// 開頭，後面接主機名稱。",
+    "伺服器位址要以 https 開頭，後面接主機名稱。",
   ],
 ])(
   "a malformed MCP tool %s is marked with its reason until corrected",
