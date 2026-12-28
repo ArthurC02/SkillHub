@@ -681,3 +681,19 @@ for (const scope of ["workspace", "platform"] as const) {
     expect(reason.value).toBe("");
   });
 }
+
+test("an English refusal of a new grader is replaced by the page's sentence", async () => {
+  refusal = { status: 409, error: "grader name taken" };
+  await renderNode(<GraderManager scope="platform" />);
+  await waitFor(() => container.textContent!.includes("引用出處 v1"));
+
+  await act(async () => setValue(field("#grader-create-name"), "引用出處"));
+  await act(async () => setValue(field("#grader-create-instructions"), "要附出處"));
+  await act(async () => setValue(field("#grader-create-reason"), "第一版"));
+  await act(async () => button("新增評分器").click());
+
+  await waitFor(() => container.querySelector('[role="alert"]') !== null);
+  expect(field('[role="alert"]').textContent).toBe(
+    "這次儲存被拒絕。草稿仍保留，請重新讀取評分器後再試。",
+  );
+});

@@ -40,7 +40,7 @@ for (const amount of [25, -25]) {
           entries.unshift({
             kind: amount > 0 ? "grant" : "adjustment",
             delta_credits: amount,
-            ref_type: "operator_grant",
+            ref_type: null,
             estimated: false,
             created_at: "2026-10-16T00:00:00Z",
           });
@@ -183,3 +183,22 @@ for (const amount of [9007199254740992, -9007199254740992]) {
     });
   });
 }
+
+test("a refused credit amount marks the field with its reason until corrected", async () => {
+  const page = app();
+  await openAccount(page);
+  const input = page.locator("#admin-grant-amount");
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  for (const [value, why] of [
+    ["0", "點數要填整數，而且不能是 0。"],
+    ["1.5", "點數要填整數，而且不能是 0。"],
+    ["9007199254740992", "點數超出可精確計算的範圍，請調整金額。"],
+  ]) {
+    await input.fill(value);
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription(why);
+  }
+  await input.fill("9007199254740991");
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  expect(input.attribute("aria-describedby")).toBeNull();
+});

@@ -1,6 +1,7 @@
 import { useDataRetentionPolicy } from "../policy.service";
 import { AnalyticsEventsSection } from "./components/AnalyticsEventsSection";
 import { DeletionMap } from "./components/DeletionMap";
+import { KeptClasses } from "./components/KeptClasses";
 
 export function DataPolicy() {
   const policy = useDataRetentionPolicy();
@@ -19,6 +20,13 @@ export function DataPolicy() {
         data={policy.data}
       />
 
+      {policy.data && (
+        <>
+          <h2>你的東西各自保存多久</h2>
+          <KeptClasses kept={policy.data.kept} />
+        </>
+      )}
+
       <h2>你的東西怎麼刪</h2>
       <p className="note" data-role="teaching">
         刪除都是分兩步的：按下去之後會先說明這一次刪掉的是什麼、什麼會留下、期限多長，確認才真的執行。
@@ -27,9 +35,7 @@ export function DataPolicy() {
 
       <h2>這一頁沒有回答的事</h2>
       <p className="note">
-        每一類資料各自保存多久（上傳的資料集、試跑紀錄
-        產出、Trace、稽核事件……）仍在核定中，核定前不會寫在這裡當成承諾。試跑會把你的 Prompt
-        與相關內容送往模型供應商，那一段在試跑前的權限確認畫面上逐項列出。
+        試跑會把你的 Prompt 與相關內容送往模型供應商，那一段在試跑前的權限確認畫面上逐項列出。
       </p>
     </section>
   );

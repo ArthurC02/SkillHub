@@ -3,6 +3,7 @@ import { ADMIN_MCP_TOOLS } from "../../testing/fixtures/platform";
 import {
   container,
   calls,
+  field,
   stub,
   mountAt,
   waitFor,
@@ -135,3 +136,32 @@ test("SKILL-007: retiring an MCP tool posts the reason to that tool", async () =
     body: { note: "replaced" },
   });
 });
+
+test.each([
+  ["server", "CRM", "crm", "伺服器名稱只能用小寫英數，以單一 - 連接。"],
+  ["tool", "find__contact", "find_contact", "工具名稱只能用英數，以單一 _ 或 - 連接。"],
+  [
+    "server_url",
+    "http://mcp.example.com",
+    "https://mcp.example.com",
+    "伺服器位址要以 https:// 開頭，後面接主機名稱。",
+  ],
+])(
+  "a malformed MCP tool %s is marked with its reason until corrected",
+  async (key, bad, good, why) => {
+    stub(true);
+    await mountAt("/admin/settings");
+    await waitFor(has("新增工具"));
+    const selector = `#admin-mcp-tools-${key}`;
+    const input = field<HTMLInputElement>(selector);
+    expect(input.getAttribute("aria-invalid")).toBe("false");
+
+    await type(selector, bad);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe(why);
+
+    await type(selector, good);
+    expect(input.getAttribute("aria-invalid")).toBe("false");
+    expect(input.getAttribute("aria-describedby")).toBeNull();
+  },
+);

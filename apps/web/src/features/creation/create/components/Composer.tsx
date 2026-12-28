@@ -1,10 +1,15 @@
-import type { ReactNode, RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { CreationActionReferenceSkillIdsMaxItems } from "@skillhub/api-client-ts/limits";
 import type { CreditBalance } from "../../../../core/session/credits.service";
 import { ReferencePicker } from "../../components/ReferencePicker";
-import { CREATION_DIAGRAM_LIMIT, MAX_MESSAGE_RUNES } from "../create.model";
+import {
+  CREATION_DIAGRAM_LIMIT,
+  CREATION_MAX_DIAGRAM_BYTES,
+  MAX_MESSAGE_RUNES,
+} from "../create.model";
+import { diagramProblem } from "../../diagram.model";
 import { ESTIMATE_MARK, points } from "../../../../shared/format";
-import { fieldCount } from "../../../../shared/textLength.model";
+import { fieldCount, runeCount } from "../../../../shared/textLength.model";
 
 type Reference = { id: string; name: string };
 
@@ -42,6 +47,15 @@ type ComposerProps = {
   onSubmit: () => Promise<void>;
 };
 
+function useRefusedDiagram(onChooseFile: ComposerProps["onChooseFile"]) {
+  const [problem, setProblem] = useState<string>();
+  const chooseFile = (picked?: File) => {
+    setProblem(picked && diagramProblem(picked, CREATION_MAX_DIAGRAM_BYTES));
+    onChooseFile(picked);
+  };
+  return [problem, chooseFile] as const;
+}
+
 export function Composer({
   hasSession,
   latestHidden,
@@ -76,6 +90,7 @@ export function Composer({
   onSubmit,
 }: ComposerProps) {
   const startBlocked = !hasSession && (creditsBlocked || limitsFailed);
+  const [fileProblem, chooseFile] = useRefusedDiagram(onChooseFile);
   return (
     <div className="composer-dock">
       {failureBox}
@@ -111,7 +126,7 @@ export function Composer({
         onDrop={(e) => {
           e.preventDefault();
           onDragging(false);
-          if (!locked) onChooseFile(e.dataTransfer.files[0]);
+          if (!locked) chooseFile(e.dataTransfer.files[0]);
         }}
       >
         {(file || refs.length > 0) && (
@@ -133,13 +148,14 @@ export function Composer({
           frozen={frozen}
           creditsBlocked={creditsBlocked}
           hasChoices={choices.length > 0}
-          onChooseFile={onChooseFile}
+          onChooseFile={chooseFile}
           onSubmit={onSubmit}
         />
         <ComposerTools
           fileInput={fileInput}
           disabled={locked || frozen}
-          onChooseFile={onChooseFile}
+          fileProblem={file ? undefined : fileProblem}
+          onChooseFile={chooseFile}
           picking={picking}
           onPicking={onPicking}
           refCount={refs.length}
@@ -246,6 +262,7 @@ function AttachedChips({
 function ComposerTools({
   fileInput,
   disabled,
+  fileProblem,
   onChooseFile,
   picking,
   onPicking,
@@ -258,6 +275,7 @@ function ComposerTools({
 }: {
   fileInput: ComposerProps["fileInput"];
   disabled: boolean;
+  fileProblem: string | undefined;
   onChooseFile: ComposerProps["onChooseFile"];
   picking: boolean;
   onPicking: ComposerProps["onPicking"];
@@ -276,11 +294,19 @@ function ComposerTools({
           ref={fileInput}
           type="file"
           accept="image/png,image/jpeg,image/webp"
-          aria-describedby="composer-limits"
+          aria-invalid={fileProblem !== undefined}
+          aria-describedby={
+            fileProblem ? "composer-file-problem composer-limits" : "composer-limits"
+          }
           disabled={disabled}
           onChange={(e) => onChooseFile(e.target.files?.[0])}
         />
       </label>
+      {fileProblem && (
+        <span id="composer-file-problem" hidden>
+          {fileProblem}
+        </span>
+      )}
       <button
         type="button"
         aria-expanded={picking}
@@ -336,6 +362,7 @@ function MessageInput({
         id="creation-message"
         ref={textarea}
         aria-label="想完成的任務"
+        aria-invalid={runeCount(message) > MAX_MESSAGE_RUNES}
         aria-describedby="composer-count composer-limits"
         value={message}
         onChange={(e) => onMessage(e.target.value)}

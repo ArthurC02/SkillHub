@@ -41,6 +41,42 @@ function resultSentence(limit: number | undefined, defaultLimit: number) {
     : `已改為${perMinute(limit)}，之後發出的金鑰就照這個值。`;
 }
 
+type RateFieldProps = {
+  setting: Rate;
+  value: string;
+  valid: boolean;
+  onChange: (value: string) => void;
+  readOnly: boolean;
+};
+
+function RateField({ setting, value, valid, onChange, readOnly }: RateFieldProps) {
+  const refused = value.trim() !== "" && !valid;
+  return (
+    <div className="field">
+      <label htmlFor="admin-settings-run-tpm-value">
+        每分鐘 tokens（{setting.min}–{setting.max}）
+      </label>
+      <input
+        id="admin-settings-run-tpm-value"
+        type="number"
+        min={setting.min}
+        max={setting.max}
+        step={1}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        readOnly={readOnly}
+        aria-invalid={refused}
+        aria-describedby={refused ? "admin-settings-run-tpm-problem" : undefined}
+      />
+      {refused && (
+        <p id="admin-settings-run-tpm-problem" className="note">
+          要填 {setting.min} 到 {setting.max} 之間的整數。
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function RunTokensPerMinute({ setting, readable, refreshing }: RunTokensPerMinuteProps) {
   const set = useRunTokensPerMinute();
   const draft = useSettingDraft(setting.limit, set.isSuccess);
@@ -77,21 +113,13 @@ export function RunTokensPerMinute({ setting, readable, refreshing }: RunTokensP
               contextKey={value}
               onSubmit={(note) => valid && set.mutate({ limit, note })}
             >
-              <div className="field">
-                <label htmlFor="admin-settings-run-tpm-value">
-                  每分鐘 tokens（{setting.min}–{setting.max}）
-                </label>
-                <input
-                  id="admin-settings-run-tpm-value"
-                  type="number"
-                  min={setting.min}
-                  max={setting.max}
-                  step={1}
-                  value={value}
-                  onChange={(event) => draft.update(event.target.value)}
-                  readOnly={set.isPending}
-                />
-              </div>
+              <RateField
+                setting={setting}
+                value={value}
+                valid={valid}
+                onChange={draft.update}
+                readOnly={set.isPending}
+              />
             </ActionForm>
             {setting.reason && (
               <ActionForm

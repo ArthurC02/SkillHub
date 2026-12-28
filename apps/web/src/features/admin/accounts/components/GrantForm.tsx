@@ -3,6 +3,13 @@ import { isWriteResultUnknown } from "../../../../core/api/client";
 import { useGrantCredits } from "../../admin.service";
 import { ActionForm } from "../../components/ActionForm";
 
+const OUT_OF_RANGE = "點數超出可精確計算的範圍，請調整金額。";
+
+function refusedAmount(amount: string, valid: boolean, outOfRange: boolean) {
+  if (amount.trim() === "" || valid) return undefined;
+  return outOfRange ? OUT_OF_RANGE : "點數要填整數，而且不能是 0。";
+}
+
 export function GrantForm({
   workspaceId,
   ledgerReady,
@@ -16,6 +23,7 @@ export function GrantForm({
   const credits = Number(amount);
   const outOfRange = Number.isInteger(credits) && !Number.isSafeInteger(credits);
   const valid = amount.trim() !== "" && Number.isSafeInteger(credits) && credits !== 0;
+  const amountProblem = refusedAmount(amount, valid, outOfRange);
   const correction = credits < 0;
   const uncertain = Boolean(grant.error && isWriteResultUnknown(grant.error));
   return (
@@ -32,7 +40,7 @@ export function GrantForm({
           !ledgerReady
             ? `要等最新餘額讀取完成，才可${correction ? "更正" : "授予"}點數。`
             : outOfRange
-              ? "點數超出可精確計算的範圍，請調整金額。"
+              ? OUT_OF_RANGE
               : undefined
         }
         done={
@@ -66,7 +74,14 @@ export function GrantForm({
               grant.reset();
             }}
             readOnly={grant.isPending || uncertain}
+            aria-invalid={amountProblem !== undefined}
+            aria-describedby={amountProblem ? "admin-grant-amount-problem" : undefined}
           />
+          {amountProblem && (
+            <p id="admin-grant-amount-problem" className="note" hidden={outOfRange}>
+              {amountProblem}
+            </p>
+          )}
         </div>
         {uncertain && (
           <p className="note">

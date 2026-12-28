@@ -54,7 +54,7 @@ for (const [amount, action, why, receipt, finalBalance, kind] of [
       entries.unshift({
         kind,
         delta_credits: amount,
-        ref_type: "operator_grant",
+        ref_type: null,
         estimated: false,
         created_at: "2026-10-15T20:00:00Z",
       });

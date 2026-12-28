@@ -3445,3 +3445,12 @@ for (const owner of ["workspace", "version"] as const) {
     });
   }
 }
+
+for (const status of [403, 409, 422]) {
+  test(`an English ${status} body is replaced by the action's own sentence`, () => {
+    const error = new ApiError(status, "closed beta");
+    expect(actionFailureSentence(error, "下載沒有成功，可以再試一次。")).toBe(
+      "下載沒有成功，可以再試一次。",
+    );
+  });
+}

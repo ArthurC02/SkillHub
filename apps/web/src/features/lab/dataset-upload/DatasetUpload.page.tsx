@@ -1,7 +1,7 @@
 import { Loading } from "../../../shared/ui/Loading";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { isNotFound, isWriteResultUnknown, SessionNotReadyError } from "../../../core/api/client";
 import {
   identityUnconfirmedSentence,
@@ -133,6 +133,30 @@ function DatasetUploadForm({ testCase, version }: { testCase: TestCase; version?
   );
 }
 
+function DatasetFileField({
+  inputRef,
+  message,
+  onPick,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  message: string;
+  onPick: () => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor="dataset-file">選擇檔案</label>
+      <input
+        id="dataset-file"
+        type="file"
+        ref={inputRef}
+        onChange={onPick}
+        aria-invalid={message !== ""}
+        aria-describedby={message ? "dataset-file-problem" : undefined}
+      />
+    </div>
+  );
+}
+
 type DatasetIntakeProps = {
   testCaseId: string;
   limits: DatasetLimits | undefined;
@@ -174,10 +198,7 @@ function DatasetIntake({
           <h2 id="dataset-picker-heading">加入測試資料</h2>
           <p>每次選擇一個檔案；平台會在送出前先檢查目前可用的數量與容量。</p>
         </div>
-        <div className="field">
-          <label htmlFor="dataset-file">選擇檔案</label>
-          <input id="dataset-file" type="file" ref={fileInput} />
-        </div>
+        <DatasetFileField inputRef={fileInput} message={message} onPick={() => setMessage("")} />
         {children}
         {readUnavailable && (
           <p id="upload-read-why" role="status" className="note">
@@ -234,7 +255,11 @@ function DatasetIntake({
           {upload.isPending ? "上傳中…" : "上傳"}
         </button>
       </section>
-      {message && <p role="alert">{message}</p>}
+      {message && (
+        <p id="dataset-file-problem" role="alert">
+          {message}
+        </p>
+      )}
       <UploadFailure
         error={failedUpload.error}
         fileName={failedUpload.fileName}

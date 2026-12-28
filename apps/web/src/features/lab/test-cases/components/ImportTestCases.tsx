@@ -65,10 +65,12 @@ export function ImportTestCases({ skillId }: { skillId: string }) {
           accept=".jsonl,.csv"
           disabled={importing}
           onChange={(e) => void read(e.target.files?.[0])}
+          aria-invalid={problems.length > 0}
+          aria-describedby={problems.length > 0 ? "import-test-cases-problems" : undefined}
         />
       </p>
       {problems.length > 0 && (
-        <div role="alert">
+        <div role="alert" id="import-test-cases-problems">
           <p>這些列沒有讀進來：</p>
           <ul>
             {problems.map((p) => (

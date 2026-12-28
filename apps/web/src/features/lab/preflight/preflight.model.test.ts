@@ -35,3 +35,10 @@ test("a run start the platform refused because dispatch is halted is known not t
   expect(isRunStartUnknown(halted)).toBe(false);
   expect(isRunStartUnknown(new ApiError(503, "service unavailable"))).toBe(true);
 });
+
+test.each([
+  ["English", "invalid run request", "這次試跑沒有開始。下方摘要已重新讀取,請確認之後再試。"],
+  ["Chinese", "版本已下架。", "這次試跑沒有開始：版本已下架。"],
+])("a 422 refusal in %s", (_name, reason, sentence) => {
+  expect(startFailureSentence(new ApiError(422, reason))).toBe(sentence);
+});

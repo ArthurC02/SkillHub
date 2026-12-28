@@ -4,7 +4,7 @@ import {
   apiFetch,
   isTransientReadFailure,
   isUnusableRecordRequest,
-  serverReason,
+  userFacingReason,
 } from "./client";
 
 afterEach(() => {
@@ -91,19 +91,19 @@ test("apiFetch falls back to statusText when the body is not JSON", async () => 
 });
 
 test.each([
-  ["a 400 with a reason", new ApiError(400, "x", { error: "名稱不能空白" }), "名稱不能空白"],
-  ["a 499 with a reason", new ApiError(499, "x", { error: "請求已取消" }), "請求已取消"],
-  ["a 413 with a reason", new ApiError(413, "x", { error: "超過上限" }), "超過上限"],
+  ["a Chinese sentence", new ApiError(400, "名稱不能空白"), "名稱不能空白"],
   [
-    "a 401, which belongs to sign-in",
-    new ApiError(401, "x", { error: "not authenticated" }),
-    undefined,
+    "Chinese that goes on in English",
+    new ApiError(409, "名稱重複：duplicate key"),
+    "名稱重複：duplicate key",
   ],
-  ["a 399", new ApiError(399, "x", { error: "不是錯誤" }), undefined],
-  ["a 500", new ApiError(500, "x", { error: "資料庫連線中斷" }), undefined],
-  ["a 400 whose body names no reason", new ApiError(400, "Bad Request", {}), undefined],
-  ["a 400 with an empty reason", new ApiError(400, "Bad Request", { error: "" }), undefined],
+  ["a Chinese 503", new ApiError(503, "服務暫停中"), "服務暫停中"],
+  ["English text", new ApiError(400, "invalid request body"), undefined],
+  ["an empty string", new ApiError(400, ""), undefined],
+  ["a missing message", new ApiError(400, undefined as unknown as string), undefined],
+  ["a 401, which belongs to sign-in", new ApiError(401, "請先登入"), undefined],
   ["something that is not an API error", new Error("名稱不能空白"), undefined],
-])("serverReason of %s", (_, error, want) => {
-  expect(serverReason(error)).toBe(want);
+  ["no error", undefined, undefined],
+])("userFacingReason of %s", (_, error, want) => {
+  expect(userFacingReason(error)).toBe(want);
 });

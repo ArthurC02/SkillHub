@@ -254,6 +254,7 @@ test("O11Y-004 the policy event table keeps its accessible columns in mobile car
       },
     ],
     note: "Event data is retained for this deployment.",
+    kept: [],
     feedback: {
       what: "Feedback data",
       collected: [],

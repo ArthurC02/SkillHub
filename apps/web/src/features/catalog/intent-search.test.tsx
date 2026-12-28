@@ -142,3 +142,35 @@ for (const correction of ["{", "7", "true", "[]", "{}", "null"]) {
     expect(requests.map((request) => request.method)).toEqual(["GET"]);
   });
 }
+
+test("a refused correction marks only the offending field with the alert sentence until corrected", async () => {
+  const page = app();
+  stubIntentSearch(page);
+  await page.goto("/?q=原本的請求");
+  await page.getByRole("button", { name: "修正搜尋理解", exact: true }).click();
+  const output = page.getByLabel("輸出", { exact: true });
+  const keywords = page.locator(".intent-interpretation textarea");
+  const apply = page.getByRole("button", { name: "套用修正並搜尋" });
+
+  await output.fill("字".repeat(2001));
+  await expect(output).toHaveAttribute("aria-invalid", "false");
+  await apply.click();
+  await expect(output).toHaveAttribute("aria-invalid", "true");
+  await expect(output).toHaveAccessibleDescription(
+    "意圖必須包含五欄，每欄最多 2000 字；未提及的欄位請留白。",
+  );
+  await expect(page.getByLabel("輸入", { exact: true })).toHaveAttribute("aria-invalid", "false");
+  await expect(keywords).toHaveAttribute("aria-invalid", "false");
+  await output.fill("字".repeat(2000));
+  await expect(output).toHaveAttribute("aria-invalid", "false");
+  expect(output.attribute("aria-describedby")).toBeNull();
+
+  await output.fill("摘要");
+  await keywords.fill("1\n2\n3\n4\n5\n6\n7\n8\n9");
+  await apply.click();
+  await expect(keywords).toHaveAttribute("aria-invalid", "true");
+  await expect(keywords).toHaveAccessibleDescription("關鍵詞最多 8 組，每組最多 128 字。");
+  await keywords.fill("1\n2\n3\n4\n5\n6\n7\n8");
+  await expect(keywords).toHaveAttribute("aria-invalid", "false");
+  expect(keywords.attribute("aria-describedby")).toBeNull();
+});

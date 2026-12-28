@@ -32,11 +32,22 @@ test("an operation-specific uncertain result keeps its own recovery wording", ()
 test("an explicit refusal retains its known reason", () => {
   const markup = renderToStaticMarkup(
     <MutationError
-      error={new ApiError(400, "invalid", { error: "名稱不能空白" })}
+      error={new ApiError(400, "名稱不能空白")}
       what="測試題"
       fallback="儲存沒有成功，可以再試一次。"
     />,
   );
   expect(markup).toContain("名稱不能空白");
   expect(markup).not.toContain("結果尚未確認");
+});
+
+test("an English refusal is replaced by the operation's own sentence", () => {
+  const markup = renderToStaticMarkup(
+    <MutationError
+      error={new ApiError(400, "invalid request body")}
+      what="測試題"
+      fallback="儲存沒有成功，可以再試一次。"
+    />,
+  );
+  expect(markup).toContain('<p role="alert">儲存沒有成功，可以再試一次。</p>');
 });

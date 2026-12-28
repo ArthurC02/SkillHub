@@ -166,3 +166,17 @@ test("the import section is absent until the list is narrowed to one skill", asy
   );
   expect(page.getByLabel("要匯入的檔案", { exact: true }).count()).toBe(0);
 });
+
+test("unreadable content marks the file field with the problems until a good file replaces it", async () => {
+  const page = app();
+  await page.goto(`/lab/test-cases?skill=${SKILL}&version=${VERSION}`);
+  await pick(page, "cases.jsonl", "not json");
+  const input = page.getByLabel("要匯入的檔案", { exact: true });
+  await page.eventually(() => expect(input.attribute("aria-invalid")).toBe("true"));
+  const problems = page.locator("#import-test-cases-problems").text();
+  expect(problems).toContain("第 1 列");
+  await expect(input).toHaveAccessibleDescription(problems);
+  await pick(page, "cases.jsonl", JSON.stringify({ query: "外幣發票" }));
+  await page.eventually(() => expect(input.attribute("aria-invalid")).toBe("false"));
+  expect(input.attribute("aria-describedby")).toBeNull();
+});

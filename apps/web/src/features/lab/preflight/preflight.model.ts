@@ -1,6 +1,11 @@
 import { unauthenticated } from "../../../shared/ui/LoginRequired.model";
 import { bytes } from "../../../shared/format";
-import { ApiError, isNotFound, SessionNotReadyError } from "../../../core/api/client";
+import {
+  ApiError,
+  isNotFound,
+  SessionNotReadyError,
+  userFacingReason,
+} from "../../../core/api/client";
 import {
   RunNotStartedError,
   isRunStartUnknown,
@@ -83,8 +88,9 @@ export function startFailureSentence(err: unknown): string {
   if (isRunStartUnknown(err))
     return "無法確認試跑是否已開始。請先查看試跑紀錄，再決定是否重新送出；再次送出可能建立另一筆試跑並使用額度。";
   if (err instanceof ApiError && err.status === 422) {
-    return err.message
-      ? `這次試跑沒有開始：${err.message}`
+    const reason = userFacingReason(err);
+    return reason
+      ? `這次試跑沒有開始：${reason}`
       : "這次試跑沒有開始。下方摘要已重新讀取,請確認之後再試。";
   }
   if (err instanceof ApiError && err.status === 403) {

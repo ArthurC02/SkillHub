@@ -615,6 +615,13 @@ export const LIMITS = {
 export const RETENTION_POLICY = {
   collecting: true,
   retention_days: 180,
+  kept: [
+    { class: "dataset", retention_days: 90 },
+    { class: "run_output", retention_days: 91 },
+    { class: "download_package", retention_days: 30 },
+    { class: "trace", retention_days: 92 },
+    { class: "audit_event", retention_days: null },
+  ],
   feedback: {
     what: "由已登入的參與者在 POST /feedback 送出的回報（BETA-003/004/005）",
     collected: ["kind", "message", "page_path", "run_id", "build_id", "workspace_id", "user_id"],

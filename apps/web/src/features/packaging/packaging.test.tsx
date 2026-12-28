@@ -1283,3 +1283,13 @@ test.each([
     expect(row.textContent).not.toContain("到期時間");
   },
 );
+
+test("an English 422 body is replaced by the page's own sentence", async () => {
+  stubBuild(ME, () => json({ error: "version has been taken down" }, 422));
+  await render(<Packaging />, () => text().includes("這些設定可以打包"));
+
+  await act(async () => button("建立下載套件")?.click());
+  await waitFor(() => text().includes("套件沒有建立成功，可以再按一次。"));
+
+  expect(text()).not.toContain("taken down");
+});

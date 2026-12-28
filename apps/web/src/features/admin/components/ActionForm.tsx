@@ -17,6 +17,10 @@ function whyBlocked(
   return tooLong ?? blockedReason ?? `「${submitLabel}」要等上面的欄位都填好。`;
 }
 
+function noteRefusal(tooLong: string | null, reasonId: string) {
+  return { "aria-invalid": tooLong !== null, "aria-describedby": tooLong ? reasonId : undefined };
+}
+
 function ActionFeedback({
   feedback,
   done,
@@ -107,6 +111,7 @@ export function ActionForm({
             setSubmitted(null);
           }}
           readOnly={readOnlyNote}
+          {...noteRefusal(tooLong, `${id}-why`)}
         />
       </div>
       {confirmationScope ? (

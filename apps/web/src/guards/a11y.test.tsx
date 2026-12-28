@@ -122,6 +122,19 @@ function checkDisabledReasonsExplained(where: string) {
   }
 }
 
+function checkInvalidFieldsSayWhy(where: string) {
+  for (const field of container.querySelectorAll('[aria-invalid="true"]')) {
+    const ids = field.getAttribute("aria-describedby")?.split(/\s+/) ?? [];
+    expect(
+      ids
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join("")
+        .trim(),
+      `${where}: #${field.id} is aria-invalid and no sentence says why (NFR-007)`,
+    ).not.toBe("");
+  }
+}
+
 function checkBadgesHaveText(where: string) {
   for (const badge of container.querySelectorAll(".badge")) {
     expect(
@@ -270,6 +283,7 @@ async function scan(where: string) {
   checkDetailsHaveSummary(where);
   checkNoPositiveTabindex(where);
   checkDisabledReasonsExplained(where);
+  checkInvalidFieldsSayWhy(where);
   checkBadgesHaveText(where);
   checkTips(where);
   checkIconsAreLabeled(where);

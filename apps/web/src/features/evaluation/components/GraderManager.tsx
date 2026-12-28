@@ -8,6 +8,7 @@ import {
   SessionNotReadyError,
   isTransientReadFailure,
   isWriteResultUnknown,
+  userFacingReason,
 } from "../../../core/api/client";
 import { Loading } from "../../../shared/ui/Loading";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
@@ -44,9 +45,9 @@ function WriteError({ error, unconfirmed }: { error: unknown; unconfirmed?: Unco
             </>
           ) : (
             <p>
-              {failure instanceof ApiError && [400, 409].includes(failure.status)
-                ? failure.message
-                : "這次儲存被拒絕。草稿仍保留，請重新讀取評分器後再試。"}
+              {(failure instanceof ApiError && [400, 409].includes(failure.status)
+                ? userFacingReason(failure)
+                : undefined) ?? "這次儲存被拒絕。草稿仍保留，請重新讀取評分器後再試。"}
             </p>
           )}
         </div>

@@ -477,13 +477,13 @@ test("SEC-002 gate B: an exhausted allowance is not reported as a permission cha
   const platform = stubPlatform();
   await renderLab();
   platform.refuseWith(
-    "5 runs a day is the limit; it resets 24 hours after your earliest run today",
+    "這個 Workspace 的免費試跑額度已經用完了。每天上限 5 次，從今天最早那一次算起 24 小時後恢復。",
   );
 
   await clickConfirm();
 
   await waitFor(() => text().includes("這次試跑沒有開始"));
-  expect(container.textContent).toContain("resets 24 hours after");
+  expect(container.textContent).toContain("24 小時後恢復");
   expect(container.textContent).not.toContain("權限內容已變更");
 });
 

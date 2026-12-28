@@ -1,3 +1,4 @@
+import { act } from "react";
 import { expect, test } from "vitest";
 import { renderedApp } from "../../../testing/app";
 import { TEST_CASE, VERSION } from "../../../testing/fixtures/platform";
@@ -126,3 +127,26 @@ for (const owner of ["rules", "usage"]) {
     });
   }
 }
+
+test("a refused dataset file marks the file field with the refusal until another file is chosen", async () => {
+  const page = app();
+  page.route("**/test-cases/limits", () => ({ json: { ...limits, max_file_bytes: 500 } }));
+  await page.goto(`/lab/test-cases/${TEST_CASE}/datasets?version=${VERSION}`);
+  const input = page.locator("#dataset-file");
+  const upload = page.getByRole("button", { name: "上傳", exact: true });
+  await expect(upload).toBeEnabled();
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  await upload.click();
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(input).toHaveAccessibleDescription("請先選擇一個檔案。");
+  chooseCsv(input, "rows.csv", "x".repeat(501));
+  await act(async () => {
+    input.element().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  expect(input.attribute("aria-describedby")).toBeNull();
+  await upload.click();
+  await expect(input).toHaveAccessibleDescription(
+    "rows.csv 是 501 B，超過單一檔案上限 500 B，沒有送出。",
+  );
+});

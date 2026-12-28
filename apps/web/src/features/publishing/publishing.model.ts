@@ -122,8 +122,9 @@ export function acquisitionFailureSentence(error: unknown, fallback: string): st
 export function actionFailureSentence(error: unknown, fallback: string): string {
   const sentence = refusalSentence(error);
   if (sentence) return sentence;
-  if (error instanceof ApiError && SERVER_WORDED_STATUSES.has(error.status) && error.message) {
-    return error.message;
-  }
-  return fallback;
+  const serverWords =
+    error instanceof ApiError && SERVER_WORDED_STATUSES.has(error.status)
+      ? userFacingReason(error)
+      : undefined;
+  return serverWords ?? fallback;
 }

@@ -40,6 +40,42 @@ function resultSentence(credits: number | undefined, defaultCredits: number) {
     : `已改為 ${points(credits)}，新建立的試跑就照這個上限。`;
 }
 
+type CreditsFieldProps = {
+  setting: Budget;
+  value: string;
+  valid: boolean;
+  onChange: (value: string) => void;
+  readOnly: boolean;
+};
+
+function CreditsField({ setting, value, valid, onChange, readOnly }: CreditsFieldProps) {
+  const refused = value.trim() !== "" && !valid;
+  return (
+    <div className="field">
+      <label htmlFor="admin-settings-run-budget-value">
+        點數（{setting.min_credits}–{setting.max_credits}）
+      </label>
+      <input
+        id="admin-settings-run-budget-value"
+        type="number"
+        min={setting.min_credits}
+        max={setting.max_credits}
+        step={1}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        readOnly={readOnly}
+        aria-invalid={refused}
+        aria-describedby={refused ? "admin-settings-run-budget-problem" : undefined}
+      />
+      {refused && (
+        <p id="admin-settings-run-budget-problem" className="note">
+          要填 {setting.min_credits} 到 {setting.max_credits} 之間的整數點數。
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function RunModelBudget({ setting, readable, refreshing }: RunModelBudgetProps) {
   const set = useRunModelBudget();
   const draft = useSettingDraft(setting.credits, set.isSuccess);
@@ -81,21 +117,13 @@ export function RunModelBudget({ setting, readable, refreshing }: RunModelBudget
               contextKey={value}
               onSubmit={(note) => valid && set.mutate({ credits, note })}
             >
-              <div className="field">
-                <label htmlFor="admin-settings-run-budget-value">
-                  點數（{setting.min_credits}–{setting.max_credits}）
-                </label>
-                <input
-                  id="admin-settings-run-budget-value"
-                  type="number"
-                  min={setting.min_credits}
-                  max={setting.max_credits}
-                  step={1}
-                  value={value}
-                  onChange={(event) => draft.update(event.target.value)}
-                  readOnly={set.isPending}
-                />
-              </div>
+              <CreditsField
+                setting={setting}
+                value={value}
+                valid={valid}
+                onChange={draft.update}
+                readOnly={set.isPending}
+              />
             </ActionForm>
             {setting.reason && (
               <ActionForm

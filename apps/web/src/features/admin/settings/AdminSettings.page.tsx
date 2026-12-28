@@ -123,6 +123,7 @@ function ContinuationRounds({
     Number.isInteger(rounds) &&
     rounds >= setting.min &&
     rounds <= setting.max;
+  const refused = editableValue.trim() !== "" && !valid;
   return (
     <section
       className="admin-settings-policy"
@@ -182,7 +183,14 @@ function ContinuationRounds({
                     set.reset();
                   }}
                   readOnly={set.isPending}
+                  aria-invalid={refused}
+                  aria-describedby={refused ? "admin-settings-rounds-problem" : undefined}
                 />
+                {refused && (
+                  <p id="admin-settings-rounds-problem" className="note">
+                    要填 {setting.min} 到 {setting.max} 之間的整數輪數。
+                  </p>
+                )}
               </div>
             </ActionForm>
           </details>

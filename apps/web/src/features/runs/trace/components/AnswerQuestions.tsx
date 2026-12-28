@@ -8,7 +8,7 @@ import {
 } from "../../runs.service";
 import type { TraceSummary } from "../../trace.service";
 import { ContinuationFailure } from "./ContinuationFailure";
-import { runeCount } from "../../../../shared/textLength.model";
+import { runeCount, textLengthReason } from "../../../../shared/textLength.model";
 import { focusAndCenter } from "../../../../shared/ui/focusAndCenter";
 
 function ContinuationNote({ room }: { room?: ContinuationRoom }) {
@@ -27,6 +27,56 @@ function ContinuationNote({ room }: { room?: ContinuationRoom }) {
       送出回答會開始一次新的試跑，和一般試跑一樣計入試跑次數並扣 Credit。
       {room ? `這段對話還能再回答 ${room.rounds_left} 輪。` : ""}
     </p>
+  );
+}
+
+function QuestionField({
+  item,
+  inputId,
+  answer,
+  pending,
+  onAnswer,
+}: {
+  item: NonNullable<TraceSummary["questions"]>[number];
+  inputId: string;
+  answer: string;
+  pending: boolean;
+  onAnswer: (value: string) => void;
+}) {
+  const problem = textLengthReason(answer.trim(), "回答", ContinueRunBodyAnswersItemMaxLength);
+  return (
+    <fieldset>
+      <legend>{item.question}</legend>
+      <p className="note">{item.why}</p>
+      {item.options?.map((option) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name={inputId}
+            checked={answer === option}
+            onChange={() => onAnswer(option)}
+            disabled={pending}
+          />{" "}
+          {option}
+        </label>
+      ))}
+      <div className="field">
+        <label htmlFor={inputId}>你的回答</label>
+        <textarea
+          id={inputId}
+          value={answer}
+          onChange={(event) => onAnswer(event.target.value)}
+          readOnly={pending}
+          aria-invalid={problem !== null}
+          aria-describedby={problem ? `${inputId}-problem` : undefined}
+        />
+        {problem && (
+          <p id={`${inputId}-problem`} className="note">
+            {problem}
+          </p>
+        )}
+      </div>
+    </fieldset>
   );
 }
 
@@ -75,36 +125,16 @@ export function AnswerQuestions({
             });
           }}
         >
-          {questions.map((item, index) => {
-            const inputId = `answer-${runId}-${index}`;
-            return (
-              <fieldset key={index}>
-                <legend>{item.question}</legend>
-                <p className="note">{item.why}</p>
-                {item.options?.map((option) => (
-                  <label key={option}>
-                    <input
-                      type="radio"
-                      name={inputId}
-                      checked={answers[index] === option}
-                      onChange={() => setAnswer(index, option)}
-                      disabled={continuation.isPending}
-                    />{" "}
-                    {option}
-                  </label>
-                ))}
-                <div className="field">
-                  <label htmlFor={inputId}>你的回答</label>
-                  <textarea
-                    id={inputId}
-                    value={answers[index]}
-                    onChange={(event) => setAnswer(index, event.target.value)}
-                    readOnly={continuation.isPending}
-                  />
-                </div>
-              </fieldset>
-            );
-          })}
+          {questions.map((item, index) => (
+            <QuestionField
+              key={index}
+              item={item}
+              inputId={`answer-${runId}-${index}`}
+              answer={answers[index]}
+              pending={continuation.isPending}
+              onAnswer={(value) => setAnswer(index, value)}
+            />
+          ))}
           <button
             type="submit"
             disabled={blocked || continuation.isPending}

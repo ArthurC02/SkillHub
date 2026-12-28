@@ -50,7 +50,7 @@ async function openIntent(page: App, amount: number, state: IntentState) {
       entries.unshift({
         kind: intent.amount_credits > 0 ? "grant" : "adjustment",
         delta_credits: intent.amount_credits,
-        ref_type: "operator_grant",
+        ref_type: null,
         estimated: false,
         created_at: "2026-10-16T00:00:00Z",
       });

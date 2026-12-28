@@ -395,11 +395,13 @@ export function ReferencesCard({
 export function DuplicatesCard({
   duplicates,
   contentHash,
+  adoptLocked,
   locked,
   perform,
 }: {
   duplicates: CreationReference[];
   contentHash: string | undefined;
+  adoptLocked: boolean;
   locked: boolean;
   perform: Perform;
 }) {
@@ -414,7 +416,7 @@ export function DuplicatesCard({
         items={duplicates}
         adoptable
         showStatus={false}
-        locked={locked}
+        locked={adoptLocked}
         onAdopt={(skillID) => void perform("adopt_reference", { reference_skill_ids: [skillID] })}
       />
       <div className="card-actions">

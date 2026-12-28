@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+
 export function RouteError() {
   return (
     <>
@@ -9,6 +11,9 @@ export function RouteError() {
       <button aria-describedby="route-reload-consequence" onClick={() => window.location.reload()}>
         重新載入頁面
       </button>
+      <p>
+        <Link to="/">回目錄</Link>
+      </p>
     </>
   );
 }

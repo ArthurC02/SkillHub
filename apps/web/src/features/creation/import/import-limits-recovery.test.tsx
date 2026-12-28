@@ -181,3 +181,30 @@ test("an offline return withholds cached import limits until the paused read res
     await page.setOffline(false);
   }
 });
+
+test("a refused URL or zip marks its field with the refusal until it is acceptable", async () => {
+  const page = app();
+  page.route("**/skills/import/limits", () => ({
+    json: { ...IMPORT_LIMITS, allowed_hosts: ["github.com"], max_zip_bytes: 4 },
+  }));
+  await page.goto("/workspace/import");
+  const url = page.getByRole("textbox", { name: "URL", exact: true });
+  await expect(page.getByText(/來源限 github\.com/)).toHaveCount(1);
+  await url.fill("https://gist.github.com/a/b");
+  await expect(url).toHaveAttribute("aria-invalid", "true");
+  await expect(url).toHaveAccessibleDescription(
+    "gist.github.com 不在允許的來源（github.com）裡，沒有送出。",
+  );
+  await url.fill(draft);
+  await expect(url).toHaveAttribute("aria-invalid", "false");
+  expect(url.attribute("aria-describedby")).toBeNull();
+
+  await page.getByRole("radio", { name: "上傳 zip", exact: true }).check();
+  const file = page.locator("#skill-import-file");
+  await chooseZipWithoutNativeValidation(page, "big.zip", "12345");
+  await expect(file).toHaveAttribute("aria-invalid", "true");
+  await expect(file).toHaveAccessibleDescription("big.zip 是 5 B，超過 zip 上限 4 B，沒有送出。");
+  await chooseZipWithoutNativeValidation(page, "ok.zip", "1234");
+  await expect(file).toHaveAttribute("aria-invalid", "false");
+  expect(file.attribute("aria-describedby")).toBeNull();
+});

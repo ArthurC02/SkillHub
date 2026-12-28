@@ -99,7 +99,8 @@ export function SessionFeed({
         <DuplicatesCard
           duplicates={p.duplicates}
           contentHash={p.draft?.content_hash}
-          locked={decisionsLocked}
+          adoptLocked={decisionsLocked}
+          locked={locked}
           perform={perform}
         />
       )}

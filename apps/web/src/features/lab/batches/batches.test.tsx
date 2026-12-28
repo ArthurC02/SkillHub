@@ -353,3 +353,21 @@ test("a batch to re-run that cannot be read says so and leaves an empty form usa
   );
   expect(page.search()).toBe("");
 });
+
+test("a trial count outside 1 to 10 marks the field with its reason until corrected", async () => {
+  const page = app();
+  await page.goto(NEW_BATCH);
+  const trials = page.getByLabel("每題跑幾次");
+  for (const [value, invalid] of [
+    ["0", true],
+    ["1", false],
+    ["11", true],
+    ["10", false],
+    ["", false],
+  ] as const) {
+    await trials.fill(value);
+    await page.eventually(() => expect(trials.attribute("aria-invalid")).toBe(String(invalid)));
+    if (invalid) await expect(trials).toHaveAccessibleDescription("每題要跑 1 到 10 次。");
+    else expect(trials.attribute("aria-describedby")).toBeNull();
+  }
+});
