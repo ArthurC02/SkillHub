@@ -13,6 +13,7 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/audit"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution/halt"
 )
 
 func (s *Service) captureWorkloadOutput(ctx context.Context, attempt gen.RunAttempt, output string) error {
@@ -190,6 +191,9 @@ func writeProviderAssigned(ctx context.Context, w runTx, r *Run, event ProviderA
 
 func writeAttemptStarted(ctx context.Context, w runTx, r *Run, i int, event AttemptStarted) error {
 	started := r.attempts[len(r.attempts)-1]
+	if err := halt.AdmitAttempt(ctx, w.q, started.Provider); err != nil {
+		return err
+	}
 	attempt, err := w.q.CreateRunAttempt(ctx, gen.CreateRunAttemptParams{
 		RunID: started.RunID, WorkspaceID: started.WorkspaceID, AttemptNumber: started.AttemptNumber,
 		Provider: started.Provider, ObjectGrantsState: started.ObjectGrantsState,

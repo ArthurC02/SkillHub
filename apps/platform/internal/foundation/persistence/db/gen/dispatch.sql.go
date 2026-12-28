@@ -13,12 +13,17 @@ import (
 
 const getActiveDispatchHalt = `-- name: GetActiveDispatchHalt :one
 SELECT id, provider, source, reason, declared_by, declared_at, clear_rounds, lifted_at, lifted_by, lift_reason, last_clear_round_at FROM dispatch_halts
-WHERE provider = $1 AND lifted_at IS NULL
+WHERE provider = $1 AND lifted_at IS NULL AND (source = 'maintenance') = $2::bool
 FOR UPDATE
 `
 
-func (q *Queries) GetActiveDispatchHalt(ctx context.Context, provider string) (DispatchHalt, error) {
-	row := q.db.QueryRow(ctx, getActiveDispatchHalt, provider)
+type GetActiveDispatchHaltParams struct {
+	Provider    string
+	Maintenance bool
+}
+
+func (q *Queries) GetActiveDispatchHalt(ctx context.Context, arg GetActiveDispatchHaltParams) (DispatchHalt, error) {
+	row := q.db.QueryRow(ctx, getActiveDispatchHalt, arg.Provider, arg.Maintenance)
 	var i DispatchHalt
 	err := row.Scan(
 		&i.ID,
@@ -33,6 +38,27 @@ func (q *Queries) GetActiveDispatchHalt(ctx context.Context, provider string) (D
 		&i.LiftReason,
 		&i.LastClearRoundAt,
 	)
+	return i, err
+}
+
+const getProviderOpenWork = `-- name: GetProviderOpenWork :one
+SELECT
+    (SELECT count(*) FROM run_attempts a WHERE a.provider = $1 AND a.finished_at IS NULL)::int AS open_attempts,
+    (SELECT count(DISTINCT r.id) FROM runs r
+     JOIN run_attempts a ON a.run_id = r.id AND a.workspace_id = r.workspace_id
+     WHERE a.provider = $1 AND a.provider_run_id IS NOT NULL
+       AND r.cleanup_status <> 'cleaned')::int AS uncleaned_runs
+`
+
+type GetProviderOpenWorkRow struct {
+	OpenAttempts  int32
+	UncleanedRuns int32
+}
+
+func (q *Queries) GetProviderOpenWork(ctx context.Context, provider string) (GetProviderOpenWorkRow, error) {
+	row := q.db.QueryRow(ctx, getProviderOpenWork, provider)
+	var i GetProviderOpenWorkRow
+	err := row.Scan(&i.OpenAttempts, &i.UncleanedRuns)
 	return i, err
 }
 
@@ -71,6 +97,20 @@ func (q *Queries) InsertDispatchHalt(ctx context.Context, arg InsertDispatchHalt
 		&i.LastClearRoundAt,
 	)
 	return i, err
+}
+
+const isProviderUnderMaintenance = `-- name: IsProviderUnderMaintenance :one
+SELECT EXISTS (
+    SELECT 1 FROM dispatch_halts
+    WHERE provider = $1 AND source = 'maintenance' AND lifted_at IS NULL
+)
+`
+
+func (q *Queries) IsProviderUnderMaintenance(ctx context.Context, provider string) (bool, error) {
+	row := q.db.QueryRow(ctx, isProviderUnderMaintenance, provider)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const liftDispatchHalt = `-- name: LiftDispatchHalt :one
@@ -200,6 +240,15 @@ SELECT pg_advisory_xact_lock(hashtextextended('dispatch-halt:' || $1::text, 0))
 
 func (q *Queries) LockDispatchHaltTarget(ctx context.Context, provider string) error {
 	_, err := q.db.Exec(ctx, lockDispatchHaltTarget, provider)
+	return err
+}
+
+const lockDispatchHaltTargetShared = `-- name: LockDispatchHaltTargetShared :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('dispatch-halt:' || $1::text, 0))
+`
+
+func (q *Queries) LockDispatchHaltTargetShared(ctx context.Context, provider string) error {
+	_, err := q.db.Exec(ctx, lockDispatchHaltTargetShared, provider)
 	return err
 }
 

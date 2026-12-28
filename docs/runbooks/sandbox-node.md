@@ -42,6 +42,12 @@ render 從那個 commit 的 Runtime Image Dockerfile 讀 `IMAGE_VERSION` 與 Age
 
 ## 3. 放 token，啟動
 
+`sandboxd` 在 `runsc` 節點上以 `gh attestation verify` 驗 Runtime Image，PATH 上沒有 `gh` 就不啟動；bootstrap 裝固定版本並核對雜湊（`infra/deploy/sandbox/bin/install-gh`）。
+
+豁免清單是 [`vulnerability-exemptions.json`](../../infra/deploy/sandbox/vulnerability-exemptions.json)，隨 checkout 到節點。不可修的 Critical／High 沒有逐項列在裡面時，每個新 Run 都回 503。新增或續列要產品負責人批准並走 commit，`first_exempted_at` 填首次豁免日、重掃不改；節點不就地編輯，換新節點生效。格式與放行條件見 [sandbox README](../../apps/sandbox/README.md) 的〈映像准入〉。
+
+要改用事先下載的 bundle：把 `sha256-<digest>.jsonl` 放進一個目錄，在 `/etc/skillhub/sandboxd.env` 設 `SKILLHUB_SANDBOX_ATTESTATION_BUNDLES` 指向它。
+
 在自己的電腦產生 token，同一個值要放兩處（節點與控制平面 §5）：
 
 ```bash
@@ -58,6 +64,8 @@ sudo systemctl start skillhub-serving
 ```
 
 `skillhub-serving` 先啟動 `sandboxd`，等它以 token 回答 `/capability` 且隔離強度是 `strong`，才把 `node.json` 改成 `serving`。`sandboxd` 每次啟動前的檢查任一不過就不啟動：token 檔不是 600 或短於 32 字元、映像沒有釘 digest、egress 准入清單不存在、`skillhub` nftables 表沒有載入、bridge 流量沒有經過 netfilter、連線記錄不帶位元組數（`nf_conntrack_acct` 不是 1）、dockerd 沒有註冊 `runsc`。寫出口記錄的 `skillhub-egress-flows`（放行的連線）與 `skillhub-egress-drops`（被擋的封包）任一個沒在跑，`sandboxd` 都不啟動；兩者都把觀察到的東西轉成[出口記錄契約](../../contracts/events/egress-record.schema.json)的格式才寫進 journal，查法見[控制平面 runbook](control-plane.md) §7。原因在 `journalctl -u skillhub-sandboxd`。
+
+新 Run 一直回 503 且 journal 有 `runtime image not admitted` 時，該行的 `error` 說明缺哪一項：驗簽、掃描到期或豁免。掃描到期由 `runtime-image` workflow 的 `rescan` 補；已接受的 Run 不受影響。
 
 驗：`systemctl is-active skillhub-sandboxd` 是 `active`；`sudo cat /etc/skillhub/node.json` 的 `build_phase` 是 `serving`。
 
@@ -91,14 +99,14 @@ sudo systemctl start skillhub-serving
 
 節點不升級、不修，到期或有下列事件就換一台新的：`gvisor-baseline.txt` 變了、允許清單變了、有逃逸疑慮、清理連續失敗。
 
-**目前缺少安全的 maintenance／drain 操作，不能把移除 Provider 當成停止新派送。** 控制平面以設定中的 Provider 名稱解析既有 attempt；先拿掉舊節點並重啟，會使輪詢失敗，也讓清理找不到拆除端點。舊 Run 與資源清完前，保留原名稱、端點與 token，不把同名 Provider 改指另一台主機。
+**不能把移除 Provider 當成停止新派送。** 控制平面以設定中的 Provider 名稱解析既有 attempt；先拿掉舊節點並重啟，會使輪詢失敗，也讓清理找不到拆除端點。舊 Run 與資源清完前，保留原名稱、端點與 token，不把同名 Provider 改指另一台主機。
 
-例行換新需要以下順序與證據；其中 maintenance 屏障及撤下判定尚未實作，待審查的行為見[節點維護提案](../domain-memory/changes/sandbox-node-drain/draft-pr.md)。目前不能依此段宣稱已有可執行的滾動換新自動化。
+例行換新依以下順序做。停派送與撤下判定在後台的派送頁；建新機、撤舊機仍是人的動作，沒有自動化。
 
 1. 照 §1～§4 建立並驗收新節點，依 §5 以另一個 Provider 名稱接入，保留舊節點路由。新舊並存須符合部署授權及預算。
-2. 先有可確認、跨 Worker 生效的舊節點停派送屏障，才開始等待既有 attempt 收尾。現有 `/admin/dispatch/halt` 宣告的是 P1，會同時保留現場、阻擋清理；`orphan_threshold` 又會自動解除，兩者不能替代例行 maintenance。
-3. 確認無未結束或建立中的 attempt、相關 Run 已完成資源清理，並核對節點上**包含停止容器**的受管資源清單、模型金鑰及物件授權。`sudo docker ps -a --filter label=skillhub.sandbox.managed` 只能協助查看容器，不能單獨證明已 drain；讀取失敗或資料不完整都不是空集合。資源已清但價格仍待補報時，既有延後查費不依賴舊節點端點，不必只為價格保留主機。
-4. 停派送屏障仍有效且資源已清，才停止舊節點 `skillhub-sandboxd`；在控制平面確認該節點的必要記錄已送達並保存。最後三行 journal 或一筆停止訊息不足以證明記錄完整送達。
-5. 再從 `SKILLHUB_SANDBOX_PROVIDERS` 移除舊節點及其 token，確認設定生效與目標主機身分後，由具授權的部署負責人撤下該主機。尚有 P1 保留、資源未清或證據未知時不執行撤機。
+2. 在後台派送頁對舊節點「開始維護」（`PUT /admin/dispatch/maintenance/{provider}`，附理由）。回 200 之後沒有任何 Worker 會再派新的嘗試過去；既有的照常執行、取消與清理。不要用 `/admin/dispatch/halt` 代替：它宣告的是 P1，會保留現場、阻擋清理。
+3. 等派送頁說這台已經沒有平台的東西（`retirable: true`）：沒有未結束的嘗試、相關 Run 都清理完成、節點自己回報（含停止容器）沒有剩餘資源、沒有 P1 保留。任何一項讀不到都不算空。資源已清但價格仍待補報時，既有延後查費不依賴舊節點端點，不必只為價格保留主機。
+4. 維護仍有效且第 3 步成立，才停止舊節點 `skillhub-sandboxd`；在控制平面確認該節點的必要記錄已送達並保存。最後三行 journal 或一筆停止訊息不足以證明記錄完整送達。
+5. 再從 `SKILLHUB_SANDBOX_PROVIDERS` 移除舊節點及其 token，確認設定生效後**核對目標主機的身分**（平台只認節點名稱，分不出同名換過主機），由具授權的部署負責人撤下該主機。尚有 P1 保留、資源未清或證據未知時不執行撤機。
 
 有逃逸疑慮時先照 [P1 停派送 runbook](p1-dispatch-halt.md) 停派送並保留現場；調查、證據保存與負責人確認完成前，不用例行換新程序清除或刪掉事故節點。

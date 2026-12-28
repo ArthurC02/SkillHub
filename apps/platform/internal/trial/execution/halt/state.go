@@ -1,6 +1,7 @@
 package halt
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,54 +21,48 @@ type Halt struct {
 }
 
 type State struct {
-	byTarget map[string]gen.DispatchHalt
+	rows []gen.DispatchHalt
 }
 
 func StateOf(rows ...gen.DispatchHalt) State {
-	state := State{byTarget: make(map[string]gen.DispatchHalt, len(rows))}
-	for _, row := range rows {
-		state.byTarget[row.Provider] = row
-	}
-	return state
+	return State{rows: rows}
 }
 
 func failedClosed() State {
 	return StateOf(gen.DispatchHalt{Provider: Pool, Source: string(Incident), Reason: "halt state unreadable"})
 }
 
-func (h State) active(target string) (gen.DispatchHalt, bool) {
-	halt, ok := h.byTarget[target]
-	return halt, ok
+func (h State) stops(target string) bool {
+	return slices.ContainsFunc(h.rows, func(row gen.DispatchHalt) bool { return row.Provider == target })
+}
+
+func (h State) incidentOn(target string) bool {
+	return slices.ContainsFunc(h.rows, func(row gen.DispatchHalt) bool {
+		return row.Provider == target && Source(row.Source) == Incident
+	})
 }
 
 func (h State) Halts() []Halt {
-	halts := make([]Halt, 0, len(h.byTarget))
-	for _, row := range h.byTarget {
+	halts := make([]Halt, 0, len(h.rows))
+	for _, row := range h.rows {
 		halts = append(halts, haltOf(row))
 	}
 	return halts
 }
 
 func (h State) IncidentHeld(provider string) bool {
-	if halt, ok := h.active(Pool); ok && Source(halt.Source) == Incident {
-		return true
-	}
-	if provider == Pool {
-		return false
-	}
-	halt, ok := h.active(provider)
-	return ok && Source(halt.Source) == Incident
+	return h.incidentOn(Pool) || h.incidentOn(provider)
 }
 
 func (h State) DispatchPaused(providers []string) bool {
-	if _, ok := h.active(Pool); ok {
+	if h.stops(Pool) {
 		return true
 	}
 	if len(providers) == 0 {
 		return false
 	}
 	for _, provider := range providers {
-		if _, ok := h.active(provider); !ok {
+		if !h.stops(provider) {
 			return false
 		}
 	}

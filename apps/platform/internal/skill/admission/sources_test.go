@@ -72,17 +72,18 @@ func TestASkillInsideALargerSourceIsComparedByItsOwnFiles(t *testing.T) {
 	cases := []struct {
 		name     string
 		upstream map[string]string
-		want     bool
+		want     sourceProbe
 	}{
-		{"nothing changed", plugin(namedSkillMD("alpha"), namedSkillMD("beta")), false},
-		{"only a sibling skill changed", plugin(namedSkillMD("alpha"), namedSkillMD("beta")+"more\n"), false},
-		{"its own files changed", plugin(namedSkillMD("alpha")+"more\n", namedSkillMD("beta")), true},
+		{"nothing changed", plugin(namedSkillMD("alpha"), namedSkillMD("beta")), sourceUnchanged},
+		{"only a sibling skill changed", plugin(namedSkillMD("alpha"), namedSkillMD("beta")+"more\n"), sourceUnchanged},
+		{"its own files changed", plugin(namedSkillMD("alpha")+"more\n", namedSkillMD("beta")), sourceContentChanged},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := &Service{Fetcher: &servedArchive{data: zipBytes(t, tc.upstream)}}
-			if got := svc.contentDiffers(context.Background(), row, alpha.path); got != tc.want {
-				t.Fatalf("contentDiffers = %v, want %v", got, tc.want)
+			served := &servedArchive{data: zipBytes(t, tc.upstream)}
+			archives := archivesFor(served, []gen.ListSourcesToCheckRow{row})
+			if got := inspectSource(context.Background(), archives, row, alpha.path); got != tc.want {
+				t.Fatalf("inspectSource = %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -627,7 +627,7 @@ func (q *Queries) ListSkillsUnderOperatorHold(ctx context.Context, skillIds []pg
 }
 
 const listSourcesToCheck = `-- name: ListSourcesToCheck :many
-SELECT id, workspace_id, source_url, unavailable_since, content_hash, content_changed_at
+SELECT id, workspace_id, source_url, source_ref, unavailable_since, content_hash, content_changed_at
 FROM skill_sources
 WHERE source_type = 'git' AND source_url IS NOT NULL
 ORDER BY last_checked_at NULLS FIRST
@@ -638,6 +638,7 @@ type ListSourcesToCheckRow struct {
 	ID               pgtype.UUID
 	WorkspaceID      pgtype.UUID
 	SourceUrl        *string
+	SourceRef        *string
 	UnavailableSince pgtype.Timestamptz
 	ContentHash      string
 	ContentChangedAt pgtype.Timestamptz
@@ -656,6 +657,7 @@ func (q *Queries) ListSourcesToCheck(ctx context.Context, limit int32) ([]ListSo
 			&i.ID,
 			&i.WorkspaceID,
 			&i.SourceUrl,
+			&i.SourceRef,
 			&i.UnavailableSince,
 			&i.ContentHash,
 			&i.ContentChangedAt,

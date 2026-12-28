@@ -3259,7 +3259,9 @@ paths:
 
         Both triggers appear here in the same list and are told apart by
         `source`: `p1_incident` waits for a person, `orphan_threshold` clears
-        itself after two consecutive reconciler rounds below the threshold.
+        itself after two consecutive reconciler rounds below the threshold, and
+        `maintenance` is an operator emptying one node. A node can carry a
+        maintenance and one of the other two at once.
       responses:
         "200":
           description: The switch, as the platform's own dispatcher reads it.
@@ -3286,7 +3288,7 @@ paths:
                           description: A provider name, or `pool` for the whole fleet.
                         source:
                           type: string
-                          enum: [p1_incident, orphan_threshold]
+                          enum: [p1_incident, orphan_threshold, maintenance]
                         reason: { type: string }
                         declared_at: { type: string, format: date-time }
                         clear_rounds:
@@ -3298,7 +3300,7 @@ paths:
                         automatic_recovery:
                           type: boolean
                           description: |
-                            False for `p1_incident`. Automatic release would let
+                            True only for `orphan_threshold`. Automatic release would let
                             the trigger decide when service resumes, which
                             03:SEC-012 forbids.
         "404":
@@ -3394,7 +3396,8 @@ paths:
         Operator only, and the only way a `p1_incident` halt is ever released:
         03:SEC-012 「解除不得是自動的（自動解除等於讓觸發條件自己決定何時恢復服務）」.
 
-        It releases an `orphan_threshold` halt too, because an operator who has
+        It never ends a `maintenance`, which has its own route. It releases an
+        `orphan_threshold` halt too, because an operator who has
         finished dealing with a leak should not have to wait out the reconciler.
         Same statement either way — there is no second path back to dispatching
         that could disagree with this one.
@@ -3427,6 +3430,97 @@ paths:
             to lift.
         "400":
           description: Body is not JSON, `note` is blank or over 1000 characters, or `provider` is not configured.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: The caller is not an operator.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /admin/dispatch/maintenance:
+    get:
+      operationId: listProviderMaintenance
+      summary: Which nodes are being emptied, and whether each may be taken away
+      description: |
+        Operator only. One entry for each configured provider and for any other
+        name that still holds a maintenance. `retirable` is true only when every
+        fact was read and none of them blocks; it says the platform holds nothing
+        on the node, not that the machine is the one the operator means.
+      responses:
+        "200":
+          description: Every provider, in the deployment's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProviderMaintenance" }
+        "404":
+          description: The caller is not an operator.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /admin/dispatch/maintenance/{provider}:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    put:
+      operationId: beginProviderMaintenance
+      summary: Stop placing new Runs on one node so it can be taken away
+      description: |
+        Operator only. After a 200 no Worker starts another attempt on this
+        node. Attempts already there are still polled, cancelled, cleaned up and
+        paid for, so the node stays configured until it is `retirable`. Other
+        nodes keep taking Runs. An incident declared on the node is not touched
+        and still preserves the scene.
+
+        Repeating it rewrites the reason, keeps the start time and is audited
+        again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OperatorNote" }
+      responses:
+        "200":
+          description: The node takes no new Run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProviderMaintenance" }
+        "400":
+          description: The note is blank or over 1000 characters, or the provider is not configured.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: The caller is not an operator.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      operationId: endProviderMaintenance
+      summary: Let a node take Runs again
+      description: |
+        Operator only. Ends the maintenance alone: an incident or an automatic
+        halt on the node or on the pool stays. Ending nothing answers 204 too. A
+        provider that is no longer configured is accepted, so a leftover can be
+        cleared.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OperatorNote" }
+      responses:
+        "204":
+          description: No maintenance is in force on this node.
+        "400":
+          description: The note is blank or over 1000 characters.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -11954,6 +12048,41 @@ components:
           description: Hosts this deployment will fetch an import from; anything else is refused before a request is made.
           items: { type: string }
         note: { type: string }
+    ProviderMaintenance:
+      type: object
+      required: [provider, configured, retirable, blockers]
+      properties:
+        provider: { type: string }
+        configured:
+          type: boolean
+          description: False when the name left the deployment's list while its maintenance is still in force.
+        maintenance:
+          type: object
+          description: Absent while the node takes Runs.
+          required: [reason, since]
+          properties:
+            reason: { type: string }
+            since: { type: string, format: date-time }
+        open_attempts:
+          type: integer
+          description: Attempts on this node the platform has not finished. Absent when it could not be read.
+        uncleaned_runs:
+          type: integer
+          description: Runs that used this node and whose clean-up is not done. Absent when it could not be read.
+        resources_on_node:
+          type: integer
+          description: Runs the node itself says still hold resources, stopped containers included. Absent when the node did not answer.
+        retirable:
+          type: boolean
+          description: True only when `blockers` is empty.
+        blockers:
+          type: array
+          description: |
+            Why the node may not be taken away yet. `unreadable` means a fact
+            could not be read, which is never taken as zero.
+          items:
+            type: string
+            enum: [not_in_maintenance, incident_held, open_attempts, uncleaned_runs, resources_on_node, unreadable]
     OperatorNote:
       type: object
       required: [note]

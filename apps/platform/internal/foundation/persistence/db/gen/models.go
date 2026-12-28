@@ -545,12 +545,12 @@ type DatasetObjectCleanupIntent struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
-// Active rows stop new Runs being dispatched (03:SEC-012 P1 first action, X-04 drain/suspend). provider = ” is the whole pool. Shared by both triggers on purpose: one state, one release path. See 0030.
+// Active rows stop new Runs being dispatched. provider = ” is the whole pool. A provider can hold two at once: a halt (p1_incident or orphan_threshold, which take each other over) and a maintenance, each lifted on its own.
 type DispatchHalt struct {
 	ID pgtype.UUID
 	// The execution provider whose dispatch is stopped. The empty string means the whole provider pool.
 	Provider string
-	// What stopped dispatch: p1_incident is a halt an operator declared, orphan_threshold is one raised automatically because too many provider runs had no matching platform run.
+	// What stopped dispatch: p1_incident is a halt an operator declared, orphan_threshold is one raised automatically because too many provider runs had no matching platform run, maintenance is an operator emptying one provider before taking its node away; only p1_incident stops cleanup.
 	Source string
 	// Why dispatch was stopped, in the operator's words. Never blank.
 	Reason string
@@ -1651,11 +1651,11 @@ type SkillSource struct {
 	ID pgtype.UUID
 	// Workspace that imported or generated the package.
 	WorkspaceID pgtype.UUID
-	// git (fetched from a repository URL), upload (supplied directly rather than fetched: a zip archive, a saved edit or an applied improvement; no URL), or generated (written by the platform from a task description, including interactive creation).
+	// git (fetched from a repository URL, or a catalogue upload whose repository address and commit an operator recorded afterwards), upload (supplied directly rather than fetched: a zip archive, a saved edit or an applied improvement; no URL), or generated (written by the platform from a task description, including interactive creation).
 	SourceType string
 	// Repository address for git sources, which must have one; NULL for uploads and generated packages.
 	SourceUrl *string
-	// The commit SHA or tag the package was fetched at; NULL for uploads, which have no source revision.
+	// The commit SHA or tag the package was fetched at or packed from; NULL for uploads, which have no source revision.
 	SourceRef *string
 	// Hash of the fetched package as a whole, used to tell whether a later fetch of the same source changed anything.
 	ContentHash string

@@ -41,7 +41,7 @@ export interface GetDispatchStatus200ResponseHaltsInner {
      */
     clearRounds?: number;
     /**
-     * False for `p1_incident`. Automatic release would let
+     * True only for `orphan_threshold`. Automatic release would let
      * the trigger decide when service resumes, which
      * 03:SEC-012 forbids.
      * 
@@ -56,6 +56,7 @@ export interface GetDispatchStatus200ResponseHaltsInner {
 export const GetDispatchStatus200ResponseHaltsInnerSourceEnum = {
     P1Incident: 'p1_incident',
     OrphanThreshold: 'orphan_threshold',
+    Maintenance: 'maintenance',
 } as const;
 export type GetDispatchStatus200ResponseHaltsInnerSourceEnum = typeof GetDispatchStatus200ResponseHaltsInnerSourceEnum[keyof typeof GetDispatchStatus200ResponseHaltsInnerSourceEnum];
 

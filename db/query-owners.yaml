@@ -286,6 +286,8 @@ queries:
   CountTraceMaskingInWindow: trace
 
 scope:
+  IsProviderUnderMaintenance: worker
+  GetProviderOpenWork: platform-wide
   SuspendSkillVersion: platform-wide
   LiftSkillVersionSuspension: platform-wide
   GetSkillVersionForSuspension: platform-wide

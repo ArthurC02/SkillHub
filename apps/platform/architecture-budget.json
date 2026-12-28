@@ -13,7 +13,7 @@
       "methods": 32
     },
     "skill/admission.Service": {
-      "methods": 45
+      "methods": 44
     },
     "skill/delivery.Service": {
       "methods": 41,

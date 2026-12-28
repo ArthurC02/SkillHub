@@ -2,6 +2,7 @@ package halt
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -103,6 +104,49 @@ func TestDispatchPaused(t *testing.T) {
 	}
 }
 
+func maintenance(provider string) gen.DispatchHalt {
+	return gen.DispatchHalt{Provider: provider, Source: string(Maintenance)}
+}
+
+func TestAMaintenanceAndAHaltOnTheSameProviderAreBothKept(t *testing.T) {
+	two := []string{"node_a", "node_b"}
+	one := []string{"node_a"}
+	for _, tc := range []struct {
+		what           string
+		state          State
+		providers      []string
+		halts          int
+		held           bool
+		paused         bool
+		incidentPaused bool
+	}{
+		{"maintenance on one of two", haltsOf(maintenance("node_a")), two, 1, false, false, false},
+		{"maintenance on the only provider", haltsOf(maintenance("node_a")), one, 1, false, true, false},
+		{"maintenance on every provider", haltsOf(maintenance("node_a"), maintenance("node_b")), two, 2, false, true, false},
+		{"incident then maintenance on the only provider", haltsOf(incident("node_a"), maintenance("node_a")), one, 2, true, true, true},
+		{"maintenance then incident on the only provider", haltsOf(maintenance("node_a"), incident("node_a")), one, 2, true, true, true},
+		{"maintenance then threshold on the only provider", haltsOf(maintenance("node_a"), threshold("node_a")), one, 2, false, true, false},
+		{"threshold then maintenance on one of two", haltsOf(threshold("node_a"), maintenance("node_a")), two, 2, false, false, false},
+		{"maintenance under a pool incident", haltsOf(maintenance("node_a"), incident(Pool)), two, 2, true, true, true},
+		{"maintenance under a pool threshold", haltsOf(maintenance("node_a"), threshold(Pool)), two, 2, false, true, false},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			if got := len(tc.state.Halts()); got != tc.halts {
+				t.Errorf("halts = %d, want %d", got, tc.halts)
+			}
+			if got := tc.state.IncidentHeld("node_a"); got != tc.held {
+				t.Errorf("incident held = %v, want %v", got, tc.held)
+			}
+			if got := tc.state.DispatchPaused(tc.providers); got != tc.paused {
+				t.Errorf("dispatch paused = %v, want %v", got, tc.paused)
+			}
+			if got := tc.state.IncidentPaused(tc.providers); got != tc.incidentPaused {
+				t.Errorf("incident paused = %v, want %v", got, tc.incidentPaused)
+			}
+		})
+	}
+}
+
 func TestAHaltDeclarationNeedsAKnownSourceAndAReason(t *testing.T) {
 	for _, tc := range []struct {
 		what   string
@@ -114,7 +158,8 @@ func TestAHaltDeclarationNeedsAKnownSourceAndAReason(t *testing.T) {
 		{"a capacity pause with a reason", OrphanThreshold, "leaks at threshold", nil},
 		{"no reason", Incident, "", ErrReasonRequired},
 		{"a reason of only whitespace", OrphanThreshold, " \t\n", ErrReasonRequired},
-		{"a source nobody declared", Source("maintenance"), "planned work", ErrUnknownSource},
+		{"a maintenance with a reason", Maintenance, "replacing the node", nil},
+		{"a source nobody declared", Source("planned_work"), "planned work", ErrUnknownSource},
 	} {
 		if _, err := newDeclaration(tc.source, tc.reason, pgtype.UUID{}); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.what, err, tc.want)
@@ -161,6 +206,12 @@ func TestOnlyACapacityPauseRecoversAutomatically(t *testing.T) {
 	}
 	if Incident.RecoversAutomatically() {
 		t.Fatal("a P1 incident must never lift itself")
+	}
+	if Maintenance.RecoversAutomatically() {
+		t.Fatal("a maintenance ends only when an operator ends it")
+	}
+	if got := HaltSources(); !slices.Equal(got, []Source{Incident, OrphanThreshold}) {
+		t.Fatalf("sources a resume lifts = %v, want the two halts and never a maintenance", got)
 	}
 }
 

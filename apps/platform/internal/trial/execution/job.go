@@ -21,6 +21,7 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution/halt"
 )
 
 const (
@@ -291,6 +292,9 @@ func (d *driver) tryPlacement(ctx context.Context, round *dispatchRound) (attemp
 	}
 
 	started, err := d.command(ctx, func(r *Run) { r.StartAttempt(provider.Name()) })
+	if errors.Is(err, halt.ErrUnderMaintenance) {
+		return attemptNextProvider, nil
+	}
 	if err != nil {
 		return attemptSettled, err
 	}

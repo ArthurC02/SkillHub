@@ -187,6 +187,18 @@ def findings_of(payload: dict) -> dict:
     return {k: (f.get(k) if isinstance(f, dict) else None) or [] for k in ("errors", "warnings", "infos")}
 
 
+def origin_of(skill: dict, source: dict, package: bytes, skill_id: str | None) -> dict:
+    directory = skill["skill_md_path"].rpartition("/")[0]
+    address = f"{source['url'].rstrip('/')}/tree/HEAD"
+    return {
+        "skill": skill["id"],
+        "skill_id": skill_id or "",
+        "content_hash": hashlib.sha256(package).hexdigest(),
+        "source_url": f"{address}/{directory}" if directory else address,
+        "source_ref": source["commit"],
+    }
+
+
 def run(args) -> int:
     seed = json.loads(SEED.read_text(encoding="utf-8"))
     sources, skills = seed["sources"], seed["skills"]
@@ -197,9 +209,10 @@ def run(args) -> int:
     opener = make_opener()
     dev_login(opener, args.api)
 
-    results = []
+    results, origins = [], []
     for i, skill in enumerate(skills, 1):
         row = {k: skill[k] for k in ("id", "name", "category", "tier", "source_id")}
+        zip_bytes = b""
         try:
             repo_zip = download_repo_zip(sources[skill["source_id"]], cache)
             zip_bytes = repack_skill(repo_zip, skill["skill_md_path"], sources[skill["source_id"]])
@@ -212,12 +225,15 @@ def run(args) -> int:
             row["findings"] = {"errors": [{"code": "fetch", "message": str(e)[:300]}]}
         print(f"[{i:>2}/{len(skills)}] {row['id']:<40} {row['status']}", flush=True)
         results.append(row)
+        origins.append(origin_of(skill, sources[skill["source_id"]], zip_bytes, row.get("skill_id")))
 
     pathlib.Path(args.out).write_text(
         json.dumps({"api": args.api, "results": results}, ensure_ascii=False, indent=1),
         encoding="utf-8",
     )
+    pathlib.Path(args.origins).write_text(json.dumps(origins, indent=1), encoding="utf-8")
     print(f"\nwrote {args.out}")
+    print(f"wrote {args.origins}; feed it to `maintenance record-origins` on stdin")
     for bucket in sorted({r["status"] for r in results}):
         print(f"  {bucket}: {sum(1 for r in results if r['status'] == bucket)}")
     return 0
@@ -456,6 +472,7 @@ def main() -> int:
     p.add_argument("--only", help="substring filter on skill id")
     p.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "skillhub-seed-cache"))
     p.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "import-results.json"))
+    p.add_argument("--origins", default=os.path.join(tempfile.gettempdir(), "seed-origins.json"))
     p.add_argument("--probe-url", action="store_true", help="probe the INGEST-001 URL importer")
     p.add_argument("--selftest", action="store_true", help="offline repacker check")
     p.add_argument("--pack-only", metavar="DIR", help="repack every seed skill to DIR; no API calls")

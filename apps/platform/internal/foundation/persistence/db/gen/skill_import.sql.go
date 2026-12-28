@@ -209,6 +209,33 @@ func (q *Queries) OldestSourceCheck(ctx context.Context, sourceType string) (pgt
 	return column_1, err
 }
 
+const recordUploadedSourceOrigin = `-- name: RecordUploadedSourceOrigin :execrows
+UPDATE skill_sources
+SET source_type = 'git', source_url = $1::text, source_ref = $2::text
+WHERE workspace_id = $3 AND content_hash = $4
+  AND (source_type = 'upload' OR (source_type = 'git' AND source_url = $1::text))
+`
+
+type RecordUploadedSourceOriginParams struct {
+	SourceUrl   string
+	SourceRef   string
+	WorkspaceID pgtype.UUID
+	ContentHash string
+}
+
+func (q *Queries) RecordUploadedSourceOrigin(ctx context.Context, arg RecordUploadedSourceOriginParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordUploadedSourceOrigin,
+		arg.SourceUrl,
+		arg.SourceRef,
+		arg.WorkspaceID,
+		arg.ContentHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseGenerationLease = `-- name: ReleaseGenerationLease :exec
 DELETE FROM generation_leases WHERE workspace_id = $1 AND expires_at = $2
 `

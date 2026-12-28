@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
+	"io"
 	"log/slog"
 	"os"
 	"slices"
@@ -40,12 +41,45 @@ func main() {
 	if len(os.Args) != 2 {
 		slog.Error("usage: maintenance purge-accounts|replay-purges|purge-audit|purge-feedback|" +
 			"purge-run-artifacts|purge-datasets|purge-deleted-skills|" +
-			"collect-objects|backup-objects|check-sources|rotate-partitions|report|approved")
+			"collect-objects|backup-objects|check-sources|rotate-partitions|report|approved|record-origins")
 		os.Exit(2)
 	}
-	if code := runJob(os.Args[1]); code != 0 {
+	if code := runCommand(os.Args[1]); code != 0 {
 		os.Exit(code)
 	}
+}
+
+func runCommand(name string) int {
+	if name != "record-origins" {
+		return runJob(name)
+	}
+	if err := recordOrigins(context.Background(), os.Stdin); err != nil {
+		slog.Error("record-origins failed", "error", err)
+		return 1
+	}
+	return 0
+}
+
+func recordOrigins(ctx context.Context, input io.Reader) error {
+	var origins []ingest.UploadedOrigin
+	if err := json.NewDecoder(input).Decode(&origins); err != nil {
+		return fmt.Errorf("record-origins reads the seed import's JSON list from stdin: %w", err)
+	}
+	if len(origins) == 0 {
+		return errors.New("record-origins was given no origins")
+	}
+	pool, err := pgxpool.New(ctx, purgeDatabaseURL())
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	catalogues, err := (&identity.Service{Pool: pool}).CatalogWorkspaceIDs(ctx, pool)
+	if err != nil {
+		return err
+	}
+	tally, err := ingest.RecordUploadedOrigins(ctx, pool, catalogues, origins)
+	logSweep("source origin recording", err, "recorded", tally.Recorded, "unchanged", tally.Unchanged)
+	return err
 }
 
 var jobPeriods = map[string][]string{
@@ -427,7 +461,8 @@ func checkSources(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("source check complete", "checked", sweep.Checked, "unavailable", sweep.Unavailable, "changed", sweep.Changed)
+	slog.Info("source check complete", "checked", sweep.Checked, "unavailable", sweep.Unavailable,
+		"changed", sweep.Changed, "uncompared", sweep.Uncompared)
 	return nil
 }
 

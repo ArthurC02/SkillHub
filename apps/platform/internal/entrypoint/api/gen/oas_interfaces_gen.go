@@ -21,6 +21,10 @@ type AdoptReflectionCandidateRes interface {
 	adoptReflectionCandidateRes()
 }
 
+type BeginProviderMaintenanceRes interface {
+	beginProviderMaintenanceRes()
+}
+
 type BrowseCatalogRes interface {
 	browseCatalogRes()
 }
@@ -151,6 +155,10 @@ type DiffSkillVersionsRes interface {
 
 type DownloadArtifactContentRes interface {
 	downloadArtifactContentRes()
+}
+
+type EndProviderMaintenanceRes interface {
+	endProviderMaintenanceRes()
 }
 
 type EngagePlatformAgentBrakeRes interface {
@@ -459,6 +467,10 @@ type ListPlatformAgentsRes interface {
 
 type ListPlatformEvaluationGradersRes interface {
 	listPlatformEvaluationGradersRes()
+}
+
+type ListProviderMaintenanceRes interface {
+	listProviderMaintenanceRes()
 }
 
 type ListRunArtifactsRes interface {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -104,6 +105,18 @@ type SourceSweep struct {
 	Checked     int
 	Unavailable int
 	Changed     int
+	Uncompared  int
+}
+
+func (s *SourceSweep) count(probe sourceProbe) {
+	switch probe {
+	case sourceUnavailable:
+		s.Unavailable++
+	case sourceContentChanged:
+		s.Changed++
+	case sourceUncompared:
+		s.Uncompared++
+	}
 }
 
 func (s *Service) SourcesToCheck(ctx context.Context) (int64, error) {
@@ -129,16 +142,10 @@ func (s *Service) CheckSources(ctx context.Context, limit int32) (SourceSweep, e
 		return sweep, err
 	}
 	var unmarked []error
+	archives := archivesFor(s.Fetcher, rows)
 	for _, row := range rows {
-		probe := sourceUnchanged
-		if err := s.Fetcher.Probe(ctx, *row.SourceUrl); err != nil {
-			slog.Info("import source unavailable", "url", *row.SourceUrl, "error", err)
-			probe = sourceUnavailable
-			sweep.Unavailable++
-		} else if s.contentDiffers(ctx, row, skillPaths[row.ID]) {
-			probe = sourceContentChanged
-			sweep.Changed++
-		}
+		probe := inspectSource(ctx, archives, row, skillPaths[row.ID])
+		sweep.count(probe)
 		if err := s.markChecked(ctx, q, row, probe); err != nil {
 			unmarked = append(unmarked, fmt.Errorf("source %s: %w", *row.SourceUrl, err))
 			continue
@@ -153,21 +160,88 @@ func (s *Service) CheckSources(ctx context.Context, limit int32) (SourceSweep, e
 	return sweep, errors.Join(unmarked...)
 }
 
-func (s *Service) contentDiffers(ctx context.Context, row gen.ListSourcesToCheckRow, skillPath string) bool {
-	if row.ContentChangedAt.Valid || row.ContentHash == "" {
-		return false
+type fetchedArchive struct {
+	data []byte
+	err  error
+}
+
+type sweepArchives struct {
+	fetcher SourceFetcher
+	pending map[string]int
+	held    map[string]fetchedArchive
+}
+
+func archivesFor(fetcher SourceFetcher, rows []gen.ListSourcesToCheckRow) *sweepArchives {
+	a := &sweepArchives{fetcher: fetcher, pending: map[string]int{}, held: map[string]fetchedArchive{}}
+	for _, row := range rows {
+		if origin, pinned := pinnedOriginOf(row.SourceUrl, row.SourceRef); pinned {
+			a.pending[origin.pinned]++
+			a.pending[origin.head]++
+			continue
+		}
+		a.pending[*row.SourceUrl]++
 	}
-	data, _, err := s.Fetcher.Fetch(ctx, *row.SourceUrl)
+	return a
+}
+
+func (a *sweepArchives) fetch(ctx context.Context, address string) ([]byte, error) {
+	got, held := a.held[address]
+	if !held {
+		got.data, _, got.err = a.fetcher.Fetch(ctx, address)
+	}
+	a.pending[address]--
+	if a.pending[address] > 0 {
+		a.held[address] = got
+	} else {
+		delete(a.held, address)
+	}
+	return got.data, got.err
+}
+
+func (a *sweepArchives) tree(ctx context.Context, address string) (fs.FS, error) {
+	data, err := a.fetch(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	return skillpkg.PackageFS(data)
+}
+
+func inspectSource(
+	ctx context.Context, archives *sweepArchives, row gen.ListSourcesToCheckRow, skillPath string,
+) sourceProbe {
+	if err := archives.fetcher.Probe(ctx, *row.SourceUrl); err != nil {
+		slog.Info("import source unavailable", "url", *row.SourceUrl, "error", err)
+		return sourceUnavailable
+	}
+	if row.ContentChangedAt.Valid {
+		return sourceUnchanged
+	}
+	if origin, pinned := pinnedOriginOf(row.SourceUrl, row.SourceRef); pinned {
+		return comparePinned(ctx, archives, origin)
+	}
+	return compareImported(ctx, archives, row, skillPath)
+}
+
+func compareImported(
+	ctx context.Context, archives *sweepArchives, row gen.ListSourcesToCheckRow, skillPath string,
+) sourceProbe {
+	if row.ContentHash == "" {
+		return sourceUncompared
+	}
+	data, err := archives.fetch(ctx, *row.SourceUrl)
 	if err != nil {
 		slog.Info("import source could not be re-fetched for comparison", "url", *row.SourceUrl, "error", err)
-		return false
+		return sourceUncompared
 	}
 	hash, err := importedContentHash(data, skillPath)
 	if err != nil {
 		slog.Info("re-fetched import source could not be read as a package", "url", *row.SourceUrl, "error", err)
-		return true
+		return sourceContentChanged
 	}
-	return hash != row.ContentHash
+	if hash != row.ContentHash {
+		return sourceContentChanged
+	}
+	return sourceUnchanged
 }
 
 func importedContentHash(data []byte, sourcePath string) (string, error) {
@@ -187,6 +261,7 @@ const (
 	sourceUnchanged sourceProbe = iota
 	sourceUnavailable
 	sourceContentChanged
+	sourceUncompared
 )
 
 func checkedSource(row gen.ListSourcesToCheckRow, probe sourceProbe, now time.Time) gen.MarkSourceCheckedParams {

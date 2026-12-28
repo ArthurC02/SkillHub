@@ -38,3 +38,9 @@ RETURNING expires_at;
 
 -- name: ReleaseGenerationLease :exec
 DELETE FROM generation_leases WHERE workspace_id = @workspace_id AND expires_at = @held_until;
+
+-- name: RecordUploadedSourceOrigin :execrows
+UPDATE skill_sources
+SET source_type = 'git', source_url = @source_url::text, source_ref = @source_ref::text
+WHERE workspace_id = @workspace_id AND content_hash = @content_hash
+  AND (source_type = 'upload' OR (source_type = 'git' AND source_url = @source_url::text));

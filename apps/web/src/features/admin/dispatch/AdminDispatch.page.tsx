@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { dispatchState } from "../admin.model";
-import { useDispatchHalt, useDispatchStatus, type DispatchStatus } from "../admin.service";
+import {
+  useDispatchHalt,
+  useDispatchStatus,
+  useProviderMaintenance,
+  type DispatchStatus,
+} from "../admin.service";
 import { Loading } from "../../../shared/ui/Loading";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { Timestamp } from "../../../shared/ui/Timestamp";
 import { AdminPage } from "../components/AdminPage";
 import { ActionForm } from "../components/ActionForm";
+import { NodeMaintenance } from "./components/NodeMaintenance";
 
 const HALT_SOURCE: Record<string, string> = {
   p1_incident: "P1 事故：只有人能解除",
   orphan_threshold: "孤兒門檻：連續兩輪低於門檻會自動解除",
+  maintenance: "節點維護：只能在下方「節點維護」結束",
 };
 
 function haltTargetLabel(target: string) {
@@ -84,6 +91,16 @@ function DispatchOverview({ status }: { status: DispatchStatus }) {
   );
 }
 
+function liftScope(target: string, halts: DispatchStatus["halts"]) {
+  const staysOut = halts.some((halt) => halt.target === target && halt.source === "maintenance");
+  return (
+    "將解除" +
+    haltTargetLabel(target) +
+    "的煞車；符合條件的 Run 會再次派送，其他煞車不受影響。" +
+    (staysOut ? "這個節點仍在維護中，解除後仍不接新的 Run。" : "")
+  );
+}
+
 function LiftHalt({
   status,
   lift,
@@ -94,7 +111,8 @@ function LiftHalt({
   declarePending: boolean;
 }) {
   const [liftTarget, setLiftTarget] = useState("");
-  const halts = status.data?.halts ?? [];
+  const allHalts = status.data?.halts ?? [];
+  const halts = allHalts.filter((halt) => halt.source !== "maintenance");
   const selectedHalt = halts.find((halt) => halt.target === liftTarget);
   const readBlockedReason = status.isFetching
     ? "正在重新讀取派送狀態，完成後才能恢復派送。"
@@ -154,12 +172,7 @@ function LiftHalt({
           blockedReason={
             readBlockedReason ?? (declarePending ? "正在停止派送，完成後才能恢復派送。" : undefined)
           }
-          confirmationScope={
-            selectedHalt &&
-            "將解除" +
-              haltTargetLabel(selectedHalt.target) +
-              "的煞車；符合條件的 Run 會再次派送，其他煞車不受影響。"
-          }
+          confirmationScope={selectedHalt && liftScope(selectedHalt.target, allHalts)}
           confirmationLabel="確認恢復派送"
           onSubmit={(note) => {
             if (selectedHalt) {
@@ -184,7 +197,9 @@ function LiftResult({
 }) {
   const result = useRef<HTMLParagraphElement>(null);
   const target = lift.variables?.provider ?? "pool";
-  const stillHalted = status.data?.halts.some((halt) => halt.target === target);
+  const onTarget = status.data?.halts.filter((halt) => halt.target === target) ?? [];
+  const stillHalted = onTarget.some((halt) => halt.source !== "maintenance");
+  const inMaintenance = onTarget.some((halt) => halt.source === "maintenance");
   const verified =
     lift.isSuccess && Boolean(status.data) && !status.error && !status.isFetching && !stillHalted;
 
@@ -210,7 +225,9 @@ function LiftResult({
             ? "目前尚未取得派送狀態；請稍後核對，暫勿假定已恢復派送。"
             : stillHalted
               ? "目前仍列有這個對象的煞車；請核對來源與理由，再決定後續處置。"
-              : "這個對象已不在生效中的煞車清單；請核對上方目前派送狀態。"}
+              : inMaintenance
+                ? "這個節點的煞車已解除，但仍在維護中，不接新的 Run。"
+                : "這個對象已不在生效中的煞車清單；請核對上方目前派送狀態。"}
     </p>
   );
 }
@@ -219,6 +236,8 @@ export function AdminDispatch() {
   const status = useDispatchStatus();
   const declare = useDispatchHalt("PUT");
   const lift = useDispatchHalt("DELETE");
+  const maintenance = useProviderMaintenance();
+  const refreshing = status.isFetching || maintenance.isFetching;
   const [provider, setProvider] = useState("");
   const target = provider.trim() || undefined;
 
@@ -232,8 +251,15 @@ export function AdminDispatch() {
             派送狀態上次取得於 <Timestamp at={status.dataUpdatedAt} relative />。{" "}
           </>
         )}
-        <button type="button" disabled={status.isFetching} onClick={() => void status.refetch()}>
-          {status.isFetching ? "重新整理中…" : "重新整理派送狀態"}
+        <button
+          type="button"
+          disabled={refreshing}
+          onClick={() => {
+            void status.refetch();
+            void maintenance.refetch();
+          }}
+        >
+          {refreshing ? "重新整理中…" : "重新整理派送狀態"}
         </button>
       </p>
       {status.data && !status.error && <DispatchOverview status={status.data} />}
@@ -279,6 +305,7 @@ export function AdminDispatch() {
           }}
         />
       </section>
+      <NodeMaintenance nodes={maintenance} />
     </AdminPage>
   );
 }

@@ -29,6 +29,11 @@ type AdoptReflectionCandidateParams struct {
 	ReflectionId uuid.UUID
 }
 
+// BeginProviderMaintenanceParams is parameters of beginProviderMaintenance operation.
+type BeginProviderMaintenanceParams struct {
+	Provider string
+}
+
 // BrowseCatalogParams is parameters of browseCatalog operation.
 type BrowseCatalogParams struct {
 	Limit OptInt `json:",omitempty,omitzero"`
@@ -199,6 +204,11 @@ type DiffSkillVersionsParams struct {
 // DownloadArtifactContentParams is parameters of downloadArtifactContent operation.
 type DownloadArtifactContentParams struct {
 	ArtifactId uuid.UUID
+}
+
+// EndProviderMaintenanceParams is parameters of endProviderMaintenance operation.
+type EndProviderMaintenanceParams struct {
+	Provider string
 }
 
 // EvaluateReflectionCandidatesParams is parameters of evaluateReflectionCandidates operation.

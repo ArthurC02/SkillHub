@@ -16,9 +16,15 @@ const (
 	Incident Source = "p1_incident"
 
 	OrphanThreshold Source = "orphan_threshold"
+
+	Maintenance Source = "maintenance"
 )
 
 func AllSources() []Source {
+	return []Source{Incident, OrphanThreshold, Maintenance}
+}
+
+func HaltSources() []Source {
 	return []Source{Incident, OrphanThreshold}
 }
 
