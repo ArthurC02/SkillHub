@@ -3,12 +3,12 @@
   "proposal_id": "adoption-audit-recite",
   "proposer": "agent:coding-agent",
   "requirement_id": "HARDEN-017",
-  "status": "verified",
+  "status": "applied",
   "change_classification": "routine",
   "submitted_at": "2026-12-28T15:11:25.758577Z",
   "verified_at": "2026-12-28T15:12:02.412380Z",
-  "finalized_at": null,
-  "applied_at": null,
+  "finalized_at": "2026-12-28T15:12:14.981424Z",
+  "applied_at": "2026-12-28T15:12:23.489106Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "c07ce8e96e2bc53df5453f81809ddfbe113d01ad",
@@ -292,5 +292,9 @@
   "supersedes": [
     "candidate-evaluation-2026-11-07",
     "shifted-recite-2026-10-24"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "3497b4b598d2d32a95225d0d87f27f5617cc2ab3",
+    "registry_digest": "sha256:434eb97f9856097b26d186afdebf211c39ba2c003ffeee732f41251ed44df29e"
+  }
 }
