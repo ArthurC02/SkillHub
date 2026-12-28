@@ -6,8 +6,6 @@ DISC-005 的七項允收各有具名測試，對照見[需求 ID × 測試對照
 
 這份文件量的是檢索行為與它的邊界，**不是理解品質**：沒有帶標註的任務描述，golden query set 量的是召回。人工策展的辨識能力、以及正式 TLS 與部署代理下的端到端，都不在它的範圍內。
 
-領域變更交接集中於 [Domain Memory 提案草稿](../domain-memory/changes/catalog-correctable-intent/draft-pr.md)，狀態仍是 draft；格式驗證通過不等於已審查或允收完成。
-
 詞法量測刻意不提供 embedding，只代表 **embedding 不可用時的詞法降級路徑**；混合搜尋基線另以固定向量重播。兩者不能混算。測試 PASS 只證明量測執行及資料完整性，品質判定另看下表。
 
 ## 可重播輸入

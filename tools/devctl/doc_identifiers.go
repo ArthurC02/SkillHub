@@ -45,6 +45,7 @@ var allowedDocWords = map[string]string{
 	"QueryExecModeExec":              "pgx query exec mode, not a SkillHub symbol",
 	"ReadyForQuery":                  "Postgres wire-protocol message",
 	"NOTIFY":                         "Postgres command",
+	"pg_trgm":                        "Postgres extension the decision record measured and rejected",
 	"ModuleNotFoundError":            "Python builtin exception",
 	"test_cases_skill_id_fkey":       "constraint name Postgres generates for the test_cases foreign key",
 	"Querier":                        "sqlc interface that db/sqlc.yaml deliberately does not emit",
