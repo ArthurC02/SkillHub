@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+version=2.108.0
+case "$(uname -m)" in
+    x86_64)
+        arch=amd64
+        expected=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+        ;;
+    aarch64)
+        arch=arm64
+        expected=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
+        ;;
+    *)
+        echo "install-gh: no sha256 pinned for $(uname -m)" >&2
+        exit 1
+        ;;
+esac
+name="gh_${version}_linux_$arch"
+work="$(mktemp -d)"
+cd "$work"
+curl -fsSL -o gh.tar.gz "https://github.com/cli/cli/releases/download/v$version/$name.tar.gz"
+echo "$expected  gh.tar.gz" | sha256sum -c -
+tar -xzf gh.tar.gz
+install -m 0755 "$name/bin/gh" /usr/local/bin/gh
+cd /
+rm -rf "$work"
+gh attestation verify --help | grep -q -- --bundle-from-oci

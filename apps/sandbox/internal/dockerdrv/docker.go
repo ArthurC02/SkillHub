@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,6 +71,8 @@ type Config struct {
 	ExtraLabels map[string]string
 
 	Log *slog.Logger
+
+	Admission sandbox.ImageAdmission
 }
 
 type Driver struct {
@@ -177,9 +180,9 @@ func (d *Driver) Start(ctx context.Context, id string, req sandbox.RunRequest) e
 		hc.StorageOpt = map[string]string{"size": strconv.FormatInt(lim.DiskBytes, 10)}
 	}
 
-	created, err := d.cli.ContainerCreate(ctx, client.ContainerCreateOptions{Config: cfg, HostConfig: hc, Name: name(id)})
+	created, err := d.createContainer(ctx, client.ContainerCreateOptions{Config: cfg, HostConfig: hc, Name: name(id)})
 	if err != nil {
-		return fmt.Errorf("create sandbox: %w", err)
+		return err
 	}
 	if _, err := d.cli.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 
@@ -189,6 +192,34 @@ func (d *Driver) Start(ctx context.Context, id string, req sandbox.RunRequest) e
 		return err
 	}
 	return d.pushInputs(ctx, id, req)
+}
+
+func (d *Driver) createContainer(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
+	if d.cfg.Admission != nil {
+		image, err := d.admittedImageID(ctx)
+		if err != nil {
+			return client.ContainerCreateResult{}, fmt.Errorf("%w: %w", sandbox.ErrImageNotAdmitted, err)
+		}
+		options.Config.Image = image
+	}
+	created, err := d.cli.ContainerCreate(ctx, options)
+	if err != nil {
+		return created, fmt.Errorf("create sandbox: %w", err)
+	}
+	return created, nil
+}
+
+func (d *Driver) admittedImageID(ctx context.Context) (string, error) {
+	inspected, err := d.cli.ImageInspect(ctx, d.cfg.Image)
+	if err != nil {
+		return "", fmt.Errorf("inspect the runtime image: %w", err)
+	}
+	_, digest, pinned := strings.Cut(d.cfg.Image, "@")
+	sameDigest := func(ref string) bool { return strings.HasSuffix(ref, "@"+digest) }
+	if !pinned || inspected.ID == "" || !slices.ContainsFunc(inspected.RepoDigests, sameDigest) {
+		return "", errors.New("the local image does not carry the configured digest")
+	}
+	return inspected.ID, d.cfg.Admission.Admit(ctx)
 }
 
 func (d *Driver) recordAddressAssigned(ctx context.Context, containerID, id, network string, req sandbox.RunRequest) error {

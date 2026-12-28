@@ -93,7 +93,13 @@ var (
 	ErrNoSlot = errors.New("no free run slot")
 
 	ErrNotFound = errors.New("no run with this handle")
+
+	ErrImageNotAdmitted = errors.New("runtime image not admitted")
 )
+
+type ImageAdmission interface {
+	Admit(ctx context.Context) error
+}
 
 type entry struct {
 	run  ProviderRun
@@ -134,6 +140,8 @@ type Manager struct {
 
 	logSecrets *LogSecrets
 
+	admission ImageAdmission
+
 	mu    sync.Mutex
 	runs  map[string]*entry
 	byKey map[string]string
@@ -164,6 +172,11 @@ func (m *Manager) WithTrace(sink TraceSink, mx *Metrics) *Manager {
 
 func (m *Manager) WithLogSecrets(s *LogSecrets) *Manager {
 	m.logSecrets = s
+	return m
+}
+
+func (m *Manager) WithAdmission(a ImageAdmission) *Manager {
+	m.admission = a
 	return m
 }
 
@@ -316,27 +329,74 @@ func (m *Manager) Create(ctx context.Context, req RunRequest) (run ProviderRun, 
 		return ProviderRun{}, false, err
 	}
 	hash := HashRequest(req)
-	key := req.RunID + "|" + fmt.Sprint(req.Attempt)
+	key := attemptKey(req.RunID, req.Attempt)
 
+	if prior, known, err := m.replay(key, hash); known {
+		return prior, false, err
+	}
+	if refusal := m.admissionRefusal(ctx); refusal != nil {
+		if prior, known, err := m.replay(key, hash); known {
+			return prior, false, err
+		}
+		return ProviderRun{}, false, refusal
+	}
+	startCtx, cancelStart := context.WithCancel(ctx)
+	defer cancelStart()
+	id, prior, err := m.reserve(req, hash, cancelStart)
+	if err != nil || id == "" {
+		return prior, false, err
+	}
+
+	m.log.Info("run dispatched", "run_id", req.RunID, "attempt", req.Attempt, "provider_run_id", id)
+	m.metrics.dispatched()
+
+	if err := m.p02Refusal(); err != nil {
+		_ = m.destroyBounded(id)
+		return ProviderRun{}, false, err
+	}
+
+	if err := m.drv.Start(startCtx, id, req); err != nil {
+		return m.startFailed(id, err)
+	}
+	return m.enterRunning(id, req.ResourceLimits)
+}
+
+func attemptKey(runID string, attempt int) string { return runID + "|" + fmt.Sprint(attempt) }
+
+func (m *Manager) replay(key, hash string) (ProviderRun, bool, error) {
 	m.mu.Lock()
-	if id, ok := m.byKey[key]; ok {
-		e := m.runs[id]
-		m.mu.Unlock()
-		if e == nil {
-			return ProviderRun{}, false, ErrNotFound
-		}
-		if e.hash != hash {
-			return ProviderRun{}, false, ErrConflict
-		}
-		return m.snapshot(id)
+	defer m.mu.Unlock()
+	return m.replayLocked(key, hash)
+}
+
+func (m *Manager) replayLocked(key, hash string) (ProviderRun, bool, error) {
+	id, known := m.byKey[key]
+	if !known {
+		return ProviderRun{}, false, nil
+	}
+	e := m.runs[id]
+	switch {
+	case e == nil:
+		return ProviderRun{}, true, ErrNotFound
+	case e.hash != hash:
+		return ProviderRun{}, true, ErrConflict
+	}
+	run := e.run
+	run.ObservedAt = m.now()
+	return run, true, nil
+}
+
+func (m *Manager) reserve(req RunRequest, hash string, cancelStart context.CancelFunc) (string, ProviderRun, error) {
+	key := attemptKey(req.RunID, req.Attempt)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if prior, known, err := m.replayLocked(key, hash); known {
+		return "", prior, err
 	}
 	if len(m.runs) >= m.cfg.Slots {
-		m.mu.Unlock()
-		return ProviderRun{}, false, ErrNoSlot
+		return "", ProviderRun{}, ErrNoSlot
 	}
 	id := newHandle()
-	now := m.now()
-	startCtx, cancelStart := context.WithCancel(ctx)
 	e := &entry{
 		hash:          hash,
 		secrets:       secretsOf(req),
@@ -350,29 +410,41 @@ func (m *Manager) Create(ctx context.Context, req RunRequest) (run ProviderRun, 
 			Provider:      m.cfg.Provider,
 			ProviderRunID: id,
 			State:         StateCreating,
-			CreatedAt:     now,
+			CreatedAt:     m.now(),
 		},
 	}
 	m.runs[id] = e
 	m.byKey[key] = id
 	m.logSecrets.hold(id, e.secrets)
-	live := len(m.runs)
-	m.mu.Unlock()
-	defer cancelStart()
+	m.metrics.active(len(m.runs))
+	return id, ProviderRun{}, nil
+}
 
-	m.log.Info("run dispatched", "run_id", req.RunID, "attempt", req.Attempt, "provider_run_id", id)
-	m.metrics.dispatched()
-	m.metrics.active(live)
-
-	if err := m.p02Refusal(); err != nil {
-		_ = m.destroyBounded(id)
-		return ProviderRun{}, false, err
+func (m *Manager) admissionRefusal(ctx context.Context) *RunError {
+	if m.admission == nil {
+		return nil
 	}
-
-	if err := m.drv.Start(startCtx, id, req); err != nil {
-		return m.startFailed(id, err)
+	err := m.admission.Admit(ctx)
+	if err == nil {
+		return nil
 	}
-	return m.enterRunning(id, req.ResourceLimits)
+	m.log.Warn("runtime image not admitted", "error", err)
+	return imageRefusal()
+}
+
+func imageRefusal() *RunError {
+	return &RunError{
+		Class:     ClassProvision,
+		Message:   "這台執行節點目前無法確認 Runtime 映像可以使用，暫時不接新的試跑",
+		Retryable: true,
+	}
+}
+
+func (m *Manager) cancelRequested(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.runs[id]
+	return e != nil && e.cancelled
 }
 
 func (m *Manager) enterRunning(id string, limits ResourceLimits) (ProviderRun, bool, error) {
@@ -414,6 +486,11 @@ func (m *Manager) startFailed(id string, err error) (ProviderRun, bool, error) {
 		_ = m.destroyBounded(id)
 		return ProviderRun{}, false, refusal
 	}
+	if errors.Is(err, ErrImageNotAdmitted) && !m.cancelRequested(id) {
+		m.log.Warn("runtime image not admitted", "provider_run_id", id, "error", err)
+		m.forget(id)
+		return ProviderRun{}, false, imageRefusal()
+	}
 	m.stopWorkload(id)
 	m.finish(id, Outcome{}, &RunError{
 		Class:     ClassProvision,
@@ -421,7 +498,7 @@ func (m *Manager) startFailed(id string, err error) (ProviderRun, bool, error) {
 		Retryable: true,
 	})
 	m.log.Error("sandbox start failed", "provider_run_id", id, "err", err)
-	run, _, snapshotErr := m.snapshot(id)
+	run, snapshotErr := m.snapshot(id)
 	if snapshotErr != nil {
 		_ = m.destroyBounded(id)
 		return ProviderRun{}, false, &RunError{
@@ -568,8 +645,7 @@ func (m *Manager) finish(id string, out Outcome, re *RunError) {
 }
 
 func (m *Manager) Get(id string) (ProviderRun, error) {
-	run, _, err := m.snapshot(id)
-	return run, err
+	return m.snapshot(id)
 }
 
 func (m *Manager) List() ProviderRunList {
@@ -630,7 +706,12 @@ func (m *Manager) Destroy(ctx context.Context, id string) error {
 		m.log.Error("destroy failed", "provider_run_id", id, "err", err)
 		return err
 	}
+	m.forget(id)
+	m.log.Info("run destroyed", "provider_run_id", id)
+	return nil
+}
 
+func (m *Manager) forget(id string) {
 	m.mu.Lock()
 	e := m.runs[id]
 	if e != nil {
@@ -648,9 +729,6 @@ func (m *Manager) Destroy(ctx context.Context, id string) error {
 	live := len(m.runs)
 	m.mu.Unlock()
 	m.metrics.active(live)
-
-	m.log.Info("run destroyed", "provider_run_id", id)
-	return nil
 }
 
 func (m *Manager) Adopt(ctx context.Context) error {
@@ -672,7 +750,7 @@ func (m *Manager) Adopt(ctx context.Context) error {
 		}
 		m.mu.Lock()
 		m.runs[a.ProviderRunID] = e
-		m.byKey[a.RunID+"|"+fmt.Sprint(a.Attempt)] = a.ProviderRunID
+		m.byKey[attemptKey(a.RunID, a.Attempt)] = a.ProviderRunID
 		m.mu.Unlock()
 
 		if !a.Running {
@@ -698,16 +776,16 @@ func (m *Manager) Adopt(ctx context.Context) error {
 
 func (m *Manager) Wait() { m.wg.Wait() }
 
-func (m *Manager) snapshot(id string) (ProviderRun, bool, error) {
+func (m *Manager) snapshot(id string) (ProviderRun, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.runs[id]
 	if e == nil {
-		return ProviderRun{}, false, ErrNotFound
+		return ProviderRun{}, ErrNotFound
 	}
 	r := e.run
 	r.ObservedAt = m.now()
-	return r, false, nil
+	return r, nil
 }
 
 func validate(req RunRequest) error {
