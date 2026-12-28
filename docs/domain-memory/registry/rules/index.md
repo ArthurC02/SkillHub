@@ -347,8 +347,8 @@
 - [dispatch_halts-12](/rules/dispatch_halts-12) — dispatch_halts keeps check dispatch_halts:12: CHECK ((lifted_at IS NULL) = (lift_reason IS NULL)).
 - [dispatch_halts-clear_rounds-check](/rules/dispatch_halts-clear_rounds-check) — dispatch_halts keeps check dispatch_halts.clear_rounds: clear_rounds integer NOT NULL DEFAULT 0 CHECK (clear_rounds >= 0).
 - [dispatch_halts-reason-check](/rules/dispatch_halts-reason-check) — dispatch_halts keeps check dispatch_halts.reason: reason text NOT NULL CHECK (btrim(reason) <> '').
-- [dispatch_halts-source-check](/rules/dispatch_halts-source-check) — dispatch_halts keeps check dispatch_halts.source: source text NOT NULL CHECK (source IN ('p1_incident', 'orphan_threshold')).
-- [dispatch_halts_active_target_idx](/rules/dispatch_halts_active_target_idx) — dispatch_halts keeps unique-index dispatch_halts_active_target_idx: CREATE UNIQUE INDEX dispatch_halts_active_target_idx ON dispatch_halts (provider) WHERE lif….
+- [dispatch_halts-source-check](/rules/dispatch_halts-source-check) — dispatch_halts keeps check dispatch_halts.source: source IN ('p1_incident', 'orphan_threshold', 'maintenance'), and a maintenance names a provider.
+- [dispatch_halts_active_target_idx](/rules/dispatch_halts_active_target_idx) — dispatch_halts keeps unique-index dispatch_halts_active_target_idx: one active halt and one active maintenance per provider.
 - [download-retention-must-be-positive](/rules/download-retention-must-be-positive) — Download retention must be a positive duration; zero or negative is refused with ErrRetentionNotConfigured rather than meaning keep forever or delete at once.
 - [download_artifact_members_immutable](/rules/download_artifact_members_immutable) — download_artifact_members keeps trigger download_artifact_members_immutable: CREATE TRIGGER download_artifact_members_immutable BEFORE UPDATE OR DELETE ON down….
 - [download_artifacts-kind-check](/rules/download_artifacts-kind-check) — download_artifacts keeps check download_artifacts.kind: kind text NOT NULL DEFAULT 'download_package' CHECK (kind = 'download_package').

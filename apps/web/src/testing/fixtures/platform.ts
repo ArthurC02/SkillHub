@@ -4,6 +4,7 @@ import type {
   CostStatisticsWindow,
   CreditLedger,
   DispatchStatus,
+  ProviderMaintenance,
   ExposureCase,
   ExposureQueueEntry,
   ExposureRelease,
@@ -1101,6 +1102,30 @@ export const ADMIN_DISPATCH = {
   ],
 } satisfies DispatchStatus;
 
+export const ADMIN_MAINTENANCE = {
+  providers: [
+    {
+      provider: "node-1",
+      configured: true,
+      open_attempts: 0,
+      uncleaned_runs: 0,
+      resources_on_node: 0,
+      retirable: false,
+      blockers: ["not_in_maintenance"],
+    },
+    {
+      provider: "node-2",
+      configured: true,
+      maintenance: { reason: "replace the disk", since: "2026-09-11T08:00:00Z" },
+      open_attempts: 2,
+      uncleaned_runs: 1,
+      resources_on_node: 1,
+      retirable: false,
+      blockers: ["open_attempts", "uncleaned_runs", "resources_on_node"],
+    },
+  ],
+} satisfies { providers: ProviderMaintenance[] };
+
 export const ADMIN_ROSTERS = {
   operator_user_ids: ["11111111-1111-1111-1111-111111111111"],
   beta_allowlist: [],
@@ -1740,6 +1765,7 @@ const ROUTES: RouteMatcher[] = [
     path.startsWith("/admin/credits/") && !path.endsWith("/grants") ? ok(ADMIN_LEDGER) : undefined,
   (path) => (path === "/admin/skills" ? ok(ADMIN_SKILLS) : undefined),
   (path) => (path === "/admin/dispatch" ? ok(ADMIN_DISPATCH) : undefined),
+  (path) => (path === "/admin/dispatch/maintenance" ? ok(ADMIN_MAINTENANCE) : undefined),
   (path) => (path === "/admin/rosters" ? ok(ADMIN_ROSTERS) : undefined),
   (path) => (path === "/admin/audit-log" ? ok(ADMIN_AUDIT_LOG) : undefined),
   (path) => (path === "/admin/cost-statistics" ? ok(ADMIN_COST_STATISTICS) : undefined),

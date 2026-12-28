@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -179,7 +181,7 @@ func (h *Handler) LiftHalt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, _, err := h.Svc.halts().Lift(r.Context(), body.Provider, body.Note, user.ID, halt.AllSources()); err != nil {
+	if _, _, err := h.Svc.halts().Lift(r.Context(), body.Provider, body.Note, user.ID, halt.HaltSources()); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "dispatch resume failed")
 		return
 	}
@@ -187,12 +189,24 @@ func (h *Handler) LiftHalt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) decodeHaltRequest(w http.ResponseWriter, r *http.Request) (haltRequest, bool) {
+	body, ok := decodeNotedRequest(w, r)
+	if !ok {
+		return haltRequest{}, false
+	}
+	body.Provider = strings.TrimSpace(body.Provider)
+	if body.Provider != halt.Pool && h.Svc.providers().Lookup(body.Provider) == nil {
+		httpx.WriteError(w, http.StatusBadRequest, "找不到這個節點；要暫停整個池，節點名稱留空")
+		return haltRequest{}, false
+	}
+	return body, true
+}
+
+func decodeNotedRequest(w http.ResponseWriter, r *http.Request) (haltRequest, bool) {
 	var body haltRequest
 	if !httpx.DecodeJSON(w, r, maxRequestBodyBytes, &body, "body must be JSON with a note") {
 		return haltRequest{}, false
 	}
 	body.Note = strings.TrimSpace(body.Note)
-	body.Provider = strings.TrimSpace(body.Provider)
 	if body.Note == "" {
 		httpx.WriteError(w, http.StatusBadRequest,
 			"note is required: halting or resuming the fleet is an operator action nobody can explain later otherwise")
@@ -200,10 +214,6 @@ func (h *Handler) decodeHaltRequest(w http.ResponseWriter, r *http.Request) (hal
 	}
 	if utf8.RuneCountInString(body.Note) > maxHaltNoteChars {
 		httpx.WriteError(w, http.StatusBadRequest, "note is too long")
-		return haltRequest{}, false
-	}
-	if body.Provider != halt.Pool && h.Svc.providers().Lookup(body.Provider) == nil {
-		httpx.WriteError(w, http.StatusBadRequest, "找不到這個節點；要暫停整個池，節點名稱留空")
 		return haltRequest{}, false
 	}
 	return body, true
@@ -229,4 +239,172 @@ func formatSecond(t *time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
+}
+
+const nodeInventoryWait = 5 * time.Second
+
+type maintenanceInForce struct {
+	Reason string `json:"reason"`
+	Since  string `json:"since"`
+}
+
+type providerMaintenance struct {
+	Provider        string              `json:"provider"`
+	Configured      bool                `json:"configured"`
+	Maintenance     *maintenanceInForce `json:"maintenance,omitempty"`
+	OpenAttempts    *int                `json:"open_attempts,omitempty"`
+	UncleanedRuns   *int                `json:"uncleaned_runs,omitempty"`
+	ResourcesOnNode *int                `json:"resources_on_node,omitempty"`
+	Retirable       bool                `json:"retirable"`
+	Blockers        []string            `json:"blockers"`
+}
+
+type providerMaintenanceList struct {
+	Providers []providerMaintenance `json:"providers"`
+}
+
+type nodeWork struct {
+	configured      bool
+	openAttempts    *int
+	uncleanedRuns   *int
+	resourcesOnNode *int
+}
+
+func maintenancesIn(state halt.State) []halt.Halt {
+	return slices.DeleteFunc(state.Halts(), func(held halt.Halt) bool { return held.Source != halt.Maintenance })
+}
+
+func maintenanceNames(configured []string, state halt.State) []string {
+	names := slices.Clone(configured)
+	for _, held := range maintenancesIn(state) {
+		if !slices.Contains(names, held.Provider) {
+			names = append(names, held.Provider)
+		}
+	}
+	return names
+}
+
+func maintenanceOf(provider string, state halt.State, work nodeWork) providerMaintenance {
+	view := providerMaintenance{
+		Provider: provider, Configured: work.configured, Blockers: []string{},
+		OpenAttempts: work.openAttempts, UncleanedRuns: work.uncleanedRuns, ResourcesOnNode: work.resourcesOnNode,
+	}
+	for _, held := range maintenancesIn(state) {
+		if held.Provider == provider {
+			view.Maintenance = &maintenanceInForce{Reason: held.Reason, Since: formatSecond(held.DeclaredAt)}
+		}
+	}
+	above := func(count *int) bool { return count != nil && *count > 0 }
+	for _, check := range []struct {
+		blocker string
+		applies bool
+	}{
+		{"not_in_maintenance", view.Maintenance == nil},
+		{"incident_held", state.IncidentHeld(provider)},
+		{"open_attempts", above(view.OpenAttempts)},
+		{"uncleaned_runs", above(view.UncleanedRuns)},
+		{"resources_on_node", above(view.ResourcesOnNode)},
+		{"unreadable", view.OpenAttempts == nil || view.UncleanedRuns == nil || view.ResourcesOnNode == nil},
+	} {
+		if check.applies {
+			view.Blockers = append(view.Blockers, check.blocker)
+		}
+	}
+	view.Retirable = len(view.Blockers) == 0
+	return view
+}
+
+func readNodeWork(ctx context.Context, q *gen.Queries, provider string, node SandboxProvider) nodeWork {
+	work := nodeWork{configured: node != nil}
+	open, err := q.GetProviderOpenWork(ctx, provider)
+	if err != nil {
+		slog.Warn("could not read the open work on a provider", "provider", provider, "error", err)
+	} else {
+		work.openAttempts, work.uncleanedRuns = new(int(open.OpenAttempts)), new(int(open.UncleanedRuns))
+	}
+	work.resourcesOnNode = readNodeResources(ctx, node)
+	return work
+}
+
+func readNodeResources(ctx context.Context, node SandboxProvider) *int {
+	if node == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, nodeInventoryWait)
+	defer cancel()
+	list, err := node.ListActive(ctx)
+	if err != nil || list.Runs == nil {
+		slog.Warn("could not read what a provider still holds", "provider", node.Name(), "error", err)
+		return nil
+	}
+	return new(len(list.Runs))
+}
+
+func maintenanceViews(
+	ctx context.Context, q *gen.Queries, nodes *Registry, state halt.State, names []string,
+) []providerMaintenance {
+	views := make([]providerMaintenance, len(names))
+	var reading sync.WaitGroup
+	for i, name := range names {
+		reading.Go(func() {
+			views[i] = maintenanceOf(name, state, readNodeWork(ctx, q, name, nodes.Lookup(name)))
+		})
+	}
+	reading.Wait()
+	return views
+}
+
+func (h *Handler) Maintenance(w http.ResponseWriter, r *http.Request) {
+	state, err := h.Svc.halts().Active(r.Context())
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "dispatch halt lookup failed")
+		return
+	}
+	names := maintenanceNames(h.Svc.providers().Names(), state)
+	views := maintenanceViews(r.Context(), h.Svc.queries(), h.Svc.providers(), state, names)
+	httpx.WriteJSON(w, http.StatusOK, providerMaintenanceList{Providers: views})
+}
+
+func (h *Handler) BeginMaintenance(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeNotedRequest(w, r)
+	if !ok {
+		return
+	}
+	user, ok := identity.SessionActor(w, r)
+	if !ok {
+		return
+	}
+	provider := r.PathValue("provider")
+	if h.Svc.providers().Lookup(provider) == nil {
+		httpx.WriteError(w, http.StatusBadRequest, "找不到這個節點；只有設定中的節點能進入維護")
+		return
+	}
+	if _, err := h.Svc.halts().Declare(r.Context(), provider, halt.Maintenance, body.Note, user.ID); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "maintenance could not be declared")
+		return
+	}
+	state, err := h.Svc.halts().Active(r.Context())
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "dispatch halt lookup failed")
+		return
+	}
+	views := maintenanceViews(r.Context(), h.Svc.queries(), h.Svc.providers(), state, []string{provider})
+	httpx.WriteJSON(w, http.StatusOK, views[0])
+}
+
+func (h *Handler) EndMaintenance(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeNotedRequest(w, r)
+	if !ok {
+		return
+	}
+	user, ok := identity.SessionActor(w, r)
+	if !ok {
+		return
+	}
+	only := []halt.Source{halt.Maintenance}
+	if _, _, err := h.Svc.halts().Lift(r.Context(), r.PathValue("provider"), body.Note, user.ID, only); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "maintenance could not be ended")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

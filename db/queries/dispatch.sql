@@ -13,8 +13,25 @@ SELECT pg_advisory_xact_lock(hashtextextended('dispatch-halt:' || @provider::tex
 
 -- name: GetActiveDispatchHalt :one
 SELECT * FROM dispatch_halts
-WHERE provider = @provider AND lifted_at IS NULL
+WHERE provider = @provider AND lifted_at IS NULL AND (source = 'maintenance') = @maintenance::bool
 FOR UPDATE;
+
+-- name: LockDispatchHaltTargetShared :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('dispatch-halt:' || @provider::text, 0));
+
+-- name: IsProviderUnderMaintenance :one
+SELECT EXISTS (
+    SELECT 1 FROM dispatch_halts
+    WHERE provider = @provider AND source = 'maintenance' AND lifted_at IS NULL
+);
+
+-- name: GetProviderOpenWork :one
+SELECT
+    (SELECT count(*) FROM run_attempts a WHERE a.provider = @provider AND a.finished_at IS NULL)::int AS open_attempts,
+    (SELECT count(DISTINCT r.id) FROM runs r
+     JOIN run_attempts a ON a.run_id = r.id AND a.workspace_id = r.workspace_id
+     WHERE a.provider = @provider AND a.provider_run_id IS NOT NULL
+       AND r.cleanup_status <> 'cleaned')::int AS uncleaned_runs;
 
 -- name: InsertDispatchHalt :one
 INSERT INTO dispatch_halts (provider, source, reason, declared_by)

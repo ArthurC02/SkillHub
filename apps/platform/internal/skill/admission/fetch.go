@@ -90,7 +90,7 @@ func (f *URLFetcher) AllowedHosts() []string {
 
 func DefaultAllowedHosts() map[string]bool {
 	return map[string]bool{
-		"github.com":                    true,
+		githubHost:                      true,
 		"codeload.github.com":           true,
 		"objects.githubusercontent.com": true,
 	}
@@ -177,7 +177,7 @@ type candidate struct{ url, ref string }
 var commitSHA = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
 func (f *URLFetcher) candidates(u *url.URL) []candidate {
-	if strings.ToLower(u.Host) != "github.com" {
+	if strings.ToLower(u.Host) != githubHost {
 		return []candidate{{url: u.String()}}
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")

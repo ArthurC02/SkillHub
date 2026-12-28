@@ -41,6 +41,29 @@
 | `SKILLHUB_SANDBOX_DEV_CMD` | 關 | 允許 `provider_extensions.dev_cmd` 覆寫映像 command。**只給開發與隔離測試用**，生產不得開啟 |
 | `SKILLHUB_SANDBOX_DRIVER` | 空（＝`SKILLHUB_CLEAN_MODE=1` 時 `local`，否則 `docker`） | 執行後端：`docker`／`mxc`／`local`，見下方〈執行後端〉 |
 | `SKILLHUB_SANDBOX_MXC_BIN` | 無 | `mxc` 後端的執行檔路徑（Linux `lxc-exec`、Windows `wxc-exec.exe`）；`mxc` 時必填，不從 PATH 找 |
+| `SKILLHUB_SANDBOX_VULNERABILITY_EXEMPTIONS` | 無（**`runsc` 必填**） | 漏洞豁免清單檔，見下方〈映像准入〉 |
+| `SKILLHUB_SANDBOX_ATTESTATION_BUNDLES` | 空（＝由 GHCR 取 bundle） | 放已下載 bundle 的目錄；仍由同一個 CLI 驗簽 |
+
+## 映像准入
+
+`SKILLHUB_SANDBOX_RUNTIME=runsc` 時，新的 attempt 要先通過映像准入，沒有關閉的開關；其他 runtime 不檢查，啟動記錄會寫明。節點以 PATH 上的 `gh attestation verify` 驗 `SKILLHUB_SANDBOX_IMAGE` 的 digest：SBOM 與掃描兩份都要由 `ArthurC02/SkillHub` 的 `.github/workflows/runtime-image.yml` 簽署。缺 `gh` 或缺豁免清單路徑時 sandboxd 不啟動。
+
+放行條件（任一不成立或讀不到就拒絕）：
+
+- 取最新一份掃描；`scan_finished_on` 不在未來，且未滿 30 天。
+- `fixable_critical_high` 為 0，且沒有 `fix_state` 為 `fixed` 的 Critical／High。
+- 其餘 Critical／High 逐項（漏洞編號＋套件）有豁免，且未滿首次豁免日（UTC 零時）起 90 天。
+- 本機映像帶有同一個 digest；容器以它的映像 ID 建立。
+
+拒絕回 503 `RunError`（`provision`、可重試），不留容器與名額。相同 `(run_id, attempt)` 的重送與已接受的 Run 不受影響。通過的驗證結果在記憶體重用，最多一小時且不超過掃描到期；豁免清單每次重讀。一次驗證的時間上限 20 秒，CLI 輸出上限 16 MiB。
+
+豁免清單格式：
+
+```json
+{"exemptions": [{"id": "CVE-0000-0000", "package": "套件名", "first_exempted_at": "YYYY-MM-DD"}]}
+```
+
+`SKILLHUB_SANDBOX_ATTESTATION_BUNDLES` 指向的目錄，每個映像一個 `sha256-<64 個十六進位字元>.jsonl`。
 
 ## 執行後端
 

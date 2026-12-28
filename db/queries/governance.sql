@@ -254,7 +254,7 @@ WHERE id = $1 AND workspace_id = $2 AND takedown_at IS NOT NULL
 RETURNING *;
 
 -- name: ListSourcesToCheck :many
-SELECT id, workspace_id, source_url, unavailable_since, content_hash, content_changed_at
+SELECT id, workspace_id, source_url, source_ref, unavailable_since, content_hash, content_changed_at
 FROM skill_sources
 WHERE source_type = 'git' AND source_url IS NOT NULL
 ORDER BY last_checked_at NULLS FIRST

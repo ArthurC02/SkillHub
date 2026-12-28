@@ -850,6 +850,14 @@ func (s *BatchReflectionOutcome) UnmarshalText(data []byte) error {
 	}
 }
 
+type BeginProviderMaintenanceBadRequest Error
+
+func (*BeginProviderMaintenanceBadRequest) beginProviderMaintenanceRes() {}
+
+type BeginProviderMaintenanceNotFound Error
+
+func (*BeginProviderMaintenanceNotFound) beginProviderMaintenanceRes() {}
+
 // Ref: #/components/schemas/BundleMember
 type BundleMember struct {
 	SkillID   uuid.UUID `json:"skill_id"`
@@ -9129,6 +9137,19 @@ func (s *DownloadArtifactStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+type EndProviderMaintenanceBadRequest Error
+
+func (*EndProviderMaintenanceBadRequest) endProviderMaintenanceRes() {}
+
+// EndProviderMaintenanceNoContent is response for EndProviderMaintenance operation.
+type EndProviderMaintenanceNoContent struct{}
+
+func (*EndProviderMaintenanceNoContent) endProviderMaintenanceRes() {}
+
+type EndProviderMaintenanceNotFound Error
+
+func (*EndProviderMaintenanceNotFound) endProviderMaintenanceRes() {}
+
 type EngagePlatformAgentBrakeBadRequest Error
 
 func (*EngagePlatformAgentBrakeBadRequest) engagePlatformAgentBrakeRes() {}
@@ -9298,6 +9319,7 @@ func (*Error) listOwnPublicationsRes()             {}
 func (*Error) listPlatformAgentRunsRes()           {}
 func (*Error) listPlatformAgentsRes()              {}
 func (*Error) listPlatformEvaluationGradersRes()   {}
+func (*Error) listProviderMaintenanceRes()         {}
 func (*Error) listSkillVersionsRes()               {}
 func (*Error) publicSearchSkillsRes()              {}
 func (*Error) searchSkillsWithCorrectedIntentRes() {}
@@ -13788,8 +13810,8 @@ type GetDispatchStatusOKHaltsItem struct {
 	// Consecutive reconciler rounds this halt's own condition has been clear. Only moves for
 	// `orphan_threshold`; two lifts it.
 	ClearRounds OptInt `json:"clear_rounds"`
-	// False for `p1_incident`. Automatic release would let the trigger decide when service resumes, which
-	// 03:SEC-012 forbids.
+	// True only for `orphan_threshold`. Automatic release would let the trigger decide when service
+	// resumes, which 03:SEC-012 forbids.
 	AutomaticRecovery bool `json:"automatic_recovery"`
 }
 
@@ -13858,6 +13880,7 @@ type GetDispatchStatusOKHaltsItemSource string
 const (
 	GetDispatchStatusOKHaltsItemSourceP1Incident      GetDispatchStatusOKHaltsItemSource = "p1_incident"
 	GetDispatchStatusOKHaltsItemSourceOrphanThreshold GetDispatchStatusOKHaltsItemSource = "orphan_threshold"
+	GetDispatchStatusOKHaltsItemSourceMaintenance     GetDispatchStatusOKHaltsItemSource = "maintenance"
 )
 
 // AllValues returns all GetDispatchStatusOKHaltsItemSource values.
@@ -13865,6 +13888,7 @@ func (GetDispatchStatusOKHaltsItemSource) AllValues() []GetDispatchStatusOKHalts
 	return []GetDispatchStatusOKHaltsItemSource{
 		GetDispatchStatusOKHaltsItemSourceP1Incident,
 		GetDispatchStatusOKHaltsItemSourceOrphanThreshold,
+		GetDispatchStatusOKHaltsItemSourceMaintenance,
 	}
 }
 
@@ -13874,6 +13898,8 @@ func (s GetDispatchStatusOKHaltsItemSource) MarshalText() ([]byte, error) {
 	case GetDispatchStatusOKHaltsItemSourceP1Incident:
 		return []byte(s), nil
 	case GetDispatchStatusOKHaltsItemSourceOrphanThreshold:
+		return []byte(s), nil
+	case GetDispatchStatusOKHaltsItemSourceMaintenance:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -13888,6 +13914,9 @@ func (s *GetDispatchStatusOKHaltsItemSource) UnmarshalText(data []byte) error {
 		return nil
 	case GetDispatchStatusOKHaltsItemSourceOrphanThreshold:
 		*s = GetDispatchStatusOKHaltsItemSourceOrphanThreshold
+		return nil
+	case GetDispatchStatusOKHaltsItemSourceMaintenance:
+		*s = GetDispatchStatusOKHaltsItemSourceMaintenance
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -16254,6 +16283,22 @@ func (s *ListPlatformAgentsOK) SetBrake(val OptPlatformAgentBrake) {
 }
 
 func (*ListPlatformAgentsOK) listPlatformAgentsRes() {}
+
+type ListProviderMaintenanceOK struct {
+	Providers []ProviderMaintenance `json:"providers"`
+}
+
+// GetProviders returns the value of Providers.
+func (s *ListProviderMaintenanceOK) GetProviders() []ProviderMaintenance {
+	return s.Providers
+}
+
+// SetProviders sets the value of Providers.
+func (s *ListProviderMaintenanceOK) SetProviders(val []ProviderMaintenance) {
+	s.Providers = val
+}
+
+func (*ListProviderMaintenanceOK) listProviderMaintenanceRes() {}
 
 type ListRunArtifactsNotFound Error
 
@@ -20949,6 +20994,52 @@ func (o OptPluginContents) Get() (v PluginContents, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPluginContents) Or(d PluginContents) PluginContents {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProviderMaintenanceMaintenance returns new OptProviderMaintenanceMaintenance with value set to v.
+func NewOptProviderMaintenanceMaintenance(v ProviderMaintenanceMaintenance) OptProviderMaintenanceMaintenance {
+	return OptProviderMaintenanceMaintenance{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProviderMaintenanceMaintenance is optional ProviderMaintenanceMaintenance.
+type OptProviderMaintenanceMaintenance struct {
+	Value ProviderMaintenanceMaintenance
+	Set   bool
+}
+
+// IsSet returns true if OptProviderMaintenanceMaintenance was set.
+func (o OptProviderMaintenanceMaintenance) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProviderMaintenanceMaintenance) Reset() {
+	var v ProviderMaintenanceMaintenance
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProviderMaintenanceMaintenance) SetTo(v ProviderMaintenanceMaintenance) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProviderMaintenanceMaintenance) Get() (v ProviderMaintenanceMaintenance, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProviderMaintenanceMaintenance) Or(d ProviderMaintenanceMaintenance) ProviderMaintenanceMaintenance {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -26322,6 +26413,204 @@ func (*PreviewPackagingServiceUnavailable) previewPackagingRes() {}
 type PreviewPackagingUnauthorized Error
 
 func (*PreviewPackagingUnauthorized) previewPackagingRes() {}
+
+// Ref: #/components/schemas/ProviderMaintenance
+type ProviderMaintenance struct {
+	Provider string `json:"provider"`
+	// False when the name left the deployment's list while its maintenance is still in force.
+	Configured bool `json:"configured"`
+	// Absent while the node takes Runs.
+	Maintenance OptProviderMaintenanceMaintenance `json:"maintenance"`
+	// Attempts on this node the platform has not finished. Absent when it could not be read.
+	OpenAttempts OptInt `json:"open_attempts"`
+	// Runs that used this node and whose clean-up is not done. Absent when it could not be read.
+	UncleanedRuns OptInt `json:"uncleaned_runs"`
+	// Runs the node itself says still hold resources, stopped containers included. Absent when the node
+	// did not answer.
+	ResourcesOnNode OptInt `json:"resources_on_node"`
+	// True only when `blockers` is empty.
+	Retirable bool `json:"retirable"`
+	// Why the node may not be taken away yet. `unreadable` means a fact could not be read, which is never
+	// taken as zero.
+	Blockers []ProviderMaintenanceBlockersItem `json:"blockers"`
+}
+
+// GetProvider returns the value of Provider.
+func (s *ProviderMaintenance) GetProvider() string {
+	return s.Provider
+}
+
+// GetConfigured returns the value of Configured.
+func (s *ProviderMaintenance) GetConfigured() bool {
+	return s.Configured
+}
+
+// GetMaintenance returns the value of Maintenance.
+func (s *ProviderMaintenance) GetMaintenance() OptProviderMaintenanceMaintenance {
+	return s.Maintenance
+}
+
+// GetOpenAttempts returns the value of OpenAttempts.
+func (s *ProviderMaintenance) GetOpenAttempts() OptInt {
+	return s.OpenAttempts
+}
+
+// GetUncleanedRuns returns the value of UncleanedRuns.
+func (s *ProviderMaintenance) GetUncleanedRuns() OptInt {
+	return s.UncleanedRuns
+}
+
+// GetResourcesOnNode returns the value of ResourcesOnNode.
+func (s *ProviderMaintenance) GetResourcesOnNode() OptInt {
+	return s.ResourcesOnNode
+}
+
+// GetRetirable returns the value of Retirable.
+func (s *ProviderMaintenance) GetRetirable() bool {
+	return s.Retirable
+}
+
+// GetBlockers returns the value of Blockers.
+func (s *ProviderMaintenance) GetBlockers() []ProviderMaintenanceBlockersItem {
+	return s.Blockers
+}
+
+// SetProvider sets the value of Provider.
+func (s *ProviderMaintenance) SetProvider(val string) {
+	s.Provider = val
+}
+
+// SetConfigured sets the value of Configured.
+func (s *ProviderMaintenance) SetConfigured(val bool) {
+	s.Configured = val
+}
+
+// SetMaintenance sets the value of Maintenance.
+func (s *ProviderMaintenance) SetMaintenance(val OptProviderMaintenanceMaintenance) {
+	s.Maintenance = val
+}
+
+// SetOpenAttempts sets the value of OpenAttempts.
+func (s *ProviderMaintenance) SetOpenAttempts(val OptInt) {
+	s.OpenAttempts = val
+}
+
+// SetUncleanedRuns sets the value of UncleanedRuns.
+func (s *ProviderMaintenance) SetUncleanedRuns(val OptInt) {
+	s.UncleanedRuns = val
+}
+
+// SetResourcesOnNode sets the value of ResourcesOnNode.
+func (s *ProviderMaintenance) SetResourcesOnNode(val OptInt) {
+	s.ResourcesOnNode = val
+}
+
+// SetRetirable sets the value of Retirable.
+func (s *ProviderMaintenance) SetRetirable(val bool) {
+	s.Retirable = val
+}
+
+// SetBlockers sets the value of Blockers.
+func (s *ProviderMaintenance) SetBlockers(val []ProviderMaintenanceBlockersItem) {
+	s.Blockers = val
+}
+
+func (*ProviderMaintenance) beginProviderMaintenanceRes() {}
+
+type ProviderMaintenanceBlockersItem string
+
+const (
+	ProviderMaintenanceBlockersItemNotInMaintenance ProviderMaintenanceBlockersItem = "not_in_maintenance"
+	ProviderMaintenanceBlockersItemIncidentHeld     ProviderMaintenanceBlockersItem = "incident_held"
+	ProviderMaintenanceBlockersItemOpenAttempts     ProviderMaintenanceBlockersItem = "open_attempts"
+	ProviderMaintenanceBlockersItemUncleanedRuns    ProviderMaintenanceBlockersItem = "uncleaned_runs"
+	ProviderMaintenanceBlockersItemResourcesOnNode  ProviderMaintenanceBlockersItem = "resources_on_node"
+	ProviderMaintenanceBlockersItemUnreadable       ProviderMaintenanceBlockersItem = "unreadable"
+)
+
+// AllValues returns all ProviderMaintenanceBlockersItem values.
+func (ProviderMaintenanceBlockersItem) AllValues() []ProviderMaintenanceBlockersItem {
+	return []ProviderMaintenanceBlockersItem{
+		ProviderMaintenanceBlockersItemNotInMaintenance,
+		ProviderMaintenanceBlockersItemIncidentHeld,
+		ProviderMaintenanceBlockersItemOpenAttempts,
+		ProviderMaintenanceBlockersItemUncleanedRuns,
+		ProviderMaintenanceBlockersItemResourcesOnNode,
+		ProviderMaintenanceBlockersItemUnreadable,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ProviderMaintenanceBlockersItem) MarshalText() ([]byte, error) {
+	switch s {
+	case ProviderMaintenanceBlockersItemNotInMaintenance:
+		return []byte(s), nil
+	case ProviderMaintenanceBlockersItemIncidentHeld:
+		return []byte(s), nil
+	case ProviderMaintenanceBlockersItemOpenAttempts:
+		return []byte(s), nil
+	case ProviderMaintenanceBlockersItemUncleanedRuns:
+		return []byte(s), nil
+	case ProviderMaintenanceBlockersItemResourcesOnNode:
+		return []byte(s), nil
+	case ProviderMaintenanceBlockersItemUnreadable:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ProviderMaintenanceBlockersItem) UnmarshalText(data []byte) error {
+	switch ProviderMaintenanceBlockersItem(data) {
+	case ProviderMaintenanceBlockersItemNotInMaintenance:
+		*s = ProviderMaintenanceBlockersItemNotInMaintenance
+		return nil
+	case ProviderMaintenanceBlockersItemIncidentHeld:
+		*s = ProviderMaintenanceBlockersItemIncidentHeld
+		return nil
+	case ProviderMaintenanceBlockersItemOpenAttempts:
+		*s = ProviderMaintenanceBlockersItemOpenAttempts
+		return nil
+	case ProviderMaintenanceBlockersItemUncleanedRuns:
+		*s = ProviderMaintenanceBlockersItemUncleanedRuns
+		return nil
+	case ProviderMaintenanceBlockersItemResourcesOnNode:
+		*s = ProviderMaintenanceBlockersItemResourcesOnNode
+		return nil
+	case ProviderMaintenanceBlockersItemUnreadable:
+		*s = ProviderMaintenanceBlockersItemUnreadable
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Absent while the node takes Runs.
+type ProviderMaintenanceMaintenance struct {
+	Reason string    `json:"reason"`
+	Since  time.Time `json:"since"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ProviderMaintenanceMaintenance) GetReason() string {
+	return s.Reason
+}
+
+// GetSince returns the value of Since.
+func (s *ProviderMaintenanceMaintenance) GetSince() time.Time {
+	return s.Since
+}
+
+// SetReason sets the value of Reason.
+func (s *ProviderMaintenanceMaintenance) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetSince sets the value of Since.
+func (s *ProviderMaintenanceMaintenance) SetSince(val time.Time) {
+	s.Since = val
+}
 
 // Ref: #/components/schemas/PublicPublication
 type PublicPublication struct {

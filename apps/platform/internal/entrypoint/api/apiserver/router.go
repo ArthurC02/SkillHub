@@ -91,6 +91,7 @@ func NewRouter(d Deps) http.Handler {
 	mountPublishingRoutes(mux, d)
 	mountOwnerGovernanceRoutes(mux, d)
 	mountOperatorRoutes(mux, d)
+	mountDispatchRoutes(mux, d)
 	mountPlatformAgentRoutes(mux, d)
 	mountTestLabRoutes(mux, d)
 	mountRunRoutes(mux, d)
@@ -198,6 +199,17 @@ func mountOwnerGovernanceRoutes(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PUT /skills/{id}/category", auth.RequireSession(d.Registry.SetCategory))
 }
 
+func mountDispatchRoutes(mux *http.ServeMux, d Deps) {
+	auth := d.Auth
+
+	mux.HandleFunc("GET /admin/dispatch", auth.RequireOperator(d.Runs.Halts))
+	mux.HandleFunc("PUT /admin/dispatch/halt", auth.RequireOperator(d.Runs.DeclareHalt))
+	mux.HandleFunc("DELETE /admin/dispatch/halt", auth.RequireOperator(d.Runs.LiftHalt))
+	mux.HandleFunc("GET /admin/dispatch/maintenance", auth.RequireOperator(d.Runs.Maintenance))
+	mux.HandleFunc("PUT /admin/dispatch/maintenance/{provider}", auth.RequireOperator(d.Runs.BeginMaintenance))
+	mux.HandleFunc("DELETE /admin/dispatch/maintenance/{provider}", auth.RequireOperator(d.Runs.EndMaintenance))
+}
+
 func mountOperatorRoutes(mux *http.ServeMux, d Deps) {
 	auth := d.Auth
 
@@ -224,10 +236,6 @@ func mountOperatorRoutes(mux *http.ServeMux, d Deps) {
 		mux.HandleFunc("GET /admin/trends/cost", auth.RequireOperator(d.Trends.Cost))
 		mux.HandleFunc("GET /admin/trends/credits", auth.RequireOperator(d.Trends.CreditMovement))
 	}
-
-	mux.HandleFunc("GET /admin/dispatch", auth.RequireOperator(d.Runs.Halts))
-	mux.HandleFunc("PUT /admin/dispatch/halt", auth.RequireOperator(d.Runs.DeclareHalt))
-	mux.HandleFunc("DELETE /admin/dispatch/halt", auth.RequireOperator(d.Runs.LiftHalt))
 
 	mux.HandleFunc("GET /admin/accounts", auth.RequireOperator(auth.LookupAccount))
 	mux.HandleFunc("POST /admin/accounts/{user_id}/erasure", auth.RequireOperator(auth.ExpediteErasure))

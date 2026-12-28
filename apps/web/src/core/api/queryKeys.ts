@@ -152,6 +152,7 @@ export const queryKeys = {
     skills: ["admin", "skills"],
     skillSearch: (q: string) => ["admin", "skills", q],
     dispatch: ["admin", "dispatch"],
+    dispatchMaintenance: ["admin", "dispatch", "maintenance"],
     rosters: ["admin", "rosters"],
     auditLog: ["admin", "audit-log"],
     costStatistics: ["admin", "cost-statistics"],

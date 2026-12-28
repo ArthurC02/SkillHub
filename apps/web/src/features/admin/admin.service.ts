@@ -72,7 +72,7 @@ export type SkillGovernanceVersion = {
 
 export type DispatchHalt = {
   target: string;
-  source: "p1_incident" | "orphan_threshold";
+  source: "p1_incident" | "orphan_threshold" | "maintenance";
   reason: string;
   declared_at: string;
   clear_rounds?: number;
@@ -80,6 +80,28 @@ export type DispatchHalt = {
 };
 
 export type DispatchStatus = { dispatching: boolean; halts: DispatchHalt[] };
+
+const MAINTENANCE_BLOCKERS = [
+  "not_in_maintenance",
+  "incident_held",
+  "open_attempts",
+  "uncleaned_runs",
+  "resources_on_node",
+  "unreadable",
+] as const;
+
+export type MaintenanceBlocker = (typeof MAINTENANCE_BLOCKERS)[number];
+
+export type ProviderMaintenance = {
+  provider: string;
+  configured: boolean;
+  maintenance?: { reason: string; since: string };
+  open_attempts?: number;
+  uncleaned_runs?: number;
+  resources_on_node?: number;
+  retirable: boolean;
+  blockers: MaintenanceBlocker[];
+};
 
 export type ModelCallBudget = {
   kind: string;
@@ -391,7 +413,7 @@ function isDispatchHalt(value: unknown): value is DispatchHalt {
   const halt = value as Partial<DispatchHalt>;
   return (
     typeof halt.target === "string" &&
-    (halt.source === "p1_incident" || halt.source === "orphan_threshold") &&
+    ["p1_incident", "orphan_threshold", "maintenance"].includes(halt.source as string) &&
     typeof halt.reason === "string" &&
     isDate(halt.declared_at) &&
     typeof halt.automatic_recovery === "boolean" &&
@@ -412,6 +434,59 @@ export function useDispatchHalt(method: "PUT" | "DELETE") {
   return useMutation({
     mutationFn: (body: { note: string; provider?: string }) =>
       apiFetch<{ note?: string } | undefined>("/admin/dispatch/halt", jsonInit(method, body)),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.dispatch }),
+  });
+}
+
+export async function getProviderMaintenance(): Promise<ProviderMaintenance[]> {
+  const result = await apiFetch<unknown>("/admin/dispatch/maintenance");
+  const providers = (result as { providers?: unknown } | null)?.providers;
+  if (!Array.isArray(providers) || !providers.every(isProviderMaintenance))
+    throw new Error("Invalid provider maintenance response");
+  return providers;
+}
+
+function isProviderMaintenance(value: unknown): value is ProviderMaintenance {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const node = value as Partial<ProviderMaintenance>;
+  return (
+    typeof node.provider === "string" &&
+    typeof node.configured === "boolean" &&
+    Array.isArray(node.blockers) &&
+    node.blockers.every((blocker) => MAINTENANCE_BLOCKERS.includes(blocker)) &&
+    node.retirable === (node.blockers.length === 0) &&
+    (node.maintenance === undefined ||
+      (typeof node.maintenance?.reason === "string" && isDate(node.maintenance.since))) &&
+    [node.open_attempts, node.uncleaned_runs, node.resources_on_node].every(
+      (count) => count === undefined || Number.isSafeInteger(count),
+    )
+  );
+}
+
+export function useProviderMaintenance() {
+  return useQuery({
+    queryKey: queryKeys.admin.dispatchMaintenance,
+    queryFn: getProviderMaintenance,
+    enabled: useOperator(),
+  });
+}
+
+export function useMaintenanceChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      method,
+      provider,
+      note,
+    }: {
+      method: "PUT" | "DELETE";
+      provider: string;
+      note: string;
+    }) =>
+      apiFetch<unknown>(
+        `/admin/dispatch/maintenance/${encodeURIComponent(provider)}`,
+        jsonInit(method, { note }),
+      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.dispatch }),
   });
 }

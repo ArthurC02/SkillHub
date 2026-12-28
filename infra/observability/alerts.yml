@@ -257,7 +257,7 @@ groups:
             `PUT /admin/dispatch/halt` 手動撥（見下一條）。解除一律是人的動作。
 
       - alert: DispatchHalted
-        expr: max by (target, source) (skillhub_dispatch_halted) > 0
+        expr: max by (target, source) (skillhub_dispatch_halted{source!="maintenance"}) > 0
         labels:
           severity: warning
         annotations:
@@ -266,7 +266,8 @@ groups:
             `source=orphan_threshold` 是 X-04 的容量暫停，清理跟上就會自己
             恢復；`source=p1_incident` 是 02:SEC-010 的 P1，**現場正被保留（清理與
             孤兒回收都已停手）**，要人走完 runbook 後以
-            `DELETE /admin/dispatch/halt` 解除。
+            `DELETE /admin/dispatch/halt` 解除。例行維護（`source=maintenance`）
+            是營運者自己排的，不在這裡響。
 
       - alert: DispatchHaltsNotObserved
         expr: >-

@@ -369,6 +369,8 @@ Package settings／Manage versions** → 依上表的 tag 找到該 version → 
 複審日 ＝ `first_exempted_at` ＋ 90 天（見[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) I-06）。**重掃不會推遲它**——重掃更新的是
 掃描結論，`first_exempted_at` 跟著 CVE 走，只在該 CVE 首次進入本清單時寫一次。
 
+節點只認機器可讀的 [`vulnerability-exemptions.json`](../deploy/sandbox/vulnerability-exemptions.json)：批准或續列時兩份一起改；沒有列進去或滿 90 天的，節點拒絕新 Run。
+
 以下全部標記 `won't fix` 或上游尚無修復版本，皆為 Debian bookworm base 套件。已確認
 升 digest 無效（`node:22-bookworm-slim` 已是最新），`perl-base` 是 dpkg 依賴不可移除。
 

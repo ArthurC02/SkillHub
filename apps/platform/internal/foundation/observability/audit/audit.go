@@ -70,7 +70,8 @@ const (
 	ActionSourceUnavailable = "import_source.unavailable"
 	ActionSourceRestored    = "import_source.restored"
 
-	ActionSourceChanged = "import_source.changed"
+	ActionSourceChanged        = "import_source.changed"
+	ActionSourceOriginRecorded = "import_source.origin_recorded"
 
 	ActionDispatchHalt   = "dispatch.halted"
 	ActionDispatchResume = "dispatch.resumed"

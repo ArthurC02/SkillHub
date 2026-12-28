@@ -69,9 +69,11 @@ var writeRouteAudits = map[string]auditCase{
 	"POST /admin/publications/{publisher}/{name}/exposure": records(audit.ActionExposureReview),
 	"POST /admin/credits/{workspace_id}/grants":            records(audit.ActionCreditGrant),
 
-	"PUT /admin/dispatch/halt":               records(audit.ActionDispatchHalt),
-	"DELETE /admin/dispatch/halt":            records(audit.ActionDispatchResume),
-	"POST /admin/accounts/{user_id}/erasure": records(audit.ActionAccountErasureExpedite),
+	"PUT /admin/dispatch/halt":                      records(audit.ActionDispatchHalt),
+	"DELETE /admin/dispatch/halt":                   records(audit.ActionDispatchResume),
+	"PUT /admin/dispatch/maintenance/{provider}":    records(audit.ActionDispatchHalt),
+	"DELETE /admin/dispatch/maintenance/{provider}": records(audit.ActionDispatchResume),
+	"POST /admin/accounts/{user_id}/erasure":        records(audit.ActionAccountErasureExpedite),
 
 	"PUT /admin/model-budgets/{kind}":    records(audit.ActionModelBudgetSet),
 	"DELETE /admin/model-budgets/{kind}": records(audit.ActionModelBudgetSet),

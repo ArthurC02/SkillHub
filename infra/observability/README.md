@@ -61,14 +61,14 @@
 | `skillhub_orphan_sandbox_persistent` | gauge | `provider` |
 | `skillhub_gateway_revoke_failed_total` | counter | — |
 | `skillhub_sandbox_destroy_failed_total` | counter | `provider` |
-| `skillhub_dispatch_halted` | gauge | `target`（provider 名或 `pool`）、`source`（`p1_incident`／`orphan_threshold`） |
+| `skillhub_dispatch_halted` | gauge | `target`（provider 名或 `pool`）、`source`（`p1_incident`／`orphan_threshold`／`maintenance`） |
 
 後三個是 **SBX-012**（[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) X-03／X-04 的量測前提）：
 
 - `skillhub_orphan_sandbox_persistent` 是「同一筆連續 ≥2 輪仍在」的當下筆數，事實來源是 Reconciler 的 in-flight orphan 表（`reconciler_orphan_sightings`，migration 0021）。**連續性由該表保證**：某一輪沒看到就刪列，重新出現從第 1 輪起算。累加計數器做不到這件事——`increase(...) > 0` 只說得出「這段時間內動過手」，兩筆不同資源各失敗一次也會滿足。
 - `gateway_revoke_failed` 與 `sandbox_destroy_failed` 分開計，因為**正確動作相反**：沙箱殺不掉要 drain 節點，金鑰撤不掉 drain 一點用都沒有（要人到閘道側處理）。合併在 `skillhub_run_cleanup_total{result="failed"}` 裡的告警指不出該做哪一件。
 
-`skillhub_dispatch_halted` 是 **SEC-012** 的開關本身（migration `0030` 的 `dispatch_halts`），**X-04 的暫停與 P1 的停止派送共用它**（`03:SEC-012`「必須共用同一份狀態與同一條解除路徑」）。1 ＝ 該 target 不再被派送新 Run。`source` 是唯一要看的欄位：`orphan_threshold` 會自己解除（連 2 輪門檻以下），`p1_incident` 不會，且**保留現場期間清理與孤兒回收都停手**。
+`skillhub_dispatch_halted` 是 **SEC-012** 的開關本身（migration `0030` 的 `dispatch_halts`），**X-04 的暫停與 P1 的停止派送共用它**（`03:SEC-012`「必須共用同一份狀態與同一條解除路徑」）。1 ＝ 該 target 不再被派送新 Run。`source` 是唯一要看的欄位：`orphan_threshold` 會自己解除（連 2 輪門檻以下），`p1_incident` 不會，且**保留現場期間清理與孤兒回收都停手**；`maintenance` 是營運者讓一台節點停止接新 Run、照常清理，與前兩者分開記、分開解除，不觸發 `DispatchHalted`。
 
 > **已知延遲**：這個 gauge 由 Reconciler 每 5 分鐘從 `dispatch_halts` 重新發佈——撥開關的可能是 API 程序，發佈指標的是 worker。**行為沒有延遲**（Create 與派送都直接讀表），延遲只在這個顯示上，上界一個掃描週期。要即時的答案用 `GET /admin/dispatch`（operator 端點）。
 

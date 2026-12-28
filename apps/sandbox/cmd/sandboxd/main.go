@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"reflect"
@@ -21,6 +22,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
+	"github.com/ArthurC02/skillhub/apps/sandbox/internal/admission"
 	"github.com/ArthurC02/skillhub/apps/sandbox/internal/dockerdrv"
 	"github.com/ArthurC02/skillhub/apps/sandbox/internal/egress"
 	"github.com/ArthurC02/skillhub/apps/sandbox/internal/localdrv"
@@ -132,7 +134,7 @@ func newRunManager(node openedDriver, kind string, cleanMode cleanNode, log *slo
 		EgressUnenforced:         egressUnenforced,
 		Slots:                    envInt("SKILLHUB_SANDBOX_SLOTS", 2),
 		ResultRetention:          time.Duration(envInt("SKILLHUB_SANDBOX_RESULT_RETENTION_SECONDS", 0)) * time.Second,
-	}, log).WithLogSecrets(secrets)
+	}, log).WithLogSecrets(secrets).WithAdmission(node.admission)
 }
 
 func residentP02Probe() *sandbox.P02Probe {
@@ -201,9 +203,36 @@ type openedDriver struct {
 	maxResources  sandbox.ResourceLimits
 	unenforced    []string
 	reapsDetached bool
+	admission     sandbox.ImageAdmission
+}
+
+func imageAdmission(runtime, image string, log *slog.Logger) (sandbox.ImageAdmission, error) {
+	if runtime != dockerdrv.UserSpaceKernelRuntime {
+		log.Warn("runtime image admission is not enforced: only a runsc node verifies the image's signed SBOM and scan")
+		return nil, nil
+	}
+	cli, err := exec.LookPath("gh")
+	if err != nil {
+		return nil, fmt.Errorf("a runsc node needs the GitHub CLI (gh) on PATH to verify the runtime image: %w", err)
+	}
+	gate, err := admission.New(admission.Config{
+		Image:          image,
+		CLI:            cli,
+		BundleDir:      os.Getenv("SKILLHUB_SANDBOX_ATTESTATION_BUNDLES"),
+		ExemptionsPath: os.Getenv("SKILLHUB_SANDBOX_VULNERABILITY_EXEMPTIONS"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("SKILLHUB_SANDBOX_IMAGE and SKILLHUB_SANDBOX_VULNERABILITY_EXEMPTIONS: %w", err)
+	}
+	return gate, nil
 }
 
 func openDriver(kind, mxcBin string, docker dockerdrv.Config, log *slog.Logger) openedDriver {
+	gate, err := imageAdmission(docker.Runtime, docker.Image, log)
+	if err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 	switch kind {
 	case driverMXC:
 		d := mxcDriver(mxcBin, log)
@@ -218,12 +247,13 @@ func openDriver(kind, mxcBin string, docker dockerdrv.Config, log *slog.Logger) 
 			unenforced: unenforcedCeilings(d.ResourceEnforcement()), reapsDetached: d.Reaping().Detached,
 		}
 	default:
+		docker.Admission = gate
 		d, err := dockerdrv.New(docker)
 		if err != nil {
 			log.Error("docker driver unavailable", "err", err)
 			os.Exit(1)
 		}
-		return openedDriver{drv: d, closer: d.Close, maxResources: sandbox.DefaultLimits, reapsDetached: true}
+		return openedDriver{drv: d, closer: d.Close, maxResources: sandbox.DefaultLimits, reapsDetached: true, admission: gate}
 	}
 }
 

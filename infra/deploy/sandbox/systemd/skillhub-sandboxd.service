@@ -9,6 +9,8 @@ Type=exec
 EnvironmentFile=/etc/skillhub/release.env
 EnvironmentFile=/etc/skillhub/sandboxd.env
 EnvironmentFile=-/etc/skillhub/secrets/sandboxd.env
+Environment=HOME=%C/skillhub-sandboxd
+CacheDirectory=skillhub-sandboxd
 ExecStartPre=+/opt/skillhub/infra/deploy/sandbox/bin/skillhub-preflight
 ExecStart=/usr/local/bin/sandboxd
 Restart=on-failure

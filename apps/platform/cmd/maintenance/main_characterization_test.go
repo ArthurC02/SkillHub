@@ -92,6 +92,13 @@ func TestAFailedJobExitsOneAndNamesTheJob(t *testing.T) {
 	}
 }
 
+func TestRecordingOriginsWithNothingOnStdinExitsOneBeforeAnyDatabase(t *testing.T) {
+	got := runMaintenanceMain(t, "record-origins", unreachableMaintenanceDatabase)
+	if got.code != 1 || !strings.Contains(got.stderr, "record-origins reads the seed import's JSON list from stdin") {
+		t.Fatalf("exit %d, want 1 naming the list it did not get; stderr:\n%s", got.code, got.stderr)
+	}
+}
+
 func TestAnUnparsableDatabaseURLStopsMaintenance(t *testing.T) {
 	got := runMaintenanceMain(t, "purge-audit", "DATABASE_URL=::not a url")
 	if got.code != 1 || !strings.Contains(got.stderr, `"level":"ERROR","msg":"database pool"`) {
