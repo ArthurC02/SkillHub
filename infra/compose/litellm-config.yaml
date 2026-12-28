@@ -66,6 +66,7 @@ model_list:
       additional_drop_params: ["thinking", "web_search_options"]
 
 general_settings:
+  # No key may search; the interception below turns a model's own search into that refusal.
   search_tool_deny_by_default: true
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL

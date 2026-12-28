@@ -49,7 +49,6 @@ type Version struct {
 	CreatedAt         pgtype.Timestamptz
 	LicenseSource     *string
 	AllowedTools      []string
-	Compatibility     string
 	Description       string
 	HeldForEvaluation bool
 }
@@ -491,7 +490,7 @@ func versionDTO(row gen.SkillVersion) Version {
 		PackageObjectKey: row.PackageObjectKey, SourcePath: row.SourcePath,
 		LicenseExpression: pgconv.Clone(row.LicenseExpression),
 		CreatedAt:         row.CreatedAt, LicenseSource: pgconv.Clone(row.LicenseSource),
-		AllowedTools: manifest.AllowedTools, Compatibility: manifest.Compatibility, Description: manifest.Description,
+		AllowedTools: manifest.AllowedTools, Description: manifest.Description,
 		HeldForEvaluation: row.HeldForEvaluation,
 	}
 }

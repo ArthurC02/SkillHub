@@ -1,13 +1,10 @@
 package run
 
 import (
-	"encoding/json"
 	"io"
-	"math"
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -51,81 +48,13 @@ func searchProofCall(t *testing.T, gateway *Gateway, token, tool string) (int, h
 	return response.StatusCode, response.Header, body
 }
 
-func TestRealGatewaySearchUsesScopedKeysAndReportsGatewaySpend(t *testing.T) {
+func TestRealGatewayRefusesSearchToEveryIssuedKey(t *testing.T) {
 	gateway := searchProofGateway(t)
-	if err := gateway.post(t.Context(), "/team/new", teamCreationRequest{TeamID: string(runTeam), TeamAlias: string(runTeam), BudgetDuration: "1d"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	denied, err := gateway.Issue(t.Context(), "search-proof-run", "search-team-denied", AttemptKeyTerms{TTL: 2 * time.Minute, SearchAllowed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code, _, _ := searchProofCall(t, gateway, denied.VirtualKey, RunSearchToolName); code != http.StatusForbidden {
-		t.Fatalf("an existing team without a search grant reached the provider: HTTP %d", code)
-	}
-	if err := gateway.post(t.Context(), "/team/update", map[string]any{"team_id": string(runTeam), "object_permission": gatewayObjectPermission{SearchTools: []string{RunSearchToolName}}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	grant, err := gateway.Issue(t.Context(), "search-proof-run", "search-allowed", AttemptKeyTerms{TTL: 2 * time.Minute, SearchAllowed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	code, headers, body := searchProofCall(t, gateway, grant.VirtualKey, RunSearchToolName)
+	code, _, body := searchProofCall(t, gateway, gateway.adminKey, "skillhub-web-search")
 	if code != http.StatusOK || !strings.Contains(string(body), "https://example.test/checked-source") {
-		t.Fatalf("the scoped search did not return the local provider's source: HTTP %d", code)
-	}
-	cost := reportedSearchCost(t, headers)
-	assertSearchSpendRecorded(t, gateway, cost)
-	assertSearchCannotExceedTheAttemptBudget(t, gateway)
-	if code, _, _ := searchProofCall(t, gateway, grant.VirtualKey, "other-search"); code != http.StatusForbidden {
-		t.Fatalf("the scoped key reached a different registered search tool: HTTP %d", code)
+		t.Fatalf("the operator's own key cannot reach the local search backend, so a refusal below proves nothing: HTTP %d", code)
 	}
 	assertOtherKeysCannotSearch(t, gateway)
-	if err := gateway.Revoke(t.Context(), "search-allowed"); err != nil {
-		t.Fatal(err)
-	}
-	if code, _, _ := searchProofCall(t, gateway, grant.VirtualKey, RunSearchToolName); code != http.StatusUnauthorized && code != http.StatusForbidden {
-		t.Fatalf("a revoked search key still worked: HTTP %d", code)
-	}
-}
-
-func reportedSearchCost(t *testing.T, headers http.Header) float64 {
-	t.Helper()
-	cost, err := strconv.ParseFloat(headers.Get("x-litellm-response-cost"), 64)
-	if err != nil || cost <= 0 || math.IsInf(cost, 0) || math.IsNaN(cost) {
-		t.Fatal("the gateway did not report a finite positive search cost")
-	}
-	return cost
-}
-
-func assertSearchCannotExceedTheAttemptBudget(t *testing.T, gateway *Gateway) {
-	t.Helper()
-	grant, err := gateway.Issue(t.Context(), "search-proof-run", "search-budget-exhausted", AttemptKeyTerms{TTL: time.Minute, BudgetUSD: .001, SearchAllowed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := gateway.post(t.Context(), "/key/update", map[string]any{"key": grant.VirtualKey, "spend": .01}, nil); err != nil {
-		t.Fatal(err)
-	}
-	code, _, body := searchProofCall(t, gateway, grant.VirtualKey, RunSearchToolName)
-	if code < 400 || code >= 500 || !strings.Contains(strings.ToLower(string(body)), "budget") {
-		t.Fatalf("search bypassed the attempt's exhausted budget: HTTP %d", code)
-	}
-}
-
-func assertSearchSpendRecorded(t *testing.T, gateway *Gateway, cost float64) {
-	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		usage, err := gateway.Usage(t.Context(), "search-allowed", time.Now().Add(-time.Hour))
-		if err == nil && usage.CostReported && !usage.Incomplete && math.Abs(usage.ModelCostUSD-cost) < 1e-12 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the reported search cost never reached the attempt's spend records: %+v", usage)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 func assertOtherKeysCannotSearch(t *testing.T, gateway *Gateway) {
@@ -138,16 +67,12 @@ func assertOtherKeysCannotSearch(t *testing.T, gateway *Gateway) {
 		t.Fatal("could not issue the negative-control keys")
 	}
 	for _, grant := range []*ModelGatewayGrant{runKey, creationKey, agentKey} {
-		if code, _, _ := searchProofCall(t, gateway, grant.VirtualKey, RunSearchToolName); code != http.StatusForbidden {
+		if code, _, _ := searchProofCall(t, gateway, grant.VirtualKey, "skillhub-web-search"); code != http.StatusForbidden {
 			t.Errorf("a key without explicit search permission reached the provider: HTTP %d", code)
 		}
 		assertNativeSearchDenied(t, gateway, grant.VirtualKey)
 	}
 	assertModelCallStillWorks(t, gateway, runKey.VirtualKey)
-	encoded, _ := json.Marshal([]string{runKey.SearchTool, creationKey.SearchTool, agentKey.SearchTool})
-	if string(encoded) != `["","",""]` {
-		t.Error("a negative-control key advertised search access")
-	}
 }
 
 func assertNativeSearchDenied(t *testing.T, gateway *Gateway, token string) {

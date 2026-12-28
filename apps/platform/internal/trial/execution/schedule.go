@@ -170,7 +170,6 @@ type Requirements struct {
 	EgressAllowed    int
 	MinimumIsolation IsolationStrength
 	AcceptUnenforced bool
-	WebSearch        bool
 }
 
 func requirementsFor(policyJSON []byte) (Requirements, policySnapshot, error) {
@@ -190,7 +189,6 @@ func requirementsFromPolicy(policy policySnapshot, model ...string) Requirements
 		EgressAllowed:    len(policy.Egress.Allow),
 		MinimumIsolation: policy.MinimumIsolation,
 		AcceptUnenforced: policy.CleanMode,
-		WebSearch:        policy.WebSearch,
 	}
 	if req.MinimumIsolation == "" {
 		req.MinimumIsolation = strongIsolation
@@ -368,7 +366,7 @@ func matchRuntime(name string, c ProviderCapability, req Requirements) (RuntimeP
 		AgentIntegration: req.AgentIntegration,
 		Model:            req.Model,
 	}
-	var integrationMismatch, searchUnavailable bool
+	var integrationMismatch bool
 	for _, rt := range c.Runtimes {
 		if rt.Runtime != req.Runtime || len(rt.Versions) == 0 {
 			continue
@@ -377,23 +375,9 @@ func matchRuntime(name string, c ProviderCapability, req Requirements) (RuntimeP
 			integrationMismatch = true
 			continue
 		}
-		if req.WebSearch && rt.WebSearch != "supported" {
-			searchUnavailable = searchUnavailable || (rt.WebSearch != "" && rt.WebSearch != "unsupported")
-			continue
-		}
 
 		profile.RuntimeVersion = rt.Versions[len(rt.Versions)-1]
 		return profile, nil
-	}
-	if searchUnavailable {
-		return RuntimeProfile{}, notRightNow(
-			fmt.Sprintf("%s runtime web search capability is temporarily unavailable", name),
-			fmt.Sprintf("%s 暫時讀不到執行環境的公開資料搜尋能力", name))
-	}
-	if req.WebSearch {
-		return RuntimeProfile{}, cannotRun(
-			fmt.Sprintf("%s has no %s runtime with web search support", name, req.Runtime),
-			fmt.Sprintf("%s 沒有支援公開資料搜尋的執行環境", name))
 	}
 	if integrationMismatch {
 		return RuntimeProfile{}, cannotRun(
@@ -583,7 +567,6 @@ func (s *Service) buildRunRequest(ctx context.Context, run gen.Run, attempt gen.
 
 	gatewayGrant, err := issueAttemptKey(ctx, s, run, attempt, AttemptKeyTerms{
 		TTL: ttl, BudgetUSD: budgetUSD,
-		SearchAllowed: policy.searchAllowedFor(version),
 	})
 	if err != nil {
 		return RunRequest{}, err

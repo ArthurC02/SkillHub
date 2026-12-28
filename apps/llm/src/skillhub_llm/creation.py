@@ -30,7 +30,6 @@ from skillhub_llm.gateway import (
 from skillhub_llm.generate import (
     FIELD_RULES,
     REFERENCE_TAG,
-    RUNTIME_SEARCH_RULE,
     GeneratedFile,
     GenerateDiagram,
     GeneratedSkill,
@@ -44,7 +43,7 @@ logger = logging.getLogger("skillhub_llm.creation")
 
 router = APIRouter()
 MODEL = os.getenv("CREATION_MODEL") or "skillhub-creation"
-PROMPT_VERSION = "creation-step/v49"
+PROMPT_VERSION = "creation-step/v50"
 MAX_CREATION_MESSAGES = 100
 SHIPPED_FILES_RULE = (
     "- `files`: every reference, data asset and script the body uses, each with its full "
@@ -607,8 +606,7 @@ PHASE_INSTRUCTIONS = {
         "the script refuses an argument, the agent corrects that argument and runs it again; it "
         "never leaves a result blank because of its own argument. Teach the running agent "
         "to classify a gap before acting: derive what is computable with the shipped script; "
-        "read knowledge the Skill ships; obtain public facts through a declared, granted "
-        "search tool and cite the sources; ask the user for essential facts or preferences "
+        "read knowledge the Skill ships; ask the user for essential facts or preferences "
         "only they know; state harmless assumptions only when they cannot change the answer. "
         "When no authorized tool can obtain an essential fact, ask instead of inventing it. "
         "Use the platform's question tool when it is available; the Run ends while the user "
@@ -766,7 +764,6 @@ def _system_prompt(phase: str) -> str:
             "its own claims",
         )
     )
-    system += "\n\n" + RUNTIME_SEARCH_RULE
     if phase != "understand":
         system += "\n\n" + FIELD_RULES + "\n" + SHIPPED_FILES_RULE
     return system + "\n\n" + SOURCE_ASSESSMENT_INSTRUCTIONS

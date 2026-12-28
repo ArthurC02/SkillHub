@@ -1,0 +1,88 @@
+{
+  "format": "domain-change-proposal/v1",
+  "proposal_id": "run-version-facts-recite",
+  "proposer": "agent:coding-agent",
+  "requirement_id": "GEN-014",
+  "status": "submitted",
+  "change_classification": "routine",
+  "submitted_at": "2026-12-28T13:41:15.210118Z",
+  "verified_at": null,
+  "finalized_at": null,
+  "applied_at": null,
+  "proposal_revision": 1,
+  "base_registry_revision": {
+    "observed_commit": "4cafdaba34270064ba0b8d4213c4f6c2932560c2",
+    "registry_digest": "sha256:ffd6307e8c13dd02a8d31bfa96530fab6a4f2ec2212e71dfe228b92d534994ce",
+    "committed_digest": "sha256:ffd6307e8c13dd02a8d31bfa96530fab6a4f2ec2212e71dfe228b92d534994ce"
+  },
+  "affected_contexts": [
+    "registry",
+    "run"
+  ],
+  "rule_ids": [],
+  "contract_ids": [],
+  "ownership_decision": {
+    "owner_context": "<context-id>",
+    "invariant": "<falsifiable-rule>",
+    "evidence": []
+  },
+  "boundary_decision": {
+    "interaction": "<existing-or-proposed-collaboration>",
+    "consistency": "<synchronous-or-eventual>",
+    "prohibited_dependencies": [],
+    "evidence": []
+  },
+  "implementation_design": null,
+  "event_change": null,
+  "contract_change": null,
+  "registry_updates": [
+    {
+      "operation": "upsert",
+      "asset": "contracts",
+      "record": {
+        "id": "registry-run-facts-v1",
+        "kind": "internal-fact-reader",
+        "version": "v1",
+        "compatibility_policy": "consumer-specific facts evolve deliberately",
+        "data_classification": "internal",
+        "producer_context": "registry",
+        "consumer_contexts": [
+          "run"
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/trial.go",
+            "lines": {
+              "start": 19,
+              "end": 55
+            },
+            "content_sha256": "sha256:a56d4c0f826017ec35a837347d8e95f5e872af5eb1ae760aeccebd6fd05ebbcb",
+            "excerpt_sha256": "sha256:e2b7d2e989a82c6bf6e8264694bc69736a6a82023c45a3162481aa32441d14fb",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    }
+  ],
+  "risk_flags": [],
+  "open_questions": [],
+  "approvals": [
+    {
+      "role": "developer",
+      "reviewer": "ArthurC",
+      "decision": "approved",
+      "approved_at": "2026-12-28T13:41:15.635430Z",
+      "scope": "Re-cite registry-run-facts-v1 after the search-only field left; the contract itself is unchanged",
+      "proposal_revision": 1,
+      "base_registry_revision": {
+        "observed_commit": "4cafdaba34270064ba0b8d4213c4f6c2932560c2",
+        "registry_digest": "sha256:ffd6307e8c13dd02a8d31bfa96530fab6a4f2ec2212e71dfe228b92d534994ce",
+        "committed_digest": "sha256:ffd6307e8c13dd02a8d31bfa96530fab6a4f2ec2212e71dfe228b92d534994ce"
+      }
+    }
+  ],
+  "supersedes": [
+    "run-search-consent-recite"
+  ]
+}

@@ -263,7 +263,7 @@ func (p *searchProof) execute() error {
 	if _, err := p.command("gateway-proof-install", nil, "docker", "exec", gateway, "sh", "-c", "cp /proof/gateway-search-proof.test /tmp/gateway-search-proof.test && chmod +x /tmp/gateway-search-proof.test"); err != nil {
 		return err
 	}
-	output, testErr := p.command("gateway-real-proof", nil, "docker", "exec", "-e", "SKILLHUB_TEST_SEARCH_GATEWAY_URL=http://127.0.0.1:4000", "-e", "SKILLHUB_REQUIRE_SEARCH_GATEWAY=1", gateway, "/tmp/gateway-search-proof.test", "-test.v", "-test.timeout=90s", "-test.run=^TestRealGatewaySearchUsesScopedKeysAndReportsGatewaySpend$")
+	output, testErr := p.command("gateway-real-proof", nil, "docker", "exec", "-e", "SKILLHUB_TEST_SEARCH_GATEWAY_URL=http://127.0.0.1:4000", "-e", "SKILLHUB_REQUIRE_SEARCH_GATEWAY=1", gateway, "/tmp/gateway-search-proof.test", "-test.v", "-test.timeout=90s", "-test.run=^TestRealGatewayRefusesSearchToEveryIssuedKey$")
 	fmt.Fprint(p.out, regexp.MustCompile(`sk-[A-Za-z0-9_-]+`).ReplaceAllString(string(output), "[MASKED]"))
 	stats, err := p.command("backend-stats", nil, "docker", "exec", mock, "/tmp/search-proof-provider", "--get", "http://127.0.0.1:8000/stats")
 	if err != nil {
@@ -331,7 +331,7 @@ func checkSearchProofModels(calls []searchProofModelObservation) error {
 
 func (p *searchProof) snapshotSources() error {
 	p.sourceHashes = make(map[string]string)
-	for _, name := range []string{"apps/platform/internal/trial/execution/gateway.go", "apps/platform/internal/trial/execution/provider.go", "apps/platform/internal/trial/execution/gateway_search_integration_test.go", "apps/sandbox/internal/sandbox/contract.go", "contracts/openapi/sandbox-provider.yaml", "tools/devctl/main.go", "tools/devctl/gateway_search_proof.go", "tools/devctl/searchproof/main.go", "infra/compose/litellm-config.yaml", "infra/compose/gateway.yml", "infra/compose/docker-compose.yml", "infra/images/postgres/Dockerfile", "infra/images/postgres/skillhub-backup", "infra/images/postgres/skillhub-restore-drill", "infra/images/gateway/Dockerfile"} {
+	for _, name := range []string{"apps/platform/internal/trial/execution/gateway.go", "apps/platform/internal/trial/execution/gateway_search_integration_test.go", "tools/devctl/main.go", "tools/devctl/gateway_search_proof.go", "tools/devctl/searchproof/main.go", "infra/compose/litellm-config.yaml", "infra/compose/gateway.yml", "infra/compose/docker-compose.yml", "infra/images/postgres/Dockerfile", "infra/images/postgres/skillhub-backup", "infra/images/postgres/skillhub-restore-drill", "infra/images/gateway/Dockerfile"} {
 		data, err := os.ReadFile(filepath.Join(p.root, name))
 		if err != nil {
 			return err
@@ -350,7 +350,7 @@ func (p *searchProof) recordSuccess() error {
 	if err := os.WriteFile(filepath.Join(p.dir, "gateway-real-proof-results.json"), data, 0o600); err != nil {
 		return err
 	}
-	fmt.Fprintln(p.out, "gateway search proof: scoped access, budget, revocation, native interception and spend passed")
+	fmt.Fprintln(p.out, "gateway search proof: every issued key is refused search, native search included")
 	return nil
 }
 

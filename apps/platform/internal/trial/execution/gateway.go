@@ -42,8 +42,6 @@ func GatewayOrNone(g *Gateway) ModelGateway {
 
 const modelGatewayPurpose = "model_gateway"
 
-const RunSearchToolName = "skillhub-web-search"
-
 var ErrNoModelGateway = errors.New("this deployment has no model gateway, so a run has no way to reach a model")
 
 var ErrModelGatewayUnavailable = errors.New("the model gateway is not answering right now")
@@ -129,16 +127,15 @@ func NewGateway(c GatewayConfig) *Gateway {
 func keyAlias(runAttemptID string) string { return "skillhub-attempt-" + runAttemptID }
 
 type AttemptKeyTerms struct {
-	TTL           time.Duration
-	BudgetUSD     float64
-	TPMLimit      int
-	SearchAllowed bool
+	TTL       time.Duration
+	BudgetUSD float64
+	TPMLimit  int
 }
 
 func (g *Gateway) Issue(ctx context.Context, runID, runAttemptID string, terms AttemptKeyTerms) (*ModelGatewayGrant, error) {
 	return g.issue(ctx, virtualKeyTerms{
 		attemptID: runAttemptID, ttl: terms.TTL, maxBudgetUSD: terms.BudgetUSD, tpmLimit: terms.TPMLimit, model: g.model, team: runTeam,
-		metadata: map[string]string{"run_id": runID, "run_attempt_id": runAttemptID}, searchAllowed: terms.SearchAllowed,
+		metadata: map[string]string{"run_id": runID, "run_attempt_id": runAttemptID},
 	})
 }
 
@@ -163,14 +160,13 @@ func (g *Gateway) IssueAgentRun(ctx context.Context, runID string, terms Creatio
 }
 
 type virtualKeyTerms struct {
-	attemptID     string
-	ttl           time.Duration
-	maxBudgetUSD  float64
-	tpmLimit      int
-	model         string
-	team          gatewayTeam
-	metadata      map[string]string
-	searchAllowed bool
+	attemptID    string
+	ttl          time.Duration
+	maxBudgetUSD float64
+	tpmLimit     int
+	model        string
+	team         gatewayTeam
+	metadata     map[string]string
 }
 
 type gatewayTeam string
@@ -182,10 +178,9 @@ const (
 )
 
 type teamCreationRequest struct {
-	TeamID           string                   `json:"team_id"`
-	TeamAlias        string                   `json:"team_alias"`
-	BudgetDuration   string                   `json:"budget_duration"`
-	ObjectPermission *gatewayObjectPermission `json:"object_permission,omitempty"`
+	TeamID         string `json:"team_id"`
+	TeamAlias      string `json:"team_alias"`
+	BudgetDuration string `json:"budget_duration"`
 }
 
 type gatewayObjectPermission struct {
@@ -197,9 +192,6 @@ func (g *Gateway) teamFor(ctx context.Context, team gatewayTeam) string {
 		return string(team)
 	}
 	body := teamCreationRequest{TeamID: string(team), TeamAlias: string(team), BudgetDuration: "1d"}
-	if team == runTeam {
-		body.ObjectPermission = &gatewayObjectPermission{SearchTools: []string{RunSearchToolName}}
-	}
 	err := g.post(ctx, "/team/new", body, nil)
 	if ge, ok := errors.AsType[*gatewayError](err); err != nil && (!ok || !ge.alreadyExists()) {
 		slog.WarnContext(ctx, "model gateway team unavailable; the key is issued outside it", "team", team, "err", err)
@@ -245,9 +237,6 @@ func (g *Gateway) issue(ctx context.Context, terms virtualKeyTerms) (*ModelGatew
 		TeamID:           g.teamFor(ctx, terms.team),
 		ObjectPermission: gatewayObjectPermission{SearchTools: []string{}},
 	}
-	if terms.searchAllowed {
-		body.ObjectPermission.SearchTools = []string{RunSearchToolName}
-	}
 	if model != "" {
 		body.Models = []string{model}
 	}
@@ -263,17 +252,13 @@ func (g *Gateway) issue(ctx context.Context, terms virtualKeyTerms) (*ModelGatew
 	if out.Key == "" {
 		return nil, errors.New("mint virtual key: gateway returned no key")
 	}
-	grant := &ModelGatewayGrant{
+	return &ModelGatewayGrant{
 		BaseURL:      g.sandboxBaseURL,
 		VirtualKey:   out.Key,
 		MaxBudgetUSD: maxBudgetUSD,
 		TPMLimit:     tpmLimit,
 		ExpiresAt:    time.Now().UTC().Add(ttl),
-	}
-	if terms.searchAllowed {
-		grant.SearchTool = RunSearchToolName
-	}
-	return grant, nil
+	}, nil
 }
 
 func (g *Gateway) Revoke(ctx context.Context, runAttemptID string) error {

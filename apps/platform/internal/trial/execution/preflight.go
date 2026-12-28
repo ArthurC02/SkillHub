@@ -376,7 +376,7 @@ func (s *Service) permissionsFor(
 		return disclosedPermissions{}, err
 	}
 
-	snap := versionPolicy(s.Deployment, version)
+	snap := defaultPolicy(s.Deployment)
 	var live liveFacts
 	if held != nil {
 		live = held.live
@@ -393,7 +393,7 @@ func (s *Service) permissionsFor(
 		DatasetTotalBytes: draft.DatasetTotalBytes,
 		Scripts:           scriptSummaryOf(scan),
 
-		Tools: snap.disclosedTools(),
+		Tools: []string{"sandbox filesystem (/work, /out)", "sandbox shell"},
 
 		MCPServers:      []string{},
 		Network:         NetworkSummary{Mode: snap.Egress.Mode, Allow: egressAllowLines(snap.Egress.Allow)},
@@ -409,14 +409,6 @@ func (s *Service) permissionsFor(
 	return disclosedPermissions{
 		content: content, hash: textx.SHA256Hex(body), version: version, policy: snap, scan: scan,
 	}, nil
-}
-
-func (p policySnapshot) disclosedTools() []string {
-	tools := []string{"sandbox filesystem (/work, /out)", "sandbox shell"}
-	if p.WebSearch {
-		tools = append(tools, "公開資料搜尋（查詢送至搜尋供應商；查詢、來源網址與費用記入私人 Trace；計入本次 Run 預算）")
-	}
-	return tools
 }
 
 func (s *Service) testCaseDraftFor(

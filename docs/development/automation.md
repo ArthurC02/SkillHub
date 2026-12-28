@@ -325,7 +325,7 @@ docker run --rm --network container:skillhub-postgres-1 \
 - **依賴漏洞**（見[開發自動化與依賴治理](../adr/README.md#開發自動化與依賴治理)）：push／PR 跑 `devctl dep-audit`，只看會出貨的四個專案（`apps/web` 的 production 依賴 high 以上、`apps/platform`／`apps/sandbox` 程式呼叫得到的漏洞、`apps/llm` 的非 dev 依賴），**只擋有修補版的**，沒有修補版的印成 `NOTE`。每週排程與 `workflow_dispatch` 跑 `--full`（連 dev 依賴、npm 取 moderate 以上、Go 連沒呼叫到的模組，紅了就是那一週的報告；另把 `tools/toolchain.yaml` 裡 Dependabot 看不到的工具對照最新版，過了 7 天冷卻還沒跟上的印 `NOTE`，查不到也只印 `NOTE`）。`images-push` 等它綠了才推。本機 `task deps:audit`（全掃加 `-- --full`），同一條命令也擋出貨依賴的授權與 workflow 的 zizmor 稽核（見〈依賴的准入、更新與閘門〉）；job 帶 `GH_TOKEN`，zizmor 連網的稽核項目只在 CI 跑。
 - **`golangci-lint`** 由 [`.github/actions/golangci-lint`](../../.github/actions/golangci-lint/action.yml) 安裝：版本讀 `tools/toolchain.yaml` 的 `golangci_lint`，binary 以「版本＋OS＋Go 版本」為鍵另外快取（`setup-go` 快取的鍵只有 `go.sum` 雜湊，不會帶著它）。
 - **`sandbox` 的 filter** 只看 `infra/images/runtime-agent-sdk/**`、`infra/nodes/gvisor-baseline.txt` 與 `infra/deploy/sandbox/daemon.json`：換 gVisor 基準或 runtimeArgs 不跑 sandbox 等於沒驗新版。
-- **搜尋閘道協定**：`gateway-search` 在平台或服務映像範圍變更時執行 `go -C tools/devctl run . gateway-search-proof`。閘道與 PostgreSQL 均從與開發及部署相同的 Dockerfile 建置專屬映像、核對不可變 ID；在獨立內部網路以本機搜尋／模型替身驗證真正的 Go 金鑰簽發器、逐層授權、原生搜尋攔截、撤銷與費用紀錄；不呼叫付費供應商，結束只清除自己建立的資源。證據保留 7 天，操作與尚未完成的範圍見[執行時搜尋](runtime-web-search.md)。
+- **閘道拒絕搜尋**：`gateway-search` 在平台或服務映像範圍變更時執行 `go -C tools/devctl run . gateway-search-proof`，以部署用的 Dockerfile 建置閘道與 PostgreSQL，在獨立內部網路用本機替身證明平台核發的每一把金鑰都搜不到東西，模型自帶的搜尋也一樣，而一般模型呼叫照常。不呼叫付費供應商，證據保留 7 天。
 
 **Runtime Image**（`runtime-image.yml`）：發佈前先查 registry 有沒有這個版本的 tag，**有就只跑閘門、不推送、不移 tag**。版本 tag 一旦發佈就不再變：[Sandbox 隔離與執行安全](../adr/README.md#sandbox-隔離與執行安全)的事實來源是 digest，而 build 不是位元可重現的，同版重推會讓同一個版本字串悄悄指向另一份沒量過的映像。attestation 失敗會在同一個 run 裡自動重試一次；發佈中的 run 不會被下一次 push 取消。
 

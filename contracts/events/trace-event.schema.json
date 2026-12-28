@@ -231,34 +231,9 @@
           "$comment": "sensitivity: secret_bearing - tool output, untrusted and possibly secret-carrying.",
           "default": null
         },
-        "outcome": {
-          "type": "string",
-          "enum": ["succeeded", "failed", "denied", "timed_out"]
-        },
+        "outcome": { "type": "string", "enum": ["succeeded", "failed", "denied", "timed_out"] },
         "duration_ms": { "type": "integer", "minimum": 0 },
-        "search": { "$ref": "#/$defs/searchEvidence" },
         "truncated": { "type": "boolean", "default": false }
-      },
-      "if": { "required": ["search"] },
-      "then": {
-        "properties": { "tool_name": { "const": "mcp__skillhub__web_search" } }
-      }
-    },
-
-    "searchEvidence": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["query", "source_urls", "cost_usd", "truncated"],
-      "description": "Private search evidence, separate from the possibly clipped tool result. Cost is the gateway response header, advisory only; null is unknown and zero is a reported free call. Query and URLs are masked and rendered as inert text.",
-      "properties": {
-        "query": { "type": "string", "minLength": 1, "maxLength": 1000 },
-        "source_urls": {
-          "type": "array",
-          "maxItems": 5,
-          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
-        },
-        "cost_usd": { "type": ["number", "null"], "minimum": 0 },
-        "truncated": { "type": "boolean" }
       }
     },
 
@@ -739,39 +714,6 @@
         "evidence_complete": false,
         "cost_usd": 0.0231,
         "failure_reason": null
-      }
-    },
-    {
-      "schema_version": "1.1",
-      "event_id": "6e7f8a90-1b2c-4d3e-8f90-1234567890ab",
-      "run_id": "9b1d4f2e-77c3-4a2b-8f10-3c9e5a6b7d20",
-      "attempt": 1,
-      "seq": 4,
-      "occurred_at": "2026-08-16T09:12:07.880Z",
-      "emitted_by": "sandbox",
-      "type": "tool_call",
-      "status": "ok",
-      "masked": true,
-      "masked_fields": [
-        "/arguments/connection_string"
-      ],
-      "payload": {
-        "tool_name": "mcp__skillhub__web_search",
-        "invocation_id": "search-1",
-        "arguments": {
-          "query": "public source proof"
-        },
-        "outcome": "succeeded",
-        "duration_ms": 120,
-        "search": {
-          "query": "public source proof",
-          "source_urls": [
-            "https://example.test/source"
-          ],
-          "cost_usd": null,
-          "truncated": false
-        },
-        "truncated": false
       }
     }
   ]
