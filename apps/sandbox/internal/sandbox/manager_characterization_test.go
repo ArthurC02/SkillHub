@@ -44,7 +44,7 @@ func TestAStartThatFailsAfterAP02BreachIsRefusedNotRecorded(t *testing.T) {
 		t.Fatal("Create did not return after its Start failed")
 	}
 	var re *RunError
-	if result.created || !errors.As(result.err, &re) || !strings.Contains(re.Message, "P-02") {
+	if result.created || !errors.As(result.err, &re) || !strings.Contains(re.Message, "隔離檢查沒有通過") {
 		t.Fatalf("Create after a breach: created=%v err=%v, want the P-02 refusal", result.created, result.err)
 	}
 	if len(m.List().Runs) != 0 {

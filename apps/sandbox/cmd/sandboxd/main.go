@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -36,7 +37,8 @@ func main() {
 		return
 	}
 
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	logSecrets := &sandbox.LogSecrets{}
+	log := installNodeLogger(os.Stdout, logSecrets)
 
 	token := os.Getenv("SKILLHUB_SANDBOX_TOKEN")
 	if token == "" {
@@ -73,7 +75,7 @@ func main() {
 	}, log)
 	drv := node.drv
 
-	m := newRunManager(node, kind, cleanMode, log)
+	m := newRunManager(node, kind, cleanMode, log, logSecrets)
 
 	probe := residentP02Probe()
 	if err := errors.Join(refuseUndialableTargets(probe), refuseUnprobedProduction(runtime, probe)); err != nil {
@@ -106,7 +108,13 @@ func main() {
 
 const defaultWorkloadUserID = 65532
 
-func newRunManager(node openedDriver, kind string, cleanMode cleanNode, log *slog.Logger) *sandbox.Manager {
+func installNodeLogger(out io.Writer, secrets *sandbox.LogSecrets) *slog.Logger {
+	log := slog.New(slog.NewJSONHandler(secrets.Writer(out), &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(log)
+	return log
+}
+
+func newRunManager(node openedDriver, kind string, cleanMode cleanNode, log *slog.Logger, secrets *sandbox.LogSecrets) *sandbox.Manager {
 	modes, egressAllow, egressUnenforced := declaredEgress(kind, cleanMode, log)
 
 	return sandbox.NewManager(node.drv, sandbox.Config{
@@ -124,7 +132,7 @@ func newRunManager(node openedDriver, kind string, cleanMode cleanNode, log *slo
 		EgressUnenforced:         egressUnenforced,
 		Slots:                    envInt("SKILLHUB_SANDBOX_SLOTS", 2),
 		ResultRetention:          time.Duration(envInt("SKILLHUB_SANDBOX_RESULT_RETENTION_SECONDS", 0)) * time.Second,
-	}, log)
+	}, log).WithLogSecrets(secrets)
 }
 
 func residentP02Probe() *sandbox.P02Probe {

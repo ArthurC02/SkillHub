@@ -132,6 +132,8 @@ type Manager struct {
 
 	p02 *P02Probe
 
+	logSecrets *LogSecrets
+
 	mu    sync.Mutex
 	runs  map[string]*entry
 	byKey map[string]string
@@ -157,6 +159,11 @@ func NewManager(drv Driver, cfg Config, log *slog.Logger) *Manager {
 
 func (m *Manager) WithTrace(sink TraceSink, mx *Metrics) *Manager {
 	m.sink, m.metrics = sink, mx
+	return m
+}
+
+func (m *Manager) WithLogSecrets(s *LogSecrets) *Manager {
+	m.logSecrets = s
 	return m
 }
 
@@ -348,6 +355,7 @@ func (m *Manager) Create(ctx context.Context, req RunRequest) (run ProviderRun, 
 	}
 	m.runs[id] = e
 	m.byKey[key] = id
+	m.logSecrets.hold(id, e.secrets)
 	live := len(m.runs)
 	m.mu.Unlock()
 	defer cancelStart()
@@ -388,7 +396,7 @@ func (m *Manager) enterRunning(id string, limits ResourceLimits) (ProviderRun, b
 	if current == nil {
 		_ = m.destroyBounded(id)
 		return ProviderRun{}, false, &RunError{
-			Class: ClassProvision, Message: "sandbox creation was revoked", Retryable: true,
+			Class: ClassProvision, Message: "執行環境在建立途中被收回", Retryable: true,
 		}
 	}
 
@@ -409,7 +417,7 @@ func (m *Manager) startFailed(id string, err error) (ProviderRun, bool, error) {
 	m.stopWorkload(id)
 	m.finish(id, Outcome{}, &RunError{
 		Class:     ClassProvision,
-		Message:   "sandbox could not be created",
+		Message:   "執行環境沒有建立起來",
 		Retryable: true,
 	})
 	m.log.Error("sandbox start failed", "provider_run_id", id, "err", err)
@@ -417,7 +425,7 @@ func (m *Manager) startFailed(id string, err error) (ProviderRun, bool, error) {
 	if snapshotErr != nil {
 		_ = m.destroyBounded(id)
 		return ProviderRun{}, false, &RunError{
-			Class: ClassProvision, Message: "sandbox creation was revoked", Retryable: true,
+			Class: ClassProvision, Message: "執行環境在建立途中被收回", Retryable: true,
 		}
 	}
 	return run, true, nil
@@ -441,7 +449,7 @@ func (m *Manager) p02Refusal() error {
 	}
 	return &RunError{
 		Class:     ClassProvision,
-		Message:   "this node is refusing work: its P-02 isolation check has not passed",
+		Message:   "這台執行節點的隔離檢查沒有通過，暫時不接新的試跑",
 		Retryable: true,
 	}
 }
@@ -483,7 +491,7 @@ func (m *Manager) watch(id string, soft, hard time.Duration) {
 
 		var re *RunError
 		if err != nil && ctx.Err() == nil {
-			re = &RunError{Class: ClassExecution, Message: "sandbox could not be followed to its end", Retryable: true}
+			re = &RunError{Class: ClassExecution, Message: "執行環境失去聯繫，沒有等到工作負載結束", Retryable: true}
 			m.log.Error("wait failed", "provider_run_id", id, "err", err)
 			m.stopWorkload(id)
 		}
@@ -514,23 +522,23 @@ func (m *Manager) finish(id string, out Outcome, re *RunError) {
 	switch {
 	case e.cancelled:
 		e.run.State, res.Status = StateCancelled, ResultCancelled
-		res.Error = &RunError{Class: ClassCancelled, Message: "stopped on request"}
+		res.Error = &RunError{Class: ClassCancelled, Message: "是使用者要求停止的"}
 	case e.timedOut:
 
 		e.run.State, res.Status = StateFailed, ResultTimedOut
-		res.Error = &RunError{Class: ClassTimeout, Message: "wall clock limit reached", Retryable: true}
-		e.run.StateReason = "wall clock limit reached"
+		res.Error = &RunError{Class: ClassTimeout, Message: "試跑到達時間上限，被停掉了", Retryable: true}
+		e.run.StateReason = "試跑到達時間上限，被停掉了"
 	case re != nil:
 		e.run.State, res.Status = StateFailed, ResultFailed
 		res.Error = re
 		e.run.StateReason = re.Message
 	case out.hitMemoryCeiling():
 		e.run.State, res.Status = StateCompleted, ResultFailed
-		res.Error = &RunError{Class: ClassResourceLimit, Message: "memory limit reached; files under /work, /out and /tmp count toward it"}
+		res.Error = &RunError{Class: ClassResourceLimit, Message: "記憶體用到上限；寫進 /work、/out 與 /tmp 的檔案也算在內"}
 		e.run.StateReason = res.Error.Message
 	case out.PidsLimitHit && out.ExitCode != 0:
 		e.run.State, res.Status = StateCompleted, ResultFailed
-		res.Error = &RunError{Class: ClassResourceLimit, Message: fmt.Sprintf("process limit reached; the workload may run at most %d processes", e.limits.MaxPIDs)}
+		res.Error = &RunError{Class: ClassResourceLimit, Message: fmt.Sprintf("程序數到達上限，這次試跑最多同時有 %d 個程序", e.limits.MaxPIDs)}
 		e.run.StateReason = res.Error.Message
 	case out.ExitCode == 0:
 
@@ -538,17 +546,17 @@ func (m *Manager) finish(id string, out Outcome, re *RunError) {
 	case out.ExitCode == exitTokenBudget:
 
 		e.run.State, res.Status = StateCompleted, ResultFailed
-		res.Error = &RunError{Class: ClassExecution, Message: "the workload reached the run's token ceiling (PDM-005 5.2a); see the trace's token_budget_exceeded event for the count"}
+		res.Error = &RunError{Class: ClassExecution, Message: "用量到達這次試跑的 token 上限"}
 		e.run.StateReason = res.Error.Message
 	default:
 
 		e.run.State, res.Status = StateCompleted, ResultFailed
-		res.Error = &RunError{Class: ClassExecution, Message: fmt.Sprintf("workload exited with code %d", out.ExitCode)}
+		res.Error = &RunError{Class: ClassExecution, Message: fmt.Sprintf("工作負載以結束碼 %d 失敗", out.ExitCode)}
 	}
 	if e.unmaskable && res.AgentOutput != "" {
 
 		res.AgentOutput = ""
-		e.run.StateReason = "agent output withheld: its secrets could not be masked after a provider restart"
+		e.run.StateReason = "工作負載的輸出沒有保留，因為節點重新啟動後無法遮掉其中的機密"
 	}
 	if !e.run.StartedAt.IsZero() {
 		res.Usage = &RunUsage{WallClockSeconds: now.Sub(e.run.StartedAt).Seconds()}
@@ -630,6 +638,7 @@ func (m *Manager) Destroy(ctx context.Context, id string) error {
 			e.stop()
 		}
 		delete(m.runs, id)
+		m.logSecrets.release(id)
 		for k, v := range m.byKey {
 			if v == id {
 				delete(m.byKey, k)
@@ -670,7 +679,7 @@ func (m *Manager) Adopt(ctx context.Context) error {
 
 			m.finish(a.ProviderRunID, Outcome{}, &RunError{
 				Class:     ClassExecution,
-				Message:   "provider restarted while the attempt was in flight",
+				Message:   "執行節點在試跑途中重新啟動",
 				Retryable: true,
 			})
 			continue

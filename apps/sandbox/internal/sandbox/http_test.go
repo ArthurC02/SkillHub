@@ -613,13 +613,13 @@ func TestNonZeroExitIsCompletedWithFailedResult(t *testing.T) {
 		wantClass string
 		wantMsg   string
 	}{
-		{"generic non-zero exit", sandbox.Outcome{ExitCode: 3}, sandbox.StateCompleted, "execution", "workload exited with code 3"},
-		{"oom killed", sandbox.Outcome{ExitCode: 137, OOMKilled: true}, sandbox.StateCompleted, "resource_limit", "memory limit reached; files under /work, /out and /tmp count toward it"},
-		{"pids limit hit with a failing exit", sandbox.Outcome{ExitCode: 2, PidsLimitHit: true}, sandbox.StateCompleted, "resource_limit", "process limit reached; the workload may run at most 256 processes"},
-		{"oom killed wins over a pids limit hit", sandbox.Outcome{ExitCode: 137, OOMKilled: true, PidsLimitHit: true}, sandbox.StateCompleted, "resource_limit", "memory limit reached"},
-		{"memory ceiling hit with a failing exit", sandbox.Outcome{ExitCode: 1, MemoryLimitHit: true}, sandbox.StateCompleted, "resource_limit", "memory limit reached"},
-		{"memory ceiling hit with a failing exit and a pids hit", sandbox.Outcome{ExitCode: 1, MemoryLimitHit: true, PidsLimitHit: true}, sandbox.StateCompleted, "resource_limit", "memory limit reached"},
-		{"token ceiling reached", sandbox.Outcome{ExitCode: 9}, sandbox.StateCompleted, "execution", "token ceiling"},
+		{"generic non-zero exit", sandbox.Outcome{ExitCode: 3}, sandbox.StateCompleted, "execution", "工作負載以結束碼 3 失敗"},
+		{"oom killed", sandbox.Outcome{ExitCode: 137, OOMKilled: true}, sandbox.StateCompleted, "resource_limit", "記憶體用到上限；寫進 /work、/out 與 /tmp 的檔案也算在內"},
+		{"pids limit hit with a failing exit", sandbox.Outcome{ExitCode: 2, PidsLimitHit: true}, sandbox.StateCompleted, "resource_limit", "程序數到達上限，這次試跑最多同時有 256 個程序"},
+		{"oom killed wins over a pids limit hit", sandbox.Outcome{ExitCode: 137, OOMKilled: true, PidsLimitHit: true}, sandbox.StateCompleted, "resource_limit", "記憶體用到上限"},
+		{"memory ceiling hit with a failing exit", sandbox.Outcome{ExitCode: 1, MemoryLimitHit: true}, sandbox.StateCompleted, "resource_limit", "記憶體用到上限"},
+		{"memory ceiling hit with a failing exit and a pids hit", sandbox.Outcome{ExitCode: 1, MemoryLimitHit: true, PidsLimitHit: true}, sandbox.StateCompleted, "resource_limit", "記憶體用到上限"},
+		{"token ceiling reached", sandbox.Outcome{ExitCode: 9}, sandbox.StateCompleted, "execution", "token 上限"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			drv, h := newServer(t)
@@ -785,7 +785,7 @@ func TestAdoptedRunWithholdsOutputItCannotMask(t *testing.T) {
 	if final.Result.AgentOutput != "" {
 		t.Errorf("agent_output = %q, want it withheld: nothing here can mask the injected secrets", final.Result.AgentOutput)
 	}
-	if !strings.Contains(final.StateReason, "withheld") {
+	if !strings.Contains(final.StateReason, "沒有保留") {
 		t.Errorf("state_reason = %q, want it to say the output was withheld and why", final.StateReason)
 	}
 }
@@ -797,8 +797,8 @@ func TestARunTheDriverLostTrackOfFailsAsARetryableExecutionError(t *testing.T) {
 	_, run := do(t, h, "POST", "/runs", runRequest(), testToken)
 	final := waitForTerminal(t, h, run.ProviderRunID)
 
-	if final.State != "failed" || final.StateReason != "sandbox could not be followed to its end" {
-		t.Fatalf("state = %q reason = %q, want failed / sandbox could not be followed to its end", final.State, final.StateReason)
+	if final.State != "failed" || final.StateReason != "執行環境失去聯繫，沒有等到工作負載結束" {
+		t.Fatalf("state = %q reason = %q, want failed / 執行環境失去聯繫，沒有等到工作負載結束", final.State, final.StateReason)
 	}
 	if final.Result == nil || final.Result.Status != "failed" || final.Result.Error == nil ||
 		final.Result.Error.Class != "execution" || !final.Result.Error.Retryable {
@@ -844,7 +844,7 @@ func TestAnAdoptedRunThatHadStoppedFailsRetryably(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if final.State != "failed" || final.StateReason != "provider restarted while the attempt was in flight" ||
+	if final.State != "failed" || final.StateReason != "執行節點在試跑途中重新啟動" ||
 		final.Result == nil || final.Result.Error == nil || !final.Result.Error.Retryable {
 		t.Fatalf("adopted stopped run = %+v, want failed, retryable, provider restarted", final)
 	}
