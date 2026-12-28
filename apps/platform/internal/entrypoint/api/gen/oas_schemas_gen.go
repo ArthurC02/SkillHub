@@ -7195,6 +7195,9 @@ type DataRetentionPolicy struct {
 	// answers it.
 	Events []DataRetentionPolicyEventsItem `json:"events"`
 	Note   string                          `json:"note"`
+	// How long this deployment keeps each class of user content and record, one entry per class, always
+	// all of them.
+	Kept []DataRetentionPolicyKeptItem `json:"kept"`
 	// The one other collected class this deployment holds: reports submitted at POST /feedback
 	// (BETA-003/004/005). Their `message` is free text, and `page_path` and `build_id` are client-supplied
 	// text checked only for shape and length, so the disclosure names them separately from the four events
@@ -7222,6 +7225,11 @@ func (s *DataRetentionPolicy) GetNote() string {
 	return s.Note
 }
 
+// GetKept returns the value of Kept.
+func (s *DataRetentionPolicy) GetKept() []DataRetentionPolicyKeptItem {
+	return s.Kept
+}
+
 // GetFeedback returns the value of Feedback.
 func (s *DataRetentionPolicy) GetFeedback() DataRetentionPolicyFeedback {
 	return s.Feedback
@@ -7245,6 +7253,11 @@ func (s *DataRetentionPolicy) SetEvents(val []DataRetentionPolicyEventsItem) {
 // SetNote sets the value of Note.
 func (s *DataRetentionPolicy) SetNote(val string) {
 	s.Note = val
+}
+
+// SetKept sets the value of Kept.
+func (s *DataRetentionPolicy) SetKept(val []DataRetentionPolicyKeptItem) {
+	s.Kept = val
 }
 
 // SetFeedback sets the value of Feedback.
@@ -7501,6 +7514,94 @@ func (s *DataRetentionPolicyFeedbackKindItem) UnmarshalText(data []byte) error {
 		return nil
 	case DataRetentionPolicyFeedbackKindItemNeedSignal:
 		*s = DataRetentionPolicyFeedbackKindItemNeedSignal
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type DataRetentionPolicyKeptItem struct {
+	Class DataRetentionPolicyKeptItemClass `json:"class"`
+	// Null when this deployment has set no window for the class.
+	RetentionDays NilInt `json:"retention_days"`
+}
+
+// GetClass returns the value of Class.
+func (s *DataRetentionPolicyKeptItem) GetClass() DataRetentionPolicyKeptItemClass {
+	return s.Class
+}
+
+// GetRetentionDays returns the value of RetentionDays.
+func (s *DataRetentionPolicyKeptItem) GetRetentionDays() NilInt {
+	return s.RetentionDays
+}
+
+// SetClass sets the value of Class.
+func (s *DataRetentionPolicyKeptItem) SetClass(val DataRetentionPolicyKeptItemClass) {
+	s.Class = val
+}
+
+// SetRetentionDays sets the value of RetentionDays.
+func (s *DataRetentionPolicyKeptItem) SetRetentionDays(val NilInt) {
+	s.RetentionDays = val
+}
+
+type DataRetentionPolicyKeptItemClass string
+
+const (
+	DataRetentionPolicyKeptItemClassDataset         DataRetentionPolicyKeptItemClass = "dataset"
+	DataRetentionPolicyKeptItemClassRunOutput       DataRetentionPolicyKeptItemClass = "run_output"
+	DataRetentionPolicyKeptItemClassDownloadPackage DataRetentionPolicyKeptItemClass = "download_package"
+	DataRetentionPolicyKeptItemClassTrace           DataRetentionPolicyKeptItemClass = "trace"
+	DataRetentionPolicyKeptItemClassAuditEvent      DataRetentionPolicyKeptItemClass = "audit_event"
+)
+
+// AllValues returns all DataRetentionPolicyKeptItemClass values.
+func (DataRetentionPolicyKeptItemClass) AllValues() []DataRetentionPolicyKeptItemClass {
+	return []DataRetentionPolicyKeptItemClass{
+		DataRetentionPolicyKeptItemClassDataset,
+		DataRetentionPolicyKeptItemClassRunOutput,
+		DataRetentionPolicyKeptItemClassDownloadPackage,
+		DataRetentionPolicyKeptItemClassTrace,
+		DataRetentionPolicyKeptItemClassAuditEvent,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DataRetentionPolicyKeptItemClass) MarshalText() ([]byte, error) {
+	switch s {
+	case DataRetentionPolicyKeptItemClassDataset:
+		return []byte(s), nil
+	case DataRetentionPolicyKeptItemClassRunOutput:
+		return []byte(s), nil
+	case DataRetentionPolicyKeptItemClassDownloadPackage:
+		return []byte(s), nil
+	case DataRetentionPolicyKeptItemClassTrace:
+		return []byte(s), nil
+	case DataRetentionPolicyKeptItemClassAuditEvent:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DataRetentionPolicyKeptItemClass) UnmarshalText(data []byte) error {
+	switch DataRetentionPolicyKeptItemClass(data) {
+	case DataRetentionPolicyKeptItemClassDataset:
+		*s = DataRetentionPolicyKeptItemClassDataset
+		return nil
+	case DataRetentionPolicyKeptItemClassRunOutput:
+		*s = DataRetentionPolicyKeptItemClassRunOutput
+		return nil
+	case DataRetentionPolicyKeptItemClassDownloadPackage:
+		*s = DataRetentionPolicyKeptItemClassDownloadPackage
+		return nil
+	case DataRetentionPolicyKeptItemClassTrace:
+		*s = DataRetentionPolicyKeptItemClassTrace
+		return nil
+	case DataRetentionPolicyKeptItemClassAuditEvent:
+		*s = DataRetentionPolicyKeptItemClassAuditEvent
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -10952,20 +11053,14 @@ type EvidenceRef struct {
 	//    leading and trailing structural punctuation trimmed). A real citation losing to one stray colon
 	//    is the failure that put 45 correct verdicts on the floor in the A round, and it cost the platform
 	//    a `judge-run/v2`.
-	//  - `not_found` — the quote is in none of the run's verifiable sources. It does not become
-	//    evidence, whatever it was filed as.
 	//  - `not_checked` — no comparison happened. This is what an `artifact` citation carries: the path
 	//    is on the run's manifest, so the file exists and is that size and that hash, but the archive is
 	//    never opened in the control plane (evaluation-design §2.2), so no quote of its contents was
 	//    verified against anything.
-	//    `not_checked` and `not_found` are not the same claim, and must not be folded into one value.
-	//    `not_found` says the platform searched and the quote is nowhere, which is close to an accusation;
-	//    this says the platform never looked. Filing the second under the first made the report sound
-	//    certain about something it had not examined. It is the independent field that telling misfiled
-	//    citations from fabricated ones apart asked for, rather than the statement being left implicit in
-	//    `excerpt`.
-	//    Like `not_found` it never counts as verified evidence, so a rubric item with `evidence_required`
-	//    is not satisfied by it.
+	//    A quote the platform searched for and did not find never appears here: it is not evidence, and
+	//    its criterion says so in words.
+	//    It never counts as verified evidence, so a rubric item with `evidence_required` is not satisfied
+	//    by it.
 	Match OptEvidenceRefMatch `json:"match"`
 	// Present when the quote was found, but not in the source the judge named — `kind` is corrected to
 	// where it actually is and this records where it was filed. The core point: mis-filed and fabricated
@@ -11216,26 +11311,19 @@ func (s *EvidenceRefKind) UnmarshalText(data []byte) error {
 //     leading and trailing structural punctuation trimmed). A real citation losing to one stray colon
 //     is the failure that put 45 correct verdicts on the floor in the A round, and it cost the platform
 //     a `judge-run/v2`.
-//   - `not_found` — the quote is in none of the run's verifiable sources. It does not become
-//     evidence, whatever it was filed as.
 //   - `not_checked` — no comparison happened. This is what an `artifact` citation carries: the path
 //     is on the run's manifest, so the file exists and is that size and that hash, but the archive is
 //     never opened in the control plane (evaluation-design §2.2), so no quote of its contents was
 //     verified against anything.
-//     `not_checked` and `not_found` are not the same claim, and must not be folded into one value.
-//     `not_found` says the platform searched and the quote is nowhere, which is close to an accusation;
-//     this says the platform never looked. Filing the second under the first made the report sound
-//     certain about something it had not examined. It is the independent field that telling misfiled
-//     citations from fabricated ones apart asked for, rather than the statement being left implicit in
-//     `excerpt`.
-//     Like `not_found` it never counts as verified evidence, so a rubric item with `evidence_required`
-//     is not satisfied by it.
+//     A quote the platform searched for and did not find never appears here: it is not evidence, and
+//     its criterion says so in words.
+//     It never counts as verified evidence, so a rubric item with `evidence_required` is not satisfied
+//     by it.
 type EvidenceRefMatch string
 
 const (
 	EvidenceRefMatchExact      EvidenceRefMatch = "exact"
 	EvidenceRefMatchNormalized EvidenceRefMatch = "normalized"
-	EvidenceRefMatchNotFound   EvidenceRefMatch = "not_found"
 	EvidenceRefMatchNotChecked EvidenceRefMatch = "not_checked"
 )
 
@@ -11244,7 +11332,6 @@ func (EvidenceRefMatch) AllValues() []EvidenceRefMatch {
 	return []EvidenceRefMatch{
 		EvidenceRefMatchExact,
 		EvidenceRefMatchNormalized,
-		EvidenceRefMatchNotFound,
 		EvidenceRefMatchNotChecked,
 	}
 }
@@ -11255,8 +11342,6 @@ func (s EvidenceRefMatch) MarshalText() ([]byte, error) {
 	case EvidenceRefMatchExact:
 		return []byte(s), nil
 	case EvidenceRefMatchNormalized:
-		return []byte(s), nil
-	case EvidenceRefMatchNotFound:
 		return []byte(s), nil
 	case EvidenceRefMatchNotChecked:
 		return []byte(s), nil
@@ -11273,9 +11358,6 @@ func (s *EvidenceRefMatch) UnmarshalText(data []byte) error {
 		return nil
 	case EvidenceRefMatchNormalized:
 		*s = EvidenceRefMatchNormalized
-		return nil
-	case EvidenceRefMatchNotFound:
-		*s = EvidenceRefMatchNotFound
 		return nil
 	case EvidenceRefMatchNotChecked:
 		*s = EvidenceRefMatchNotChecked
@@ -36972,12 +37054,14 @@ func (*TooManyRequestsHeaders) browseCatalogRes()                     {}
 func (*TooManyRequestsHeaders) createCreationSessionRes()             {}
 func (*TooManyRequestsHeaders) createSkillVersionFromSuggestionsRes() {}
 func (*TooManyRequestsHeaders) evaluateReflectionCandidatesRes()      {}
+func (*TooManyRequestsHeaders) finishGithubLoginRes()                 {}
 func (*TooManyRequestsHeaders) generateSkillRes()                     {}
 func (*TooManyRequestsHeaders) importSkillFromURLRes()                {}
 func (*TooManyRequestsHeaders) publicSearchSkillsRes()                {}
 func (*TooManyRequestsHeaders) reflectOnEvaluationBatchRes()          {}
 func (*TooManyRequestsHeaders) saveSkillVersionRes()                  {}
 func (*TooManyRequestsHeaders) searchSkillsWithCorrectedIntentRes()   {}
+func (*TooManyRequestsHeaders) startGithubLoginRes()                  {}
 func (*TooManyRequestsHeaders) submitFeedbackRes()                    {}
 func (*TooManyRequestsHeaders) suggestAcceptanceCriteriaRes()         {}
 func (*TooManyRequestsHeaders) suggestTestCasesRes()                  {}

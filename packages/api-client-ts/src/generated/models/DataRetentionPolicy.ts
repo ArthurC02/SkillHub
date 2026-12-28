@@ -13,6 +13,7 @@
 
 import type { DataRetentionPolicyEventsInner } from './DataRetentionPolicyEventsInner';
 import type { DataRetentionPolicyFeedback } from './DataRetentionPolicyFeedback';
+import type { DataRetentionPolicyKeptInner } from './DataRetentionPolicyKeptInner';
 
 /**
  * The analytics policy's four events and their attribute whitelist, plus the retention
@@ -46,6 +47,12 @@ export interface DataRetentionPolicy {
      * 
      */
     note: string;
+    /**
+     * How long this deployment keeps each class of user content and
+     * record, one entry per class, always all of them.
+     * 
+     */
+    kept: Array<DataRetentionPolicyKeptInner>;
     /**
      * 
      */

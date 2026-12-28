@@ -81,6 +81,7 @@ func NewRouter(d Deps) http.Handler {
 
 	mux.Handle("GET /healthz", newGeneratedHealthHandler())
 	mux.HandleFunc("GET /readyz", readinessHandler(d))
+	d.Auth.LimitLogin = func(next http.HandlerFunc) http.HandlerFunc { return limited(d, "auth_login", next) }
 	d.Auth.Mount(mux)
 
 	mountAdmissionRoutes(mux, d)
@@ -101,7 +102,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /policy/data-retention", d.Analytics.DataRetention)
 	mux.HandleFunc("POST "+trace.IngestPath+"{token}", d.Trace.Ingest)
 
-	return httpx.LogServerErrors(d.Analytics.Svc.Sessions(httpx.SameOriginWrites(mux, d.AppURL)))
+	return httpx.LogServerErrors(timedRoutes(mux, d.Analytics.Svc.Sessions(httpx.SameOriginWrites(mux, d.AppURL))))
 }
 
 func mountAdmissionRoutes(mux *http.ServeMux, d Deps) {

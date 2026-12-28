@@ -153,8 +153,8 @@ api_env=(
 	-e COOKIE_INSECURE=1
 	-e DEV_LOGIN=1
 	# Required (no code default) so the packaging route is exercised rather
-	# than short-circuited by a 503; set to an obviously-throwaway value.
-	-e DOWNLOAD_ARTIFACT_RETENTION=1h
+	# than short-circuited by a 503; set to the shortest value the API accepts.
+	-e DOWNLOAD_ARTIFACT_RETENTION=24h
 )
 
 # Two of each process, as production may run them: both API containers answer

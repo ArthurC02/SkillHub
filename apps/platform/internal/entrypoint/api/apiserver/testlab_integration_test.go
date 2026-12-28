@@ -333,6 +333,11 @@ func TestAcceptanceCriteriaLifecycle(t *testing.T) {
 	if len(criteriaOf(t, body)) != 0 {
 		t.Fatalf("criterion was not removed: %v", body)
 	}
+	if n := countRow(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'test_case.criterion_delete'
+		AND resource_id = $1 AND actor_user_id = $2 AND metadata->>'criterion_id' = $3`,
+		mustUUID(t, id), mustUUID(t, alice.userID), cid); n != 1 {
+		t.Errorf("criterion deletion audit rows = %d, want 1", n)
+	}
 }
 
 func TestRubricIsEditableAndBoundToTheCriteriaItStrengthens(t *testing.T) {

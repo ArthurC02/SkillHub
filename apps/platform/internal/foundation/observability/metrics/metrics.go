@@ -22,6 +22,7 @@ var (
 	fastBuckets  = []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10}
 	runBuckets   = []float64{1, 5, 15, 30, 60, 120, 300, 600, 900, 1800}
 	traceBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 30, 60}
+	httpBuckets  = []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30}
 )
 
 var (
@@ -30,6 +31,27 @@ var (
 		Help:    "Intent search latency by retrieval mode (DISC-001, NFR-004).",
 		Buckets: fastBuckets,
 	}, []string{"mode"})
+	HTTPDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "skillhub_http_request_duration_seconds",
+		Help:    "API response time by matched route pattern, streaming responses excluded (NFR-004).",
+		Buckets: httpBuckets,
+	}, []string{"route"})
+	PackageBuildDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "skillhub_package_build_duration_seconds",
+		Help:    "Time to build a download package in memory, previews included (NFR-004).",
+		Buckets: fastBuckets,
+	}, []string{"kind"})
+)
+
+var (
+	QueueJobExhausted = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "skillhub_queue_job_exhausted_total",
+		Help: "Queue jobs other than Runs that failed their last attempt (NFR-003).",
+	}, []string{"kind"})
+	NextMonthPartition = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "skillhub_next_month_partition_exists",
+		Help: "Whether next month's partition of a partitioned table exists.",
+	}, []string{"table"})
 )
 
 var (

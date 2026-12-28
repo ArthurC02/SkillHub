@@ -17970,17 +17970,26 @@ func (s *DataRetentionPolicy) encodeFields(e *jx.Encoder) {
 		e.Str(s.Note)
 	}
 	{
+		e.FieldStart("kept")
+		e.ArrStart()
+		for _, elem := range s.Kept {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
 		e.FieldStart("feedback")
 		s.Feedback.Encode(e)
 	}
 }
 
-var jsonFieldsNameOfDataRetentionPolicy = [5]string{
+var jsonFieldsNameOfDataRetentionPolicy = [6]string{
 	0: "collecting",
 	1: "retention_days",
 	2: "events",
 	3: "note",
-	4: "feedback",
+	4: "kept",
+	5: "feedback",
 }
 
 // Decode decodes DataRetentionPolicy from json.
@@ -18046,8 +18055,26 @@ func (s *DataRetentionPolicy) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"note\"")
 			}
-		case "feedback":
+		case "kept":
 			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				s.Kept = make([]DataRetentionPolicyKeptItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem DataRetentionPolicyKeptItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Kept = append(s.Kept, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"kept\"")
+			}
+		case "feedback":
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				if err := s.Feedback.Decode(d); err != nil {
 					return err
@@ -18066,7 +18093,7 @@ func (s *DataRetentionPolicy) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00011111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -18602,6 +18629,161 @@ func (s DataRetentionPolicyFeedbackKindItem) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *DataRetentionPolicyFeedbackKindItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *DataRetentionPolicyKeptItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *DataRetentionPolicyKeptItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("class")
+		s.Class.Encode(e)
+	}
+	{
+		e.FieldStart("retention_days")
+		s.RetentionDays.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfDataRetentionPolicyKeptItem = [2]string{
+	0: "class",
+	1: "retention_days",
+}
+
+// Decode decodes DataRetentionPolicyKeptItem from json.
+func (s *DataRetentionPolicyKeptItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DataRetentionPolicyKeptItem to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "class":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.Class.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"class\"")
+			}
+		case "retention_days":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.RetentionDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retention_days\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode DataRetentionPolicyKeptItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfDataRetentionPolicyKeptItem) {
+					name = jsonFieldsNameOfDataRetentionPolicyKeptItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DataRetentionPolicyKeptItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DataRetentionPolicyKeptItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DataRetentionPolicyKeptItemClass as json.
+func (s DataRetentionPolicyKeptItemClass) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes DataRetentionPolicyKeptItemClass from json.
+func (s *DataRetentionPolicyKeptItemClass) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DataRetentionPolicyKeptItemClass to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch DataRetentionPolicyKeptItemClass(v) {
+	case DataRetentionPolicyKeptItemClassDataset:
+		*s = DataRetentionPolicyKeptItemClassDataset
+	case DataRetentionPolicyKeptItemClassRunOutput:
+		*s = DataRetentionPolicyKeptItemClassRunOutput
+	case DataRetentionPolicyKeptItemClassDownloadPackage:
+		*s = DataRetentionPolicyKeptItemClassDownloadPackage
+	case DataRetentionPolicyKeptItemClassTrace:
+		*s = DataRetentionPolicyKeptItemClassTrace
+	case DataRetentionPolicyKeptItemClassAuditEvent:
+		*s = DataRetentionPolicyKeptItemClassAuditEvent
+	default:
+		*s = DataRetentionPolicyKeptItemClass(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s DataRetentionPolicyKeptItemClass) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DataRetentionPolicyKeptItemClass) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -26757,8 +26939,6 @@ func (s *EvidenceRefMatch) Decode(d *jx.Decoder) error {
 		*s = EvidenceRefMatchExact
 	case EvidenceRefMatchNormalized:
 		*s = EvidenceRefMatchNormalized
-	case EvidenceRefMatchNotFound:
-		*s = EvidenceRefMatchNotFound
 	case EvidenceRefMatchNotChecked:
 		*s = EvidenceRefMatchNotChecked
 	default:

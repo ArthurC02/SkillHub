@@ -87,14 +87,14 @@ func TestAnUnknownJobExitsTwo(t *testing.T) {
 func TestAFailedJobExitsOneAndNamesTheJob(t *testing.T) {
 	got := runMaintenanceMain(t, "purge-audit", unreachableMaintenanceDatabase)
 	if got.code != 1 || !strings.Contains(got.stderr, "maintenance job failed") ||
-		!strings.Contains(got.stderr, "job=purge-audit") || !strings.Contains(got.stderr, "failed to connect") {
+		!strings.Contains(got.stderr, `"job":"purge-audit"`) || !strings.Contains(got.stderr, "failed to connect") {
 		t.Fatalf("exit %d, want 1 naming purge-audit and the database it could not reach; stderr:\n%s", got.code, got.stderr)
 	}
 }
 
 func TestAnUnparsableDatabaseURLStopsMaintenance(t *testing.T) {
 	got := runMaintenanceMain(t, "purge-audit", "DATABASE_URL=::not a url")
-	if got.code != 1 || !strings.Contains(got.stderr, "ERROR database pool") {
+	if got.code != 1 || !strings.Contains(got.stderr, `"level":"ERROR","msg":"database pool"`) {
 		t.Fatalf("exit %d, want 1 naming the pool; stderr:\n%s", got.code, got.stderr)
 	}
 	if strings.Contains(got.stderr, "maintenance job failed") {

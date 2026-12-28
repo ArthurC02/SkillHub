@@ -352,6 +352,7 @@ func (s *Service) withTestCases(ctx context.Context, ws identity.Workspace, p *P
 }
 
 func (s *Service) build(ctx context.Context, ws identity.Workspace, p *Plan) error {
+	defer metrics.ObserveSince(metrics.PackageBuildDuration.WithLabelValues("skill"), time.Now())
 	source, err := s.readSource(ctx, p.Version)
 	if err != nil {
 		return err

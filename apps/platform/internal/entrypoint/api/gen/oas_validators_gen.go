@@ -3900,6 +3900,34 @@ func (s *DataRetentionPolicy) Validate() error {
 		})
 	}
 	if err := func() error {
+		if s.Kept == nil {
+			return errors.New("nil is invalid value")
+		}
+		var failures []validate.FieldError
+		for i, elem := range s.Kept {
+			if err := func() error {
+				if err := elem.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				failures = append(failures, validate.FieldError{
+					Name:  fmt.Sprintf("[%d]", i),
+					Error: err,
+				})
+			}
+		}
+		if len(failures) > 0 {
+			return &validate.Error{Fields: failures}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "kept",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if err := s.Feedback.Validate(); err != nil {
 			return err
 		}
@@ -4021,6 +4049,46 @@ func (s DataRetentionPolicyFeedbackKindItem) Validate() error {
 	case "blocking_issue":
 		return nil
 	case "need_signal":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s *DataRetentionPolicyKeptItem) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Class.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "class",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s DataRetentionPolicyKeptItemClass) Validate() error {
+	switch s {
+	case "dataset":
+		return nil
+	case "run_output":
+		return nil
+	case "download_package":
+		return nil
+	case "trace":
+		return nil
+	case "audit_event":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)
@@ -5626,8 +5694,6 @@ func (s EvidenceRefMatch) Validate() error {
 	case "exact":
 		return nil
 	case "normalized":
-		return nil
-	case "not_found":
 		return nil
 	case "not_checked":
 		return nil

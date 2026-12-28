@@ -98,6 +98,7 @@ type Config struct {
 	RateLimits *httpx.RateLimiter
 
 	FeedbackRetention time.Duration
+	KeptFor           map[analytics.DataClass]time.Duration
 
 	CleanMode bool
 }
@@ -392,7 +393,7 @@ func newDeps(cfg Config, app *App, creditSvc *credit.Service, funnel *analytics.
 			Now:                      time.Now,
 		},
 		Analytics: &analytics.Handler{
-			Svc: funnel, Identity: auth.Service, FeedbackRetention: cfg.FeedbackRetention,
+			Svc: funnel, Identity: auth.Service, FeedbackRetention: cfg.FeedbackRetention, KeptFor: cfg.KeptFor,
 		},
 		GenerateExposed: cfg.GenerateExposed,
 		Limits:          cfg.RateLimits,

@@ -234,6 +234,11 @@ func assertAdoptingPromotesOnlyThatCandidate(t *testing.T, pool *pgxpool.Pool, a
 	if _, held, newest := candidateLine(t, pool, f.skillID); newest != chosen || held != 2 {
 		t.Errorf("after adopting: newest %s with %d held, want %s with both still held", newest, held, chosen)
 	}
+	if n := countRow(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'skill.version_adopt'
+		AND resource_id = $1 AND actor_user_id = $2 AND metadata->>'skill_id' = $3`,
+		mustUUID(t, chosen), mustUUID(t, alice.userID), f.skillID); n != 1 {
+		t.Errorf("adoption audit rows after adopting twice = %d, want 1", n)
+	}
 }
 
 func assertListedStandings(t *testing.T, c *client, skillID string, want map[string][2]bool) {

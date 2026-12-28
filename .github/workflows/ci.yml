@@ -68,6 +68,7 @@ jobs:
               - '.github/workflows/ci.yml'
             sandbox:
               - 'apps/sandbox/**'
+              - 'apps/platform/internal/trial/execution/**'
               - 'contracts/**'
               - 'infra/nodes/gvisor-baseline.txt'
               - 'infra/deploy/sandbox/daemon.json'
@@ -525,6 +526,26 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: bash "$GITHUB_WORKSPACE/tools/ci/report-failure.sh" 'Runtime workload script tests' node --test infra/images/runtime-agent-sdk/run.test.mjs
       - run: go build ./...
+      - name: Provider contract against the real sandbox service
+        working-directory: ${{ github.workspace }}
+        env:
+          SKILLHUB_SANDBOX_TOKEN: contract-test-token
+          SKILLHUB_SANDBOX_ADDR: 127.0.0.1:9000
+          SKILLHUB_SANDBOX_SLOTS: "4"
+          SKILLHUB_PROVIDER_CONTRACT_URL: http://127.0.0.1:9000
+          SKILLHUB_PROVIDER_CONTRACT_TOKEN: contract-test-token
+        run: |
+          set -euo pipefail
+          go -C apps/sandbox build -o "$RUNNER_TEMP/sandboxd" ./cmd/sandboxd
+          "$RUNNER_TEMP/sandboxd" > "$RUNNER_TEMP/sandboxd.log" 2>&1 &
+          trap 'kill %1 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null -H "Authorization: Bearer $SKILLHUB_SANDBOX_TOKEN" "$SKILLHUB_PROVIDER_CONTRACT_URL/capability" && break
+            sleep 1
+          done
+          bash tools/ci/report-failure.sh 'Provider contract tests' \
+            go -C apps/platform test -count=1 -v -run '^(TestProviderContract|TestSchedulerAcceptsTheTargetsRealCapability)$' ./internal/trial/execution/ \
+            || { tail -50 "$RUNNER_TEMP/sandboxd.log"; exit 1; }
       - name: Install gVisor
         run: |
           set -euo pipefail

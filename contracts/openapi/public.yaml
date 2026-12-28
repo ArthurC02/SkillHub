@@ -118,6 +118,7 @@ paths:
           description: Redirect to GitHub authorization, with a one-shot state cookie.
         "303":
           description: Login unavailable; redirect to the app with login_error.
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /auth/github/callback:
     get:
       operationId: finishGithubLogin
@@ -147,6 +148,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /auth/dev/login:
     post:
       operationId: devLogin
@@ -11879,7 +11881,7 @@ components:
         this deployment actually applies. Served from the constants in
         internal/analytics, never from numbers typed into a document.
       type: object
-      required: [collecting, retention_days, events, note, feedback]
+      required: [collecting, retention_days, events, note, feedback, kept]
       properties:
         collecting:
           type: boolean
@@ -11916,6 +11918,21 @@ components:
                 type: string
                 description: The disclosure that a summary of what *is* stored would hide.
         note: { type: string }
+        kept:
+          type: array
+          description: |
+            How long this deployment keeps each class of user content and
+            record, one entry per class, always all of them.
+          items:
+            type: object
+            required: [class, retention_days]
+            properties:
+              class:
+                type: string
+                enum: [dataset, run_output, download_package, trace, audit_event]
+              retention_days:
+                type: [integer, "null"]
+                description: Null when this deployment has set no window for the class.
         feedback:
           type: object
           description: |
@@ -12733,7 +12750,7 @@ components:
           enum: [trace_event, artifact, agent_output]
         match:
           type: string
-          enum: [exact, normalized, not_found, not_checked]
+          enum: [exact, normalized, not_checked]
           description: |
             Absent on a report produced before citations were verified: that
             report never recorded how its excerpts were found.
@@ -12748,23 +12765,16 @@ components:
               trimmed). A real citation losing to one stray colon is the failure
               that put 45 correct verdicts on the floor in the A round, and it
               cost the platform a `judge-run/v2`.
-            - `not_found` — the quote is in none of the run's verifiable sources.
-              It does not become evidence, whatever it was filed as.
             - `not_checked` — no comparison happened. This is what an `artifact`
               citation carries: the path is on the run's manifest, so the file
               exists and is that size and that hash, but the archive is never
               opened in the control plane (evaluation-design §2.2), so no quote
               of its **contents** was verified against anything.
 
-              `not_checked` and `not_found` are not the same claim, and must not
-              be folded into one value. `not_found` says the platform searched and
-              the quote is nowhere, which is close to an accusation; this says
-              the platform never looked. Filing the second under the first made
-              the report sound certain about something it had not examined. It
-              is the independent field that telling misfiled citations from fabricated ones apart asked for, rather than the
-              statement being left implicit in `excerpt`.
+              A quote the platform searched for and did not find never appears
+              here: it is not evidence, and its criterion says so in words.
 
-              Like `not_found` it never counts as verified evidence, so a rubric
+              It never counts as verified evidence, so a rubric
               item with `evidence_required` is not satisfied by it.
         reattributed_from:
           type: string

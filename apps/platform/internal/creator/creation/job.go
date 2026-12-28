@@ -668,7 +668,7 @@ func (s *Service) logStepFailure(a JobArgs, callErr error) {
 	if callErr == nil {
 		return
 	}
-	slog.Warn("creation: step failed", "session", pgconv.UUIDString(a.SessionID), "revision", a.Revision, "error", s.masked(callErr.Error()))
+	slog.Warn("creation: step failed", "session_id", pgconv.UUIDString(a.SessionID), "revision", a.Revision, "error", s.masked(callErr.Error()))
 }
 
 func (s *Service) queueNextStep(ctx context.Context, tx pgx.Tx, row gen.CreationSession, e *envelope) (State, error) {

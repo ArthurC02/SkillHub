@@ -43,23 +43,16 @@ export interface EvidenceRef {
      *   trimmed). A real citation losing to one stray colon is the failure
      *   that put 45 correct verdicts on the floor in the A round, and it
      *   cost the platform a `judge-run/v2`.
-     * - `not_found` — the quote is in none of the run's verifiable sources.
-     *   It does not become evidence, whatever it was filed as.
      * - `not_checked` — no comparison happened. This is what an `artifact`
      *   citation carries: the path is on the run's manifest, so the file
      *   exists and is that size and that hash, but the archive is never
      *   opened in the control plane (evaluation-design §2.2), so no quote
      *   of its **contents** was verified against anything.
      * 
-     *   `not_checked` and `not_found` are not the same claim, and must not
-     *   be folded into one value. `not_found` says the platform searched and
-     *   the quote is nowhere, which is close to an accusation; this says
-     *   the platform never looked. Filing the second under the first made
-     *   the report sound certain about something it had not examined. It
-     *   is the independent field that telling misfiled citations from fabricated ones apart asked for, rather than the
-     *   statement being left implicit in `excerpt`.
+     *   A quote the platform searched for and did not find never appears
+     *   here: it is not evidence, and its criterion says so in words.
      * 
-     *   Like `not_found` it never counts as verified evidence, so a rubric
+     *   It never counts as verified evidence, so a rubric
      *   item with `evidence_required` is not satisfied by it.
      * 
      */
@@ -139,7 +132,6 @@ export type EvidenceRefKindEnum = typeof EvidenceRefKindEnum[keyof typeof Eviden
 export const EvidenceRefMatchEnum = {
     Exact: 'exact',
     Normalized: 'normalized',
-    NotFound: 'not_found',
     NotChecked: 'not_checked',
 } as const;
 export type EvidenceRefMatchEnum = typeof EvidenceRefMatchEnum[keyof typeof EvidenceRefMatchEnum];

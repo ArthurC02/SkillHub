@@ -360,3 +360,31 @@ func TestTracePartitionsRotateWhenAnalyticsIsNotCollected(t *testing.T) {
 		t.Fatalf("rotate-partitions = %v, want only the trace rotation attempted and failing on the unreachable database", err)
 	}
 }
+
+func TestABrokenRetentionFloorRefusesEveryJobThatDeletes(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	t.Setenv("TRACE_RETENTION", "2161h")
+	keepsEverything := []string{"check-sources", "report", "approved"}
+
+	for _, job := range scheduledJobs() {
+		err := runSubcommand(context.Background(), pool, job.Name)
+		refused := err != nil && strings.Contains(err.Error(), "TRACE_RETENTION=2161h breaks a retention floor")
+		if want := !slices.Contains(keepsEverything, job.Name); refused != want {
+			t.Errorf("%s: refused = %v (%v), want %v", job.Name, refused, err, want)
+		}
+	}
+}
+
+func TestARefusedDeletionStopsBeforeTheDatabase(t *testing.T) {
+	t.Setenv("ANALYTICS_RETENTION", "24h")
+
+	err := runSubcommand(context.Background(), nil, "purge-audit")
+
+	if err == nil || !strings.HasPrefix(err.Error(), "purge-audit deletes data and is refused: ANALYTICS_RETENTION=24h") {
+		t.Fatalf("purge-audit = %v, want the refusal", err)
+	}
+}

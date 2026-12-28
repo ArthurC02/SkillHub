@@ -688,10 +688,17 @@ func (s *Service) DeleteCriterion(ctx context.Context, ws identity.Workspace, id
 			return nil, fmt.Errorf("%w: 找不到這條驗收條件", ErrNotFound)
 		}
 		return append(list[:i], list[i+1:]...), nil
+	}, audit.Event{
+		Actor:        ws.OwnerUserID,
+		Workspace:    ws.ID,
+		Action:       audit.ActionCriterionDelete,
+		ResourceType: audit.ResourceTestCase,
+		ResourceID:   id,
+		Metadata:     map[string]any{"criterion_id": criterionID},
 	})
 }
 
-func (s *Service) mutateCriteria(ctx context.Context, ws identity.Workspace, id pgtype.UUID, fn func([]Criterion) ([]Criterion, error)) (TestCase, error) {
+func (s *Service) mutateCriteria(ctx context.Context, ws identity.Workspace, id pgtype.UUID, fn func([]Criterion) ([]Criterion, error), events ...audit.Event) (TestCase, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return TestCase{}, err
@@ -726,6 +733,11 @@ func (s *Service) mutateCriteria(ctx context.Context, ws identity.Workspace, id 
 
 	if updated, err = pruneRubric(ctx, q, ws, updated, list); err != nil {
 		return TestCase{}, err
+	}
+	for _, event := range events {
+		if err := audit.Log(ctx, tx, event); err != nil {
+			return TestCase{}, err
+		}
 	}
 	return testCaseOf(updated), tx.Commit(ctx)
 }

@@ -87,7 +87,7 @@ func TestTheCapabilitiesFlagPrintsTheTableAndExitsCleanly(t *testing.T) {
 
 func TestAnUnparsableDatabaseURLStopsTheAPIBeforeAnythingElse(t *testing.T) {
 	got := runMain(t, nil, "DATABASE_URL=::not a url")
-	if got.code != 1 || !strings.Contains(got.stderr, "database pool: DATABASE_URL is not a valid connection string") {
+	if got.code != 1 || !strings.Contains(got.stderr, `"level":"ERROR","msg":"database pool: DATABASE_URL is not a valid connection string"`) {
 		t.Fatalf("exit %d, want 1 naming the connection string; stderr:\n%s", got.code, got.stderr)
 	}
 	if strings.Contains(got.stderr, "object store") {

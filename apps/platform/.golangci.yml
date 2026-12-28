@@ -944,3 +944,13 @@ linters:
               desc: "composition root; generic subdomains must not import it"
             - pkg: github.com/ArthurC02/skillhub/apps/platform/internal/foundation/storage/objreconcile
               desc: "generic subdomain must not import another generic worker"
+
+        no-process-or-plugin:
+          files:
+            - "$all"
+            - "!$test"
+          deny:
+            - pkg: os/exec$
+              desc: "the control plane never starts a process; untrusted content runs only in the sandbox"
+            - pkg: plugin$
+              desc: "the control plane never loads code at run time; untrusted content runs only in the sandbox"

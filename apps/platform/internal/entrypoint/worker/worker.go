@@ -152,6 +152,7 @@ func BuildWorkers(pool *pgxpool.Pool, deps Deps) (*Set, error) {
 		metrics.BacklogEnrichment:    (&catalog.EnrichmentBackfill{Pool: pool}).OldestPending,
 	})
 	addCapacityObserver(set, workers, capacity.Store{Pool: pool, Rate: deps.RestoreRate})
+	set.Gauges = append(set.Gauges, partitionGauge(pool))
 	if deps.Gateway != nil {
 		addWorker(set, workers, &ModelBudgetObserveWorker{Read: deps.Gateway.PlatformBudget})
 	}
@@ -349,11 +350,15 @@ func riverConfig(workers *river.Workers, periodic []*river.PeriodicJob, pollOnly
 		Queues:       wiring.Queues,
 		PeriodicJobs: periodic,
 		PollOnly:     pollOnly,
+		ErrorHandler: exhaustedJobs{},
 	}
 }
 
 func addWorker[T river.JobArgs](set *Set, workers *river.Workers, worker river.Worker[T]) {
 	var args T
 	set.WorkerKinds[args.Kind()] = true
+	if !isRunJob(args.Kind()) {
+		metrics.QueueJobExhausted.WithLabelValues(args.Kind())
+	}
 	river.AddWorker(workers, worker)
 }

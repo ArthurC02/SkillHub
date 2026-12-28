@@ -15,6 +15,7 @@ import (
 )
 
 func main() {
+	wiring.InstallLogging()
 	if code := runReindex(); code != 0 {
 		os.Exit(code)
 	}

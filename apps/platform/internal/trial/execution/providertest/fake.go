@@ -326,6 +326,9 @@ func (f *Fake) view(fr *fakeRun) run.ProviderRun {
 		Provider: f.Name, ProviderRunID: fr.providerRunID,
 		State: state, CreatedAt: &created, ObservedAt: time.Now(),
 	}
+	if created.IsZero() {
+		view.CreatedAt = nil
+	}
 	if fr.cancelled {
 		at := created
 		view.CancelRequestedAt = &at

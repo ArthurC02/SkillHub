@@ -87,6 +87,7 @@ export * from './DailyCount';
 export * from './DataRetentionPolicy';
 export * from './DataRetentionPolicyEventsInner';
 export * from './DataRetentionPolicyFeedback';
+export * from './DataRetentionPolicyKeptInner';
 export * from './Dataset';
 export * from './DatasetLimits';
 export * from './DecidePlatformAgentProposalRequest';

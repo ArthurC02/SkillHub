@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,6 +36,7 @@ import (
 )
 
 func main() {
+	wiring.InstallLogging()
 	if len(os.Args) != 2 {
 		slog.Error("usage: maintenance purge-accounts|replay-purges|purge-audit|purge-feedback|" +
 			"purge-run-artifacts|purge-datasets|purge-deleted-skills|" +
@@ -112,12 +114,26 @@ func runExclusively(ctx context.Context, pool *pgxpool.Pool, job string) (known 
 
 func runSubcommand(ctx context.Context, pool *pgxpool.Pool, job string) error {
 	switch job {
+	case "check-sources":
+		return checkSources(ctx, pool)
+	case "report":
+		return printCapacityReport(ctx, pool)
+	case "approved":
+		return runApproved(ctx, pool)
+	default:
+		return runDeletion(ctx, pool, job)
+	}
+}
+
+func runDeletion(ctx context.Context, pool *pgxpool.Pool, job string) error {
+	if refusals := wiring.RetentionRefusals(); len(refusals) > 0 {
+		return fmt.Errorf("%s deletes data and is refused: %s", job, strings.Join(refusals, "; "))
+	}
+	switch job {
 	case "purge-accounts":
 		return purgeAccounts(ctx, pool)
 	case "replay-purges":
 		return replayPurges(ctx, pool)
-	case "check-sources":
-		return checkSources(ctx, pool)
 	case "purge-feedback":
 		return purgeFeedback(ctx, pool)
 	case "purge-audit":
@@ -134,10 +150,6 @@ func runSubcommand(ctx context.Context, pool *pgxpool.Pool, job string) error {
 		return backupObjects(ctx)
 	case "rotate-partitions":
 		return rotatePartitions(ctx, pool)
-	case "report":
-		return printCapacityReport(ctx, pool)
-	case "approved":
-		return runApproved(ctx, pool)
 	default:
 		return fmt.Errorf("%s is not a maintenance subcommand", job)
 	}

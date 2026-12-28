@@ -56,14 +56,14 @@ func runReindexMain(t *testing.T, databaseURL string) reindexExit {
 
 func TestAnUnparsableDatabaseURLStopsTheReindex(t *testing.T) {
 	got := runReindexMain(t, "::not a url")
-	if got.code != 1 || !strings.Contains(got.stderr, "ERROR database pool") {
+	if got.code != 1 || !strings.Contains(got.stderr, `"level":"ERROR","msg":"database pool"`) {
 		t.Fatalf("exit %d, want 1 naming the pool; stderr:\n%s", got.code, got.stderr)
 	}
 }
 
 func TestAnUnreachableDatabaseStopsTheRebuildBeforeTheBackfill(t *testing.T) {
 	got := runReindexMain(t, "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
-	if got.code != 1 || !strings.Contains(got.stderr, "ERROR reindex") {
+	if got.code != 1 || !strings.Contains(got.stderr, `"level":"ERROR","msg":"reindex"`) {
 		t.Fatalf("exit %d, want 1 naming the rebuild; stderr:\n%s", got.code, got.stderr)
 	}
 	if strings.Contains(got.stderr, "bigram") {

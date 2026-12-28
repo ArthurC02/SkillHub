@@ -1425,6 +1425,24 @@ func TestOrphanScanReclaimsASandboxWhoseHandleWasNeverRecorded(t *testing.T) {
 	}
 }
 
+func TestASandboxWithoutACreationTimeIsDestroyedOnceItOutlivesTheGraceInRounds(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	newFixture(t, a, pool, "alice-undated-orphan")
+	fake, svc := withProvider(t, a, pool, providertest.Plan{})
+	fake.Seed("00000000-0000-4000-8000-000000000021", "00000000-0000-4000-8000-000000000022", time.Time{})
+
+	for round, wantLive := range []int{1, 1, 0} {
+		if err := (&worker.RunOrphanScanWorker{Runs: svc}).Work(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := fake.Live(); got != wantLive {
+			t.Fatalf("after round %d the provider holds %d sandboxes, want %d", round+1, got, wantLive)
+		}
+		letAScanIntervalPass(t, pool)
+	}
+}
+
 func TestOrphanSightingsCountConsecutiveRoundsNotTotalFailures(t *testing.T) {
 	pool := requireDB(t)
 	a := newAPI(t, pool)

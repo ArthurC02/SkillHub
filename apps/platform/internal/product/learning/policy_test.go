@@ -177,3 +177,24 @@ func TestDataRetentionSaysSoWhenFeedbackHasNoWindow(t *testing.T) {
 		t.Errorf("the note does not say the reports are kept indefinitely and which variable would change that: %q", note)
 	}
 }
+
+func TestDataRetentionListsEveryClassWithTheWindowThisDeploymentApplies(t *testing.T) {
+	h := &Handler{Svc: &Service{}, KeptFor: map[DataClass]time.Duration{
+		ClassDataset: 90 * 24 * time.Hour, ClassTrace: 36 * time.Hour,
+	}}
+	w := httptest.NewRecorder()
+	h.DataRetention(w, httptest.NewRequest(http.MethodGet, "/policy/data-retention", nil))
+
+	var body struct {
+		Kept json.RawMessage `json:"kept"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"class":"dataset","retention_days":90},{"class":"run_output","retention_days":null},` +
+		`{"class":"download_package","retention_days":null},{"class":"trace","retention_days":2},` +
+		`{"class":"audit_event","retention_days":null}]`
+	if string(body.Kept) != want {
+		t.Errorf("kept = %s, want %s", body.Kept, want)
+	}
+}

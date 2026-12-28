@@ -23,7 +23,39 @@ type dataRetentionResponse struct {
 	RetentionDays int                   `json:"retention_days"`
 	Feedback      feedbackDisclosure    `json:"feedback"`
 	Events        []analyticsDisclosure `json:"events"`
+	Kept          []keptDisclosure      `json:"kept"`
 	Note          string                `json:"note"`
+}
+
+type DataClass string
+
+const (
+	ClassDataset         DataClass = "dataset"
+	ClassRunOutput       DataClass = "run_output"
+	ClassDownloadPackage DataClass = "download_package"
+	ClassTrace           DataClass = "trace"
+	ClassAuditEvent      DataClass = "audit_event"
+)
+
+func AllDataClasses() []DataClass {
+	return []DataClass{ClassDataset, ClassRunOutput, ClassDownloadPackage, ClassTrace, ClassAuditEvent}
+}
+
+type keptDisclosure struct {
+	Class         DataClass `json:"class"`
+	RetentionDays *int      `json:"retention_days"`
+}
+
+func (h *Handler) keptClasses() []keptDisclosure {
+	kept := make([]keptDisclosure, 0, len(AllDataClasses()))
+	for _, class := range AllDataClasses() {
+		entry := keptDisclosure{Class: class}
+		if days := feedbackDays(h.KeptFor[class]); days >= 0 {
+			entry.RetentionDays = &days
+		}
+		kept = append(kept, entry)
+	}
+	return kept
 }
 
 type feedbackDisclosure struct {
@@ -77,6 +109,7 @@ func (h *Handler) DataRetention(w http.ResponseWriter, _ *http.Request) {
 		Collecting:    h.Svc.Enabled(),
 		RetentionDays: retentionDays(retention),
 		Feedback:      feedback,
+		Kept:          h.keptClasses(),
 		Events: []analyticsDisclosure{
 			{
 				Name:        EventSearchPerformed,

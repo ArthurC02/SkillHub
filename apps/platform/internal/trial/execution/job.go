@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -500,7 +501,7 @@ func (d *driver) settle(ctx context.Context, attempt gen.RunAttempt, pr Provider
 	}
 	if ending.to != gen.RunStatusSucceeded {
 		d.keepWorkloadOutput(ctx, attempt, pr)
-		return d.finishAttemptAndRun(ctx, attempt, errClass, string(ending.reason), ending)
+		return d.finishAttemptAndRun(ctx, attempt, errClass, orDefault(providerText(pr), string(ending.reason)), ending)
 	}
 	if err := d.finishAttempt(ctx, attempt, errClass, string(ending.reason)); err != nil {
 		return err
@@ -586,7 +587,19 @@ func classifyResult(pr ProviderRun) (ending runEnding, errClass string) {
 
 type statusReason string
 
-func relayed(fromProvider string) statusReason { return statusReason(fromProvider) }
+func relayed(fromProvider string) statusReason {
+	if !strings.ContainsFunc(fromProvider, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+		return ""
+	}
+	return statusReason(fromProvider)
+}
+
+func providerText(pr ProviderRun) string {
+	if pr.Result != nil && pr.Result.Error != nil {
+		return pr.Result.Error.Message
+	}
+	return pr.StateReason
+}
 
 func platformWordingFor(class FailureClass) statusReason {
 	return statusReason(failureClassWords[class][0])
@@ -1078,3 +1091,5 @@ func truncate[T ~string](s T) T {
 	}
 	return s
 }
+
+const RunArtifactRetention = runArtifactRetention

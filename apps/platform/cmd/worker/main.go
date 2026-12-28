@@ -37,6 +37,7 @@ func cleanModeRefusal() string {
 
 func startupRefusals(providers *run.Registry) []string {
 	refusals := append(wiring.PostureFromEnv().WorkerRefusals(), providers.UnauthenticatedProviderRefusals()...)
+	refusals = append(refusals, wiring.RetentionRefusals()...)
 	if reason := cleanModeRefusal(); reason != "" {
 		refusals = append(refusals, reason)
 	}
@@ -68,6 +69,7 @@ func restoreRateFromEnv() capacity.RestoreRate {
 }
 
 func main() {
+	wiring.InstallLogging()
 	if code := runWorker(); code != 0 {
 		os.Exit(code)
 	}

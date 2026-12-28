@@ -95,6 +95,18 @@ func CreateUpcoming(ctx context.Context, pool *pgxpool.Pool, table string, now t
 	return report, err
 }
 
+func HasNextMonth(ctx context.Context, pool *pgxpool.Pool, table string, now time.Time) (bool, error) {
+	existing, err := childPartitions(ctx, pool, table)
+	if err != nil {
+		return false, err
+	}
+	return hasNextMonth(table, existing, now), nil
+}
+
+func hasNextMonth(table string, existing []string, now time.Time) bool {
+	return slices.Contains(existing, monthName(table, upcomingMonths(now.UTC())[1]))
+}
+
 func createUpcoming(
 	ctx context.Context, pool *pgxpool.Pool, table string, existing []string, now time.Time,
 ) ([]string, error) {
