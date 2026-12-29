@@ -8,7 +8,7 @@ set -euo pipefail
 : "${WEB_IMAGE:?WEB_IMAGE must name the built web image}"
 : "${LLM_IMAGE:?LLM_IMAGE must name the built llm image}"
 
-PG_IMAGE="docker.io/pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47"
+PG_IMAGE="docker.io/pgvector/pgvector:pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d"
 S3_IMAGE="${SEAWEEDFS_IMAGE:?SEAWEEDFS_IMAGE must name the built object-store image}"
 # Runs every check from inside the docker network rather than through a
 # published host port, which also exercises the DNS name nginx.conf dials.
