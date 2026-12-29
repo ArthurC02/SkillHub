@@ -3,6 +3,7 @@ set -euo pipefail
 
 : "${POSTGRES_IMAGE:?set POSTGRES_IMAGE}"
 : "${POSTGRES_EXPORTER_IMAGE:?set POSTGRES_EXPORTER_IMAGE}"
+CURL_IMAGE="docker.io/curlimages/curl@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69"
 export MSYS_NO_PATHCONV=1
 scope="skillhub.exporter-smoke=$RANDOM-$RANDOM-$RANDOM"
 
@@ -41,8 +42,8 @@ check_exporter() {
     -e "DATA_SOURCE_NAME=postgresql://exporter:$password@database:5432/skillhub?sslmode=disable" \
     "$POSTGRES_EXPORTER_IMAGE")
   for _ in {1..40}; do
-    if metrics=$(docker run --rm --label "$scope" --network "$network" --entrypoint /bin/wget \
-      "$POSTGRES_EXPORTER_IMAGE" -T 2 -q -O - http://exporter:9187/metrics); then ready=1; break; fi
+    if metrics=$(docker run --rm --label "$scope" --network "$network" "$CURL_IMAGE" \
+      -fsS -m 2 http://exporter:9187/metrics); then ready=1; break; fi
     sleep 0.25
   done
   if [ "$ready" != 1 ]; then docker logs "$container"; return 1; fi

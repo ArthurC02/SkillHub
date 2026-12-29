@@ -12,6 +12,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     go mod init skillhub.internal/alertmanager-build \
     && go get github.com/prometheus/alertmanager@v$ALERTMANAGER_VERSION \
         golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
+        go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 \
     && go mod download -json github.com/prometheus/alertmanager@v$ALERTMANAGER_VERSION > /tmp/source.json \
     && grep -Fq '"Hash": "'"$ALERTMANAGER_COMMIT"'"' /tmp/source.json \
     && grep -Fq '"Sum": "'"$ALERTMANAGER_SUM"'"' /tmp/source.json \
@@ -46,6 +47,10 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     && go mod verify
 
 FROM prom/alertmanager:v0.34.2@sha256:39d8bb3966c694a124428a3a88fbcffd40bd069129ecd47c059f8a3f17c55f3b
+
+USER root
+RUN ["/bin/busybox", "find", "/bin", "-samefile", "/bin/busybox", "-delete"]
+USER nobody
 
 COPY --from=builder /out/alertmanager /bin/alertmanager
 COPY --from=builder /out/amtool /bin/amtool

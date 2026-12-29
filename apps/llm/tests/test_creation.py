@@ -474,17 +474,6 @@ def test_missing_usage_is_unknown():
     assert response.json()["usage"] is None
 
 
-def test_tracing_disabled_even_when_environment_enables_it(monkeypatch):
-    monkeypatch.setenv("LANGSMITH_TRACING", "true")
-    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "true")
-    monkeypatch.setenv("LANGSMITH_API_KEY", "must-not-be-used")
-    with patch("langsmith.Client.create_run") as create_run:
-        response, calls = invoke(request(), decision())
-    assert response.status_code == 200
-    create_run.assert_not_called()
-    assert HEADERS["X-Creation-Gateway-Key"] not in json.dumps(calls)
-
-
 def test_cancellation_reaches_gateway_await():
     async def scenario():
         started, cancelled = asyncio.Event(), asyncio.Event()
@@ -581,7 +570,7 @@ def test_a_step_that_fails_at_once_still_answers():
     def post():
         answered.append(client.post("/v1/creation/step", headers=HEADERS, json=request()))
 
-    with patch.object(creation, "_graph", lambda _: SimpleNamespace(ainvoke=fail_at_once)):
+    with patch.object(creation, "_run_step", fail_at_once):
         for _ in range(20):
             caller = threading.Thread(target=post, daemon=True)
             caller.start()

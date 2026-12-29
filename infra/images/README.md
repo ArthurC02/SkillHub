@@ -465,7 +465,7 @@ CI 的 `images` job 每次建置三個應用程式服務（`apps/platform`、`ap
 | 映像 | 來源 | 內容 | 執行 |
 | --- | --- | --- | --- |
 | [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.5-bookworm`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian12:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
-| [`llm/`](llm/) | `apps/llm`（FastAPI＋uv，build context 是 `apps/llm` 本身，不是 repo root——`packages/api-stub-py` 那個本機路徑依賴只在 `dev` dependency group，`--no-dev` sync 用不到） | build stage 從與 Python codegen 相同的釘選映像複製 `uv`，版本由工具鏈檢查與 `tools/toolchain.yaml` 對帳，`uv sync --frozen --no-dev --no-editable` 到 `/opt/venv`——**`--no-editable` 是必要的**：預設的 editable 安裝是一個指回 build stage `/src/src` 的 `.pth` 檔，runtime stage 只複製 `/opt/venv` 的話 `import skillhub_llm` 會找不到套件（本批實測撞過這個） | `uvicorn skillhub_llm.app:app --host 0.0.0.0 --port 8000`，match `contracts/openapi/llm-internal.yaml` 的 `servers[0]`；`/healthz` 不需要 `LLM_SERVICE_TOKEN`，掛了 `HEALTHCHECK` |
+| [`llm/`](llm/) | `apps/llm`（FastAPI＋uv，build context 是 `apps/llm` 本身，不是 repo root——`packages/api-stub-py` 那個本機路徑依賴只在 `dev` dependency group，`--no-dev` sync 用不到） | build stage 從與 Python codegen 相同的釘選映像複製 `uv`，版本由工具鏈檢查與 `tools/toolchain.yaml` 對帳，`uv sync --frozen --no-dev --no-editable` 到 `/opt/venv`——**`--no-editable` 是必要的**：預設的 editable 安裝是一個指回 build stage `/src/src` 的 `.pth` 檔，runtime stage 只複製 `/opt/venv` 的話 `import skillhub_llm` 會找不到套件（本批實測撞過這個）。runtime stage 是 `python:3.14-alpine`，移除服務用不到的 SQLite | `uvicorn skillhub_llm.app:app --host 0.0.0.0 --port 8000`，match `contracts/openapi/llm-internal.yaml` 的 `servers[0]`；`/healthz` 不需要 `LLM_SERVICE_TOKEN`，掛了 `HEALTHCHECK` |
 | [`web/`](web/) | `apps/web` ＋ `packages/api-client-ts`（build context 是 repo root，因為 `apps/web` 的 `file:../../packages/api-client-ts` 依賴需要兩棵樹都在） | build stage 依序 `npm ci`＋`npm run build`（先 client 套件再 web，與 `Taskfile.yml` 的 `build:web`／`build:api-client` 一致；`npm run build` 本身會跑 `check-bundle-origins.mjs`，建置失敗代表 bundle 裡出現了預期外的絕對網址）；runtime stage 是 `nginx:1.31-alpine-slim`，只放編譯好的 `dist/` 與 [`nginx.conf`](web/nginx.conf) | 見下一節 |
 
 ### 模型閘道
@@ -480,7 +480,7 @@ CI 的 `images` job 每次建置三個應用程式服務（`apps/platform`、`ap
 
 ### SeaweedFS
 
-[`seaweedfs/`](seaweedfs/) 核對釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有網路、序列化相依套件重編預設執行檔，並升級穩定系統套件庫的 zlib。保留上游入口、使用者切換、設定、資料目錄與 Rust 輔助程式；編譯工具、Redis fixture 與測試產物不進正式映像。
+[`seaweedfs/`](seaweedfs/) 核對釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有網路、序列化相依套件重編預設執行檔，升級穩定系統套件庫的 zlib，並移除用不到的 `curl`。保留上游入口、使用者切換、設定、資料目錄與 Rust 輔助程式；編譯工具、Redis fixture 與測試產物不進正式映像。
 
 Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件範圍、可選後端 tags 與 Redis fixture；沿用 Prometheus 建置的 Go 結果彙整器，保存原始 exit code 與完整事件，再由出貨 stage 拒絕失敗或空跑結果。修補後的加密套件不再簽發沒有主體的憑證，因此副本裡「拒絕空主體」那條測試改為先正常簽發、再清空主體，斷言不變；上游測試自己改掉後移除這一步。上游自行停用、需要外部服務或略過的案例，不算實際後端驗收；根目錄的其他整合套件不在此範圍。
 
@@ -488,23 +488,23 @@ Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件
 
 ### Postgres Exporter
 
-[`postgres-exporter/`](postgres-exporter/) 從釘定的上游穩定版 commit 重建相同版本，使用 Repo 的 Go 工具鏈與修補後的既有 Go 相依套件。最終層保留上游的非 root 使用者、入口與 9187 埠，只替換執行檔，不帶編譯工具。
+[`postgres-exporter/`](postgres-exporter/) 從釘定的上游穩定版 commit 重建相同版本，使用 Repo 的 Go 工具鏈與修補後的既有 Go 相依套件。最終層保留上游的非 root 使用者、入口與 9187 埠，只替換執行檔並移除 shell 工具（BusyBox），不帶編譯工具。
 
 `images-postgres-sandboxd` 建置後以隔離的真實 Postgres 驗證指標與錯誤密碼；`images-push` 沿用 main 全部閘門通過才發佈、commit SHA 作 tag 的規則。控制平面的 renderer 取得同一 release 的 `SKILLHUB_POSTGRES_EXPORTER_IMAGE` 與 digest，缺少已發佈映像就拒絕，不退回上游舊映像。`Image Scan` 對重建後的實際映像套用部署層的可修 Critical／High 阻擋。
 
 ### Blackbox Exporter
 
-[`blackbox-exporter/`](blackbox-exporter/) 重建目前釘定的穩定版，保留原本的系統層、預設設定與 9115 埠，只替換以現行 Go 及已修補相依套件編譯的執行檔。CI 以隔離的 HTTP 與 TCP 端點驗證成功及失敗探測，發佈與 digest 解析沿用 Postgres Exporter 的同一 release 流程。部署前缺少釘定映像就拒絕啟動；實際自建映像在每次 `Image Scan` 阻擋可修 Critical／High，不只在上游排程報告。
+[`blackbox-exporter/`](blackbox-exporter/) 重建目前釘定的穩定版，保留原本的預設設定與 9115 埠，移除 shell 工具（BusyBox），並替換以現行 Go 及已修補相依套件編譯的執行檔。CI 以隔離的 HTTP 與 TCP 端點驗證成功及失敗探測，發佈與 digest 解析沿用 Postgres Exporter 的同一 release 流程。部署前缺少釘定映像就拒絕啟動；實際自建映像在每次 `Image Scan` 阻擋可修 Critical／High，不只在上游排程報告。
 
 ### Caddy
 
-[`caddy/`](caddy/) 核對穩定版的來源 commit 與模組 checksum，採用官方 `main.go` 的依賴式建置，保留正確版本與預設模組。修補既有 Go 相依套件與穩定系統套件庫的 zlib；編譯工具與測試憑證不進最終映像。
+[`caddy/`](caddy/) 核對穩定版的來源 commit 與模組 checksum，採用官方 `main.go` 的依賴式建置，保留正確版本與預設模組。修補既有 Go 相依套件與穩定系統套件庫的 zlib，移除用不到的 `curl`；編譯工具與測試憑證不進最終映像。
 
 完整上游測試在獨立副本執行；SNI 與 TLS 協定案例共用預先產生、涵蓋兩個測試名稱的憑證，消除背景簽發的競態，保留原斷言與協定組合。輪替權限案例先關閉 writer、等待背景壓縮收尾，再檢查唯一壓縮備份與目前檔案的原始權限預期。共用測試 helper 在載入設定後等待舊 HTTP listener 關閉，避免前例的伺服器接走新請求；不等待既有請求排空，保留案例內的 graceful reload 與程序內憑證快取。全部案例在同一流程各執行一次，沒有個別案例的程序隔離。出貨碼仍來自通過 checksum 與 `go mod verify` 的原始模組，測試 helper 不進正式執行檔。CI 驗證代理本文、identity／gzip／zstd、已路由回應的安全標頭、404 與上游不可用的 502；部署設定檢查也建置同一 Dockerfile。發佈與 digest 解析沿用同一 release 的服務映像流程，缺少釘定映像就拒絕啟動，每次掃描阻擋可修 Critical／High。這些不代替正式 TLS 與部署驗收。
 
 ### Prometheus
 
-[`prometheus/`](prometheus/) 核對產品版本與 Go 模組版本指向的同一來源 commit、模組 checksum 及同一官方 release 的 UI archive；以現行 Go 和修補後的網路套件重建服務與 `promtool`，保留上游非 root 身分、資料目錄與預設設定。使用上游腳本產生內嵌 UI；測試後移除模組快取中的生成物並重新驗證，不覆寫掃描元件版本。
+[`prometheus/`](prometheus/) 核對產品版本與 Go 模組版本指向的同一來源 commit、模組 checksum 及同一官方 release 的 UI archive；以現行 Go 和修補後的網路套件重建服務與 `promtool`，保留上游非 root 身分、資料目錄與預設設定，移除 shell 工具（BusyBox）。使用上游腳本產生內嵌 UI；測試後移除模組快取中的生成物並重新驗證，不覆寫掃描元件版本。
 
 建置執行發行模組內的全部 Go 測試，以結構化結果回報通過、略過、無測試套件及原始 exit code，失敗時拒絕建置；完整事件保留在 builder stage。測試命令清除建置器注入的 OTEL traces endpoint，讓 tracing 案例只受自己的顯式端點設定控制；SDK 與 TLS 驗證仍執行，出貨環境不受影響。未包含發行模組以外的子模組與 JavaScript 測試，上游選擇性或自行略過的案例不算通過。CI 以隔離資料卷驗證上游映像寫入的資料可由重建版讀取，另檢查新指標、錯誤查詢、規則通知、相同 UI 資產及 remote-read 長度邊界。這些不代替正式通知、長期資料升級與節點部署驗收。
 
@@ -512,7 +512,7 @@ Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件
 
 ### Alertmanager
 
-[`alertmanager/`](alertmanager/) 核對目前釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有相依套件重建 `alertmanager` 與 `amtool`。UI 使用同一官方 release 的 checksum 釘定產物；生成 UI 與驗收測試所需的執行檔只暫放在模組快取，測試後移除並重新驗證模組。最終映像保留上游的非 root 設定、入口、儲存路徑與 UI，不帶編譯工具。
+[`alertmanager/`](alertmanager/) 核對目前釘定穩定版的來源 commit 與模組 checksum，以現行 Go 和修補後的既有相依套件重建 `alertmanager` 與 `amtool`。UI 使用同一官方 release 的 checksum 釘定產物；生成 UI 與驗收測試所需的執行檔只暫放在模組快取，測試後移除並重新驗證模組。最終映像保留上游的非 root 設定、入口、儲存路徑與 UI，移除 shell 工具（BusyBox），不帶編譯工具。
 
 完整上游測試在獨立來源副本執行，涵蓋 CLI、叢集、API 與 UI。並行回收案例同時等待儲存區清空、刪除回呼與回收回呼完成，保留原逾時及最終計數斷言；出貨執行檔仍從未修改的上游程式編譯。上游未設定郵件測試配置及自行略過的案例需獨立回報，不能當作正式 SMTP 證據。CI 另以隔離網路驗證 UI／gzip、錯誤 JSON、告警查詢與本機 webhook 的觸發／解除；部署設定檢查使用同一自建映像的 `amtool` 驗證正式模板。發佈、release digest 解析、啟動檢查與每次漏洞掃描沿用其他自建服務的流程；正式 SMTP／TLS 與節點驗收仍需實際環境證據。
 

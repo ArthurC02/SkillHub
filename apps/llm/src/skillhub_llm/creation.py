@@ -1,4 +1,4 @@
-"""Bounded LangGraph decisions; Go persists and executes the resulting tool intents."""
+"""Bounded creation decisions; Go persists and executes the resulting tool intents."""
 
 from __future__ import annotations
 
@@ -11,8 +11,6 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import APIRouter, Header, HTTPException, Request
-from langgraph.graph import END, START, StateGraph
-from langsmith import tracing_context
 from openai import OpenAIError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -330,7 +328,6 @@ class _State(TypedDict, total=False):
     phase: str
     reason: str | None
     challenge_cases: list[ChallengeCase]
-    response: CreationStepResponse
 
 
 def _fenced_for_prompt(req: CreationStepRequest) -> CreationStepRequest:
@@ -1149,23 +1146,20 @@ async def _decide(
         ) from None
 
 
-def _reason_node(gateway_key: str, phase: str):
-    async def reason(state: _State) -> dict:
-        req = state["request"]
-        system = _system_prompt(phase)
-        content = _user_content(req, state["prompt"])
-        revision = _ReviewRevision()
-        if phase == "review" and _unmet_evaluation(req.messages):
-            revision = await _revise_from_evaluation(req, gateway_key, system, content)
-        if revision.decision is not None:
-            return {
-                "decision": revision.decision,
-                "usage": _total_usage(revision.usages),
-                "served_model": revision.served_model,
-            }
-        return await _decide(req, gateway_key, system + revision.guidance, content, revision)
-
-    return reason
+async def _reason(state: _State, gateway_key: str) -> dict:
+    req, phase = state["request"], state["phase"]
+    system = _system_prompt(phase)
+    content = _user_content(req, state["prompt"])
+    revision = _ReviewRevision()
+    if phase == "review" and _unmet_evaluation(req.messages):
+        revision = await _revise_from_evaluation(req, gateway_key, system, content)
+    if revision.decision is not None:
+        return {
+            "decision": revision.decision,
+            "usage": _total_usage(revision.usages),
+            "served_model": revision.served_model,
+        }
+    return await _decide(req, gateway_key, system + revision.guidance, content, revision)
 
 
 def _refusal(d: CreationDecision, outcome: Outcome, reason: Reason) -> dict:
@@ -1180,10 +1174,6 @@ def _refusal(d: CreationDecision, outcome: Outcome, reason: Reason) -> dict:
         ),
         "reason": reason,
     }
-
-
-def _route(state: _State) -> str:
-    return {"draft": "draft", "tool_intent": "tool"}.get(state["decision"].outcome, "confirmation")
 
 
 def _confirmation(state: _State) -> dict:
@@ -1305,26 +1295,23 @@ def _proposes_a_brief_to_confirm(req: CreationStepRequest, d: CreationDecision) 
     )
 
 
-def _evaluation_cases_node(gateway_key: str):
-    async def evaluation_cases(state: _State) -> dict:
-        req, d = state["request"], state["decision"]
-        if d.outcome != "confirm_brief" or not _proposes_a_brief_to_confirm(req, d):
-            return {}
-        usages: list[GatewayUsage | None] = []
-        update: dict = {}
-        try:
-            update["challenge_cases"] = await _write_evaluation_cases(req, d, gateway_key, usages)
-        except MODEL_OUTPUT_ERRORS as exc:
-            logger.warning(
-                "creation evaluation cases skipped (%s) session=%s",
-                type(exc).__name__,
-                req.session_id,
-            )
-        if usages:
-            update["usage"] = _add_usage(state.get("usage"), usages[0])
-        return update
-
-    return evaluation_cases
+async def _evaluation_cases(state: _State, gateway_key: str) -> dict:
+    req, d = state["request"], state["decision"]
+    if d.outcome != "confirm_brief" or not _proposes_a_brief_to_confirm(req, d):
+        return {}
+    usages: list[GatewayUsage | None] = []
+    update: dict = {}
+    try:
+        update["challenge_cases"] = await _write_evaluation_cases(req, d, gateway_key, usages)
+    except MODEL_OUTPUT_ERRORS as exc:
+        logger.warning(
+            "creation evaluation cases skipped (%s) session=%s",
+            type(exc).__name__,
+            req.session_id,
+        )
+    if usages:
+        update["usage"] = _add_usage(state.get("usage"), usages[0])
+    return update
 
 
 def _tool(state: _State) -> dict:
@@ -1341,7 +1328,7 @@ def _draft(state: _State) -> dict:
     return {"decision": d.model_copy(update={"tool_intent": None})}
 
 
-def _render(state: _State) -> dict:
+def _render(state: _State) -> CreationStepResponse:
     req, d = state["request"], state["decision"]
     diagram = d.diagram_understanding or req.diagram_understanding
     reason = state.get("reason")
@@ -1354,58 +1341,42 @@ def _render(state: _State) -> dict:
             diagram = ""
             reason = "diagram_incomplete"
             d = _refusal(d, "clarification", reason)["decision"]
-    return {
-        "response": CreationStepResponse(
-            outcome=d.outcome,
-            message=d.message,
-            reason=reason,
-            brief=d.brief or "",
-            acceptance_criteria=d.acceptance_criteria or [],
-            sample_input=d.sample_input or "",
-            challenge_cases=state.get("challenge_cases", [])
-            if d.outcome == "confirm_brief"
-            else [],
-            diagram_understanding=diagram,
-            diagram_description=d.diagram_description or "",
-            diagram_interpretation=d.diagram_interpretation,
-            tool_intent=d.tool_intent,
-            draft=d.draft,
-            source_assessment=CreationSourceAssessment.model_validate(
-                d.source_assessment.model_dump()
-            )
-            if _submits_draft(d) and d.source_assessment is not None
-            else None,
-            model=state.get("served_model") or MODEL,
-            prompt_version=PROMPT_VERSION,
-            usage=state.get("usage"),
-        )
-    }
-
-
-def _graph(gateway_key: str):
-    graph = StateGraph(_State)
-    graph.add_node("prepare", _prepare)
-    graph.add_node("observe", _observe)
-    graph.add_node("confirmation", _confirmation)
-    graph.add_node("evaluation_cases", _evaluation_cases_node(gateway_key))
-    graph.add_node("tool", _tool)
-    graph.add_node("draft", _draft)
-    graph.add_node("render", _render)
-    graph.add_edge(START, "prepare")
-    graph.add_edge("prepare", "observe")
-    graph.add_conditional_edges(
-        "observe", lambda state: state["phase"], {phase: phase for phase in PHASE_INSTRUCTIONS}
+    return CreationStepResponse(
+        outcome=d.outcome,
+        message=d.message,
+        reason=reason,
+        brief=d.brief or "",
+        acceptance_criteria=d.acceptance_criteria or [],
+        sample_input=d.sample_input or "",
+        challenge_cases=state.get("challenge_cases", []) if d.outcome == "confirm_brief" else [],
+        diagram_understanding=diagram,
+        diagram_description=d.diagram_description or "",
+        diagram_interpretation=d.diagram_interpretation,
+        tool_intent=d.tool_intent,
+        draft=d.draft,
+        source_assessment=CreationSourceAssessment.model_validate(d.source_assessment.model_dump())
+        if _submits_draft(d) and d.source_assessment is not None
+        else None,
+        model=state.get("served_model") or MODEL,
+        prompt_version=PROMPT_VERSION,
+        usage=state.get("usage"),
     )
-    for phase in PHASE_INSTRUCTIONS:
-        graph.add_node(phase, _reason_node(gateway_key, phase))
-        graph.add_conditional_edges(
-            phase, _route, {"confirmation": "confirmation", "tool": "tool", "draft": "draft"}
-        )
-    graph.add_edge("confirmation", "evaluation_cases")
-    for node in ("evaluation_cases", "tool", "draft"):
-        graph.add_edge(node, "render")
-    graph.add_edge("render", END)
-    return graph.compile()
+
+
+async def _run_step(req: CreationStepRequest, gateway_key: str) -> CreationStepResponse:
+    state: _State = {"request": req}
+    state.update(_prepare(state))
+    state.update(_observe(state))
+    state.update(await _reason(state, gateway_key))
+    outcome = state["decision"].outcome
+    if outcome == "draft":
+        state.update(_draft(state))
+    elif outcome == "tool_intent":
+        state.update(_tool(state))
+    else:
+        state.update(_confirmation(state))
+        state.update(await _evaluation_cases(state, gateway_key))
+    return _render(state)
 
 
 @router.post("/v1/creation/step", response_model=CreationStepResponse)
@@ -1416,16 +1387,10 @@ async def creation_step(
 ) -> CreationStepResponse:
     await require_budgeted_key(x_creation_gateway_key)
 
-    # LangGraph traces node inputs by default when tracing env vars are set;
-    # this request carries private text and images, so tracing stays off.
-    with tracing_context(enabled=False):
-        state = await answer_unless_disconnected(
-            request,
-            _graph(x_creation_gateway_key).ainvoke(
-                {"request": req}, config={"recursion_limit": 10, "callbacks": []}
-            ),
-            timeout_seconds=req.timeout_seconds,
-            disconnected_detail="creation request disconnected",
-            timeout_detail="creation step timed out",
-        )
-    return state["response"]
+    return await answer_unless_disconnected(
+        request,
+        _run_step(req, x_creation_gateway_key),
+        timeout_seconds=req.timeout_seconds,
+        disconnected_detail="creation request disconnected",
+        timeout_detail="creation step timed out",
+    )

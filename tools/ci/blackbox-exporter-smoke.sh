@@ -3,6 +3,7 @@ set -euo pipefail
 
 : "${BLACKBOX_EXPORTER_IMAGE:?set BLACKBOX_EXPORTER_IMAGE}"
 : "${PROBE_TARGET_IMAGE:?set PROBE_TARGET_IMAGE}"
+CURL_IMAGE="docker.io/curlimages/curl@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69"
 export MSYS_NO_PATHCONV=1
 scope="skillhub.blackbox-smoke=$RANDOM-$RANDOM-$RANDOM"
 
@@ -37,8 +38,7 @@ exporter=$(docker run --rm -d --label "$scope" --read-only --cap-drop ALL \
   --security-opt no-new-privileges --network "$network" --network-alias blackbox "$BLACKBOX_EXPORTER_IMAGE")
 
 fetch() {
-  docker run --rm --label "$scope" --network "$network" --entrypoint /bin/wget \
-    "$BLACKBOX_EXPORTER_IMAGE" -T 5 -q -O - "$1"
+  docker run --rm --label "$scope" --network "$network" "$CURL_IMAGE" -fsS -m 5 "$1"
 }
 
 ready=0
