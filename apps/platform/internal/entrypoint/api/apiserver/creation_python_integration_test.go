@@ -24,14 +24,14 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/integration/llmclient"
 )
 
-func TestCreationLangGraphCarriesGoValidationIntoTheNextModelTurn(t *testing.T) {
+func TestCreationPythonCarriesGoValidationIntoTheNextModelTurn(t *testing.T) {
 	python := creationPythonExecutable(t)
 	var calls atomic.Int32
 	bad := creationDecision("draft", "提出待驗證的草稿。", nil, creationDraft("", "bad"))
 	goodDraft := creationDraft("Summarize user input in a requested format.", "good")
 	good := creationDecision("draft", "已依 finding 修正描述。", nil, goodDraft)
 
-	gateway := httptest.NewServer(creationLangGraphGateway(t, &calls, creationTurnScript{bad: bad, good: good}))
+	gateway := httptest.NewServer(creationPythonGateway(t, &calls, creationTurnScript{bad: bad, good: good}))
 	t.Cleanup(gateway.Close)
 	pythonURL := startCreationPython(t, python, gateway.URL)
 
@@ -40,25 +40,25 @@ func TestCreationLangGraphCarriesGoValidationIntoTheNextModelTurn(t *testing.T) 
 	a.app.CreationSvc.Limits.CallTimeout = 10 * time.Second
 	service.Limits.CallTimeout = 10 * time.Second
 	service.LLM = creation.ModelOrNone(&llmclient.Client{BaseURL: pythonURL, Token: "test-service"})
-	creator := a.login(t, "creation-langgraph-loop")
+	creator := a.login(t, "creation-python-loop")
 	v := creationPost(t, creator, "/creation-sessions", map[string]any{
 		"id": creationID(t), "message": "請建立資料摘要 Skill。", "budget_credits": 650,
 	}, http.StatusOK)
 
-	session := langGraphSession{t: t, creator: creator, service: service, calls: &calls}
+	session := pythonStepSession{t: t, creator: creator, service: service, calls: &calls}
 	v, badHash := session.draftUntilBlocked(v)
 	v, goodHash := session.reviseBlockedDraft(v, badHash)
 	session.finalizeValidatedDraft(v, goodHash)
 }
 
-type langGraphSession struct {
+type pythonStepSession struct {
 	t       *testing.T
 	creator *client
 	service *creation.Service
 	calls   *atomic.Int32
 }
 
-func (s langGraphSession) draftUntilBlocked(v creation.View) (creation.View, string) {
+func (s pythonStepSession) draftUntilBlocked(v creation.View) (creation.View, string) {
 	t := s.t
 	t.Helper()
 	v = creationStep(t, s.service, v)
@@ -73,7 +73,7 @@ func (s langGraphSession) draftUntilBlocked(v creation.View) (creation.View, str
 	return v, v.Snapshot.Draft.ContentHash
 }
 
-func (s langGraphSession) reviseBlockedDraft(v creation.View, badHash string) (creation.View, string) {
+func (s pythonStepSession) reviseBlockedDraft(v creation.View, badHash string) (creation.View, string) {
 	t := s.t
 	t.Helper()
 	v = creationStep(t, s.service, v)
@@ -97,7 +97,7 @@ func (s langGraphSession) reviseBlockedDraft(v creation.View, badHash string) (c
 	return v, goodHash
 }
 
-func (s langGraphSession) finalizeValidatedDraft(v creation.View, goodHash string) {
+func (s pythonStepSession) finalizeValidatedDraft(v creation.View, goodHash string) {
 	t := s.t
 	t.Helper()
 	v = creationAct(t, s.creator, v, "materialize")
@@ -140,7 +140,7 @@ func (s creationTurnScript) respond(call int32, system, prompt string) (map[stri
 	}
 }
 
-func creationLangGraphGateway(t *testing.T, calls *atomic.Int32, script creationTurnScript) http.HandlerFunc {
+func creationPythonGateway(t *testing.T, calls *atomic.Int32, script creationTurnScript) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		system, prompt, schema, ok := readCreationGatewayPrompts(t, w, r)
 		if !ok {
@@ -241,7 +241,7 @@ func creationPythonExecutable(t *testing.T) string {
 			t.Fatal("SKILLHUB_REQUIRE_CREATION_PYTHON=1 but SKILLHUB_CREATION_PYTHON is unset; " +
 				"this run would have skipped the only Go-to-Python creation test and still reported success")
 		}
-		t.Skip("SKILLHUB_CREATION_PYTHON is unset; skipping real Python LangGraph integration")
+		t.Skip("SKILLHUB_CREATION_PYTHON is unset; skipping real Python integration")
 	}
 	if !filepath.IsAbs(path) {
 		t.Fatalf("SKILLHUB_CREATION_PYTHON must be an absolute path")
@@ -288,7 +288,6 @@ func startCreationPython(t *testing.T, python, gatewayURL string) string {
 		"LITELLM_BASE_URL="+gatewayURL+"/v1",
 		"LITELLM_API_KEY=test-service-key",
 		"LLM_SERVICE_TOKEN=test-service",
-		"LANGSMITH_TRACING=false",
 		"PYTHONPATH="+pythonPath,
 	)
 	if err := cmd.Start(); err != nil {

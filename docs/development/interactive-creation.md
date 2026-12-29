@@ -4,19 +4,19 @@
 
 ## 已接通的路徑
 
-`/workspace/creations` 的自然語言、流程圖、目錄參考共用私人會話；`session` query 保存目前要續作的精確會話。Web 僅呼叫 Go API；Go Worker 每個工作以內部 HTTP 呼叫 Python `POST /v1/creation/step`。LangGraph 重建有界 workflow，回傳澄清、確認、草稿或工具意圖；Go 執行授權後的混合目錄檢索、套件驗證與後續排程。檢索的 embedding 費用計入該會話的 `SpentUSD`；套件靜態驗證不呼叫模型。檢索與降級規則見〈工具：連網、檢索與 Re-Use〉。
+`/workspace/creations` 的自然語言、流程圖、目錄參考共用私人會話；`session` query 保存目前要續作的精確會話。Web 僅呼叫 Go API；Go Worker 每個工作以內部 HTTP 呼叫 Python `POST /v1/creation/step`。Python 從快照重建有界 workflow，回傳澄清、確認、草稿或工具意圖；Go 執行授權後的混合目錄檢索、套件驗證與後續排程。檢索的 embedding 費用計入該會話的 `SpentUSD`；套件靜態驗證不呼叫模型。檢索與降級規則見〈工具：連網、檢索與 Re-Use〉。
 
 Go 擁有 `creation_sessions`、不可更新的 `creation_session_events` 與 `creation_receipts`，使用 Workspace scope、revision CAS 和命令識別碼。事件、receipt、快照及後續 River 工作在同一交易寫入。會話 UI 透過具登入憑證的 SSE 接收快照；串流不可用時，`queued`／`working` 狀態退回 scoped polling。既有 Run 仍走原本 Outbox。
 
-流程圖由 API 將記憶體中的位元組傳給 Go Worker 內部 listener，再送 Python。資料庫只保存理解與 sha256／媒體類型／大小。中斷後不重播圖像工作，要求重新上傳。LangGraph 不持有跨工作 checkpoint，不連核心資料庫，也不消費 River。
+流程圖由 API 將記憶體中的位元組傳給 Go Worker 內部 listener，再送 Python。資料庫只保存理解與 sha256／媒體類型／大小。中斷後不重播圖像工作，要求重新上傳。Python 不持有跨工作 checkpoint，不連核心資料庫，也不消費 River。
 
 使用者確認後，Go 使用既有 admission 靜態驗證與物件寫入 fence 建立私人不可變候選。建立候選與會話 CAS 同交易；最終保存已存在候選時只選定同一版本，不再生成。未試跑亦可明確保存；試跑沿原本權限／成本 preflight。附加 Run 時驗證 Workspace 與候選版本，再帶實際執行／評估狀態進修訂；新草稿顯示前一份內容供比較。
 
-## LangGraph 階段與實際回饋
+## 創作步驟的階段與實際回饋
 
 「prepare → observe」根據確認狀態與草稿驗證結果選擇 understand、decompose、compose、revise 或 review，再回傳確認、工具意圖或草稿。`decompose` 只在流程圖描述已確認而結構拆解尚不存在時運行；Python 原樣回傳模型的提案；是否輪到起草、需求是否已確認、工具是否可用，由 Go 判定。草稿交 Go 組裝並靜態驗證一次：沒有被擋就直接就緒；被擋則在工具次數內帶著同一草稿的 draft_validation（content hash、blocked、finding report）交回模型修訂。模型不能自行越過。
 
-工具邊界結束本次 graph invocation；Go 持久化結果、保留前一草稿並核准下一次工作，再進入 observe。一般工作一次模型呼叫；review 最多三次，合計用量與費用回傳 Go，並共用本次工作的逾時與取消。費用仍受 receipt 控制；沒有另建 Python checkpointer 或讓 Python 接管平台狀態。
+工具邊界結束本次呼叫；Go 持久化結果、保留前一草稿並核准下一次工作，再進入 observe。一般工作一次模型呼叫；review 最多三次，合計用量與費用回傳 Go，並共用本次工作的逾時與取消。費用仍受 receipt 控制；沒有另建 Python checkpointer 或讓 Python 接管平台狀態。
 
 附加 Run 後的回饋包含實際執行狀態、failure class，以及 evaluation owner 提供的驗收條件、判定原因、已驗證且重新檢查可用性的證據摘錄。沒有評估時明示 evaluation_available:false。評估投影最多 16,000 字元，摘要最多 2,000 字元；刪減時保留判定並附截斷及省略數量，不能把不完整證據當成成功。原始 Trace、完整產物和評估留言不送入創作模型。
 
@@ -61,14 +61,14 @@ Run 清理只在所有 attempt 的費用都完整且有效時結算；頁數上�
 
 ## 可重現的免費證據
 
-- Python `test_creation_context.py` 與 Go `creation_python_context_integration_test.go`：必要規則不足優先回問、混合修法不進入重寫、問題順序與單次診斷用量；Go 測試走真正 FastAPI／LangGraph 與本機模型替身，只證明傳輸及能力回應，不證明會話持久化或真模型品質。
-- Python `apps/llm/tests/test_creation.py`：多輪與工具 observation、需求更正、圖像只傳一次、strict schema、截斷、未知費用、關閉 LangSmith tracing、取消傳至模型 await。
+- Python `test_creation_context.py` 與 Go `creation_python_context_integration_test.go`：必要規則不足優先回問、混合修法不進入重寫、問題順序與單次診斷用量；Go 測試走真正 FastAPI 與本機模型替身，只證明傳輸及能力回應，不證明會話持久化或真模型品質。
+- Python `apps/llm/tests/test_creation.py`：多輪與工具 observation、需求更正、圖像只傳一次、strict schema、截斷、未知費用、取消傳至模型 await。
 - Go `creation_integration_test.go`：真實 PostgreSQL、正式 API／Worker composition root、HTTP 模型替身；驗證需求確認 → 草稿驗證 → 私人候選 → 保存同一版本，以及圖像不落地、命令重播、過期 revision、跨 Workspace、參考重新授權、取消與刪除競態、預算耗盡不再排程、重啟保留未知費用且不重播。
 - Web `creation.test.tsx`：三種素材的實際 API payload、會話恢復、確認動作、未知費用、409 保留輸入、網路重試沿用識別碼、曝光關閉不掛載。
 
 Go 資料庫測試只可指定 localhost 且名稱結尾為 `_test` 的可拋棄資料庫；測試會重建該資料庫的 public schema。不得指向開發中的正式資料庫。付費測試預設跳過，**免費替身只能證明控制流程與邊界，不能證明創作品質**。
 
-`creation_python_integration_test.go` 需設定絕對路徑 `SKILLHUB_CREATION_PYTHON`，指向已安裝 repo 依賴的 Python，配合上述可拋棄資料庫。它啟動真正的 FastAPI／LangGraph，僅 LiteLLM 相容模型端點使用本機替身；未設定 Python 路徑會明確跳過。它覆蓋錯誤草稿、Go finding、Python 修訂、相同內容複查與保存候選。
+`creation_python_integration_test.go` 需設定絕對路徑 `SKILLHUB_CREATION_PYTHON`，指向已安裝 repo 依賴的 Python，配合上述可拋棄資料庫。它啟動真正的 FastAPI，僅 LiteLLM 相容模型端點使用本機替身；未設定 Python 路徑會明確跳過。它覆蓋錯誤草稿、Go finding、Python 修訂、相同內容複查與保存候選。
 
 **跨程序傳輸不得省略空值**：Go 的 `GeneratedSkill` 若把空字串與空檔案陣列 `omitempty` 掉，Python 會拒絕下一輪請求；契約要求的欄位一律照送。
 

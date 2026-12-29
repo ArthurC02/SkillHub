@@ -20,4 +20,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM prometheuscommunity/postgres-exporter:v0.20.1@sha256:ac5ec343104fae0e2d84a27bb8d69b38430a11910c5382cad85d478d2bab713e
 
+USER root
+RUN ["/bin/busybox", "find", "/bin", "-samefile", "/bin/busybox", "-delete"]
+USER nobody
+
 COPY --from=builder /out/postgres_exporter /bin/postgres_exporter

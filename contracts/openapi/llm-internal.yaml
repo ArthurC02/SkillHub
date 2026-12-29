@@ -551,7 +551,7 @@ paths:
         (Iron Rule 4, evaluation-design §5).
 
         Same model tier and same gateway as /judge-run. Single-shot, like every
-        other endpoint here: no LangGraph, because "read the evaluation, write
+        other endpoint here: no workflow, because "read the evaluation, write
         the proposals" is one call (evaluation-design §2.3).
       requestBody:
         required: true
@@ -594,7 +594,7 @@ paths:
           required: true
           description: Ephemeral Go-issued budget-limited Virtual Key; never persisted or logged.
           schema: {type: string, minLength: 1}
-      summary: One bounded LangGraph creation step reconstructed from a Go snapshot
+      summary: One bounded creation step reconstructed from a Go snapshot
       description: |
         Returns the model's proposals or tool intentions as it made them. Go
         owns confirmation, refusals, draft assembly, budgets, persistence and
