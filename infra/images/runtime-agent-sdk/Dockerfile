@@ -1,33 +1,43 @@
-FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
-
 ARG CLAUDE_AGENT_SDK_VERSION=0.3.233
 
-ARG IMAGE_VERSION=2026.08-30
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS node
+
+ARG CLAUDE_AGENT_SDK_VERSION
+
+WORKDIR /opt/skillhub
+# Fails the build if package.json's pin disagrees with ARG
+# CLAUDE_AGENT_SDK_VERSION, rather than silently installing whichever npm ci
+# picks up.
+COPY package.json package-lock.json /opt/skillhub/
+RUN node -e "const v=require('./package.json').dependencies['@anthropic-ai/claude-agent-sdk']; \
+    if (v !== process.env.CLAUDE_AGENT_SDK_VERSION) { \
+      console.error('package.json pins '+v+' but ARG CLAUDE_AGENT_SDK_VERSION='+process.env.CLAUDE_AGENT_SDK_VERSION); \
+      process.exit(1); \
+    } console.log('package.json matches ARG CLAUDE_AGENT_SDK_VERSION:', v);"
+RUN npm ci --omit=dev --no-audit --no-fund
+
+FROM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+
+ARG CLAUDE_AGENT_SDK_VERSION
+
+ARG IMAGE_VERSION=2026.08-32
 
 # Non-root from the image on up: the provider also passes --user, but an image
 # whose only account is root is one bad flag away from running as root.
-RUN groupadd --gid 65532 sandbox \
-    && useradd --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin sandbox
+RUN addgroup -g 65532 sandbox \
+    && adduser -D -H -u 65532 -G sandbox -s /sbin/nologin sandbox
 
 # unzip is intentionally absent: run.mjs unpacks packages itself with node:zlib
 # so the same parser (and its path-traversal refusals) runs on every platform
 # this image's workload must also run on.
-RUN apt-get update \
-    # Upgrades only the named packages to pick up fixed CVEs without floating the
-    # pinned base digest or doing a drifting whole-image apt-get upgrade.
-    && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 perl-base apt libapt-pkg6.0 \
-       zlib1g login passwd libpam-modules libpam-modules-bin libpam-runtime libpam0g libc-bin libc6 \
-       bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
-    && apt-get install -y --no-install-recommends python3 python3-pip \
-    && rm -rf /var/lib/apt/lists/* \
-    # Skills invoke `python`, but Debian ships only the versioned `python3` name.
-    && ln -s /usr/bin/python3 /usr/local/bin/python
+RUN apk add --no-cache --upgrade 'busybox>=1.38.0-r13' 'busybox-binsh>=1.38.0-r13' 'ssl_client>=1.38.0-r13' 'sqlite-libs>=3.54.1-r1' \
+    && apk add --no-cache bash coreutils diffutils findutils gawk grep gzip sed tar tzdata libstdc++
 
 # The sandbox has no network, so dependencies must be baked in here, limited
 # to pure-Python wheels (no compiled extension, no system binary) since a
 # native parser is memory-unsafe surface isolation is meant to remove.
 COPY constraints.txt /tmp/constraints.txt
-RUN pip3 install --break-system-packages --no-cache-dir -c /tmp/constraints.txt \
+RUN pip3 install --no-cache-dir --only-binary=:all: -c /tmp/constraints.txt \
       pandas==3.0.5 \
       numpy==2.4.6 \
       openpyxl==3.1.5 \
@@ -45,27 +55,13 @@ RUN pip3 install --break-system-packages --no-cache-dir -c /tmp/constraints.txt 
       pytz==2026.3.post1 \
       phonenumbers==9.0.37 \
       python-stdnum==2.2 \
-    && apt-get purge -y python3-pip \
-    && apt-get autoremove -y \
-    && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/constraints.txt
+    && pip3 uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.14/ensurepip /root/.cache /tmp/constraints.txt
 
-WORKDIR /opt/skillhub
-# Fails the build if package.json's pin disagrees with ARG
-# CLAUDE_AGENT_SDK_VERSION, rather than silently installing whichever npm ci
-# picks up.
-COPY package.json package-lock.json /opt/skillhub/
-RUN node -e "const v=require('./package.json').dependencies['@anthropic-ai/claude-agent-sdk']; \
-    if (v !== process.env.CLAUDE_AGENT_SDK_VERSION) { \
-      console.error('package.json pins '+v+' but ARG CLAUDE_AGENT_SDK_VERSION='+process.env.CLAUDE_AGENT_SDK_VERSION); \
-      process.exit(1); \
-    } console.log('package.json matches ARG CLAUDE_AGENT_SDK_VERSION:', v);"
-RUN npm ci --omit=dev --no-audit --no-fund \
-    && npm cache clean --force \
-    # npm and corepack are build-time only and dropped afterward: a package
-    # manager inside a sandbox that runs untrusted code is a liability even
-    # when its own dependencies are clean.
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+# npm and corepack stay behind in the node stage: a package manager inside a
+# sandbox that runs untrusted code is a liability.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /opt/skillhub /opt/skillhub
 COPY run.mjs /opt/skillhub/run.mjs
 
 # Recorded so a Run's own report can state what it ran under without asking the

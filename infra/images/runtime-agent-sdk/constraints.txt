@@ -14,32 +14,13 @@
 # for: it asks for a *consistent dependency tree*, proven by diffing two
 # clean-cache builds (see UPGRADES.md 2026.08-7 -> 2026.08-8), not tamper
 # detection on top of it. Generating reliable hashes would also need a
-# `pip download` per package matched to this exact manylinux/cp311 target,
+# `pip download` per package matched to this exact musllinux/cp314 target,
 # which is more moving parts for a property this task does not require.
 #
-# HOW THIS FILE WAS GENERATED: `pip freeze` cannot run after this Dockerfile's
-# own build purges `python3-pip` (see the `apt-get purge -y python3-pip` step
-# below), so the resolve has to happen in a twin container that never purges
-# it -- same base digest, same apt packages, same `pip3 install` command this
-# Dockerfile runs, stopped one step earlier:
-#
-#   docker run --rm \
-#     node:22-bookworm-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436 \
-#     bash -c '
-#       apt-get update -qq
-#       apt-get install -y -qq --no-install-recommends python3 python3-pip
-#       pip3 install --break-system-packages --no-cache-dir -q \
-#         pandas==3.0.5 numpy==2.4.6 openpyxl==3.1.5 lxml==6.1.1 \
-#         python-dateutil==2.9.0.post0 python-docx==1.2.0 python-pptx==1.0.2 \
-#         pypdf==6.19.0 pdfplumber==0.11.10 pycountry==26.2.16 chardet==7.6.0 \
-#         defusedxml==0.7.1 ftfy==6.3.1 confusable-homoglyphs==3.3.1 \
-#         pytz==2026.3.post1 phonenumbers==9.0.37 python-stdnum==2.2
-#       pip3 freeze'
-#
-# Run 2026-09-05, Python 3.11.2 (the base image's system python3 -- this
-# image runs Python 3.11, not the devtools toolchain version; R-44 is the
-# separate ruling on whether that should change). Output pasted verbatim
-# below, alphabetical (pip freeze's own order).
+# HOW THIS FILE WAS GENERATED: `pip3 freeze` in a container of the
+# Dockerfile's own base (python:3.14-alpine, same digest), after its
+# `pip3 install` command and before the step that removes pip. The Python 3.14
+# musl resolve is identical to the earlier Python 3.11 glibc one.
 #
 # `pip3 install -c constraints.txt <direct pins>` (below) keeps every direct
 # version exactly as this Dockerfile already writes it; this file only adds a
