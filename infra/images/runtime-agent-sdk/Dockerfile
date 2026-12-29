@@ -1,8 +1,8 @@
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 ARG CLAUDE_AGENT_SDK_VERSION=0.3.233
 
-ARG IMAGE_VERSION=2026.08-29
+ARG IMAGE_VERSION=2026.08-30
 
 # Non-root from the image on up: the provider also passes --user, but an image
 # whose only account is root is one bad flag away from running as root.
@@ -13,9 +13,11 @@ RUN groupadd --gid 65532 sandbox \
 # so the same parser (and its path-traversal refusals) runs on every platform
 # this image's workload must also run on.
 RUN apt-get update \
-    # Upgrades this one package to pick up a fixed CVE without floating the
+    # Upgrades only the named packages to pick up fixed CVEs without floating the
     # pinned base digest or doing a drifting whole-image apt-get upgrade.
     && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 perl-base apt libapt-pkg6.0 \
+       zlib1g login passwd libpam-modules libpam-modules-bin libpam-runtime libpam0g libc-bin libc6 \
+       bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
     && apt-get install -y --no-install-recommends python3 python3-pip \
     && rm -rf /var/lib/apt/lists/* \
     # Skills invoke `python`, but Debian ships only the versioned `python3` name.
@@ -33,7 +35,7 @@ RUN pip3 install --break-system-packages --no-cache-dir -c /tmp/constraints.txt 
       python-dateutil==2.9.0.post0 \
       python-docx==1.2.0 \
       python-pptx==1.0.2 \
-      pypdf==6.21.4 \
+      pypdf==7.2.0 \
       pdfplumber==0.11.10 \
       pycountry==26.2.16 \
       chardet==7.6.0 \

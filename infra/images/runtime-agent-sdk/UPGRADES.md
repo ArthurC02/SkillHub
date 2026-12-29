@@ -101,3 +101,34 @@
 ### 預設映像從 `-27` 移到 `-29`
 
 四項在 `-29` 的 digest 上跑過之後移動：`apps/sandbox/cmd/sandboxd/main.go` 的 `SKILLHUB_SANDBOX_IMAGE` 預設、`ci.yml` 的 `RUNTIME_IMAGE_FOR_PROBE`（與它 `docker tag` 成的本地 tag）、`p02_docker_test.go` 的常數，以及 `automation.md` 的實跑範例。
+
+## `2026.08-29` → `2026.08-30`（2026-12-29）— **安全性修補；四項以替身供應商量測，沒有呼叫付費模型**
+
+| 欄位 | 值 |
+| --- | --- |
+| 變更 | `ARG IMAGE_VERSION`、基底 digest、Debian 具名升級、兩份鎖檔 |
+| lockfile | `cross-spawn` 7.0.6 → 7.1.2、`hono` 4.13.18 → 4.13.28（安全修補） |
+| 基底 digest | `sha256:e9f565d3…` → `sha256:c88745c2…`（Node 22.23.5 → 22.24.0） |
+| Python 套件 | `pypdf` 6.21.4 → 7.2.0（GHSA-vxwm-8m4v-3m2w，High；6.x 沒有修補版） |
+| Debian 套件 | 具名升級 zlib、login／passwd、pam、glibc、util-linux 同族，取得上游已修補的 High |
+| `run.mjs`、SDK 版本 | **未變** |
+| 預設映像 | 仍是 `-29`；同一套量測在發佈的 digest 上通過後才移動 |
+
+**對 Skill 的影響**：`pypdf` 7 拒絕在 `PdfReader` 讀出的頁面上直接 `merge_page`（常見的浮水印寫法），丟出 `DeprecationError` 並在訊息裡說明改法：先把頁面交給 `PdfWriter`，或用 `PdfWriter(clone_from=…)`。`-29` 接受舊寫法。
+
+### 掃描
+
+`grype` v0.121.0，漏洞資料庫 2026-12-28 建置、`valid`，`--only-fixed --fail-on high`：No vulnerabilities found，exit 0。
+
+### 四項測項：本機建置的映像，`-29` 同一套當對照
+
+負責人裁定不付費。模型供應商換成一支固定回應的替身，其餘都是真的：LiteLLM（`infra/images/gateway` 釘的 digest、`infra/compose/litellm-config.yaml` 原檔）、每次 Run 一把 Virtual Key、映像裡的 Agent SDK 與 `run.mjs`、唯讀 rootfs 與 tmpfs。整組跑在沒有對外連線的 Docker 網路。
+
+| 項次 | `-29` | `-30` | 判定依據 |
+| --- | --- | --- | --- |
+| 1 Skill 載入條件 | ✅ | ✅ | 替身只在請求裡看到 Skill 的描述時才呼叫它：單一 Skill 與 Plugin 內的 Skill 都有 `skill_activation`，腳本產物寫出；沒裝 Skill 時不呼叫。`ask_person` 與 MCP 替身工具都送達 |
+| 2 閘道相容與撤銷後 401 | ✅ | ✅ | 每次 Run 的呼叫都在自己的 Virtual Key 下；`/v1/models` 200，刪除後同一把 401 |
+| 3 Prompt caching 計費欄位與對帳 | ✅ | ✅ | `cache_read_input_tokens` 等於 `LiteLLM_SpendLogs` 的 `cached_tokens` 加總；`cost_usd` 等於各筆 spend 加總 |
+| 4 `usage` 事件的發出條件 | ✅ | ✅ | 正常結束 `token_source=result`；撞 token 上限以 exit 9 結束、`token_budget_exceeded`，仍發出一筆 `accumulated` |
+
+**沒有證明的**：真的模型會不會選用 Skill，以及供應商現在實際回傳的欄位形狀。`sandboxd` 與平台的派送路徑也不在這次量測裡。
