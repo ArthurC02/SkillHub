@@ -365,39 +365,20 @@ Package settings／Manage versions** → 依上表的 tag 找到該 version → 
 `DELETE /user/packages/container/skillhub-runtime-agent-sdk/versions/{version_id}`
 （version id 先以 `GET …/versions` 查，該端點要 `read:packages`）。
 
-## 豁免清單（無上游修復；`first_exempted_at` **2026-08-16**，複審日 **2026-11-14**）
+## 豁免清單（無上游修復；`first_exempted_at` **2026-12-29**，複審日 **2027-03-29**）
 
 複審日 ＝ `first_exempted_at` ＋ 90 天（見[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全) I-06）。**重掃不會推遲它**——重掃更新的是
 掃描結論，`first_exempted_at` 跟著 CVE 走，只在該 CVE 首次進入本清單時寫一次。
 
 節點只認機器可讀的 [`vulnerability-exemptions.json`](../deploy/sandbox/vulnerability-exemptions.json)：批准或續列時兩份一起改；沒有列進去或滿 90 天的，節點拒絕新 Run。
 
-以下全部標記 `won't fix` 或上游尚無修復版本，皆為 Debian bookworm base 套件。已確認
-升 digest 無效（`node:22-bookworm-slim` 已是最新），`perl-base` 是 dpkg 依賴不可移除。
+| 套件 | 版本 | High |
+| --- | --- | --- |
+| `sqlite-libs` | 3.54.1-r1 | CVE-2026-154739、CVE-2026-154740 |
 
-| 套件 | 版本 | Critical | High |
-| --- | --- | --- | --- |
-| `libc-bin`／`libc6` | 2.36-9+deb12u14 | CVE-2026-5450 | CVE-2026-5928、CVE-2026-5435 |
-| `perl-base` | 5.36.0-7+deb12u3 | CVE-2026-8376、CVE-2026-13221、CVE-2026-42496、CVE-2026-12087、CVE-2026-57433 | CVE-2026-9538、CVE-2026-42497、CVE-2026-48959、CVE-2026-48962、CVE-2026-7017、CVE-2026-57432 |
-| `libtasn1-6` | 4.19.0-2+deb12u1 | — | CVE-2025-13151 |
-| `libtinfo6`／`ncurses-base`／`ncurses-bin`／`libncursesw6` | 6.4-4 | — | CVE-2025-69720 |
-| `gzip` | 1.12-1 | — | CVE-2026-41992 |
-| `libacl1` | 2.3.1-3 | — | CVE-2026-54369、CVE-2026-54370 |
-| **`python3.11`／`python3.11-minimal`／`libpython3.11-minimal`／`libpython3.11-stdlib`** | 3.11.2-6+deb12u8 | — | CVE-2025-69534、CVE-2026-3644、CVE-2026-7210、CVE-2026-9669、CVE-2026-11972、CVE-2026-15308 |
-| **`libexpat1`** | 2.5.0-1+deb12u2 | — | CVE-2025-59375、CVE-2026-25210、CVE-2026-41080、CVE-2026-45186 |
-| **`libsqlite3-0`** | 3.40.1-2+deb12u2 | CVE-2025-7458 | CVE-2026-11822、CVE-2026-11824 |
-
-> 升版不改 `first_exempted_at` 與複審日：重掃不推遲複審日。
-
-`libexpat1`／`libsqlite3-0` 會解析工作負載讀進來的資料，攻擊面比其他列大；這是接受的風險，複審日到期時一併重看。
-
-豁免理由：無可用修復，且緩解層與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的基線重疊（非 root、`CapDrop=ALL`、
+豁免理由：SQLite 到 3.55.0 都沒有修補版，Python 的 `sqlite3` 模組需要它。兩者都要先在沙箱裡執行 SQL 或開啟惡意資料庫檔，且緩解層與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)的基線重疊（非 root、`CapDrop=ALL`、
 `no-new-privileges`、唯讀 rootfs、無主機掛載、`--network none`、gVisor）。**這是「無法
 處理」不是「不必處理」**——複審日到期須重掃，屆時已有修復者依 I-06 轉為阻擋。
-
-未採用的處置：改用 `node:22-trixie-slim`（Debian 13）可望清掉多數 bookworm 項目，但
-換 base 發行版需要重跑 Runtime 相容性測試（SEC-009），不在本項範圍，留給負責人與
-digest 更新一併評估。
 
 ## 本機重跑
 
