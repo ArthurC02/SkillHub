@@ -20,7 +20,7 @@ FROM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a9
 
 ARG CLAUDE_AGENT_SDK_VERSION
 
-ARG IMAGE_VERSION=2026.08-31
+ARG IMAGE_VERSION=2026.08-32
 
 # Non-root from the image on up: the provider also passes --user, but an image
 # whose only account is root is one bad flag away from running as root.
