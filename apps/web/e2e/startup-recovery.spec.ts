@@ -20,12 +20,12 @@ for (const resource of ["entry", "dependency"] as const) {
       expect(entry).not.toBeNull();
       const script = await page.request.get(entry![1]);
       expect(script.status()).toBe(200);
-      const dependency = (await script.text()).match(/\bfrom["']([^"']+\.js)["']/);
-      expect(dependency).not.toBeNull();
-      const asset =
-        resource === "entry"
-          ? entry![1]
-          : new URL(dependency![1], new URL(entry![1], response.url())).pathname;
+      const injectedDependency = "/assets/startup-dependency.js";
+      const entryBody =
+        resource === "dependency"
+          ? `import "${injectedDependency}";\n${await script.text()}`
+          : await script.text();
+      const asset = resource === "entry" ? entry![1] : injectedDependency;
       const blocked: string[] = [];
       const writes: string[] = [];
       page.on("request", (request) => {
@@ -37,6 +37,11 @@ for (const resource of ["entry", "dependency"] as const) {
           blocked.push(asset);
           return route.abort("connectionrefused");
         }
+        const requested = new URL(route.request().url()).pathname;
+        if (requested === entry![1])
+          return route.fulfill({ contentType: "text/javascript", body: entryBody });
+        if (requested === injectedDependency)
+          return route.fulfill({ contentType: "text/javascript", body: "" });
         return route.fallback();
       });
       await page.goto(path);

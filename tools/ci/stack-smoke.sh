@@ -8,12 +8,12 @@ set -euo pipefail
 : "${WEB_IMAGE:?WEB_IMAGE must name the built web image}"
 : "${LLM_IMAGE:?LLM_IMAGE must name the built llm image}"
 
-PG_IMAGE="docker.io/pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47"
+PG_IMAGE="docker.io/pgvector/pgvector:pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d"
 S3_IMAGE="${SEAWEEDFS_IMAGE:?SEAWEEDFS_IMAGE must name the built object-store image}"
 # Runs every check from inside the docker network rather than through a
 # published host port, which also exercises the DNS name nginx.conf dials.
 CURL_IMAGE="docker.io/curlimages/curl@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69"
-PLAYWRIGHT_IMAGE="mcr.microsoft.com/playwright:v1.64.1-noble"
+PLAYWRIGHT_IMAGE="mcr.microsoft.com/playwright:v1.66.1-noble"
 
 NET="skillhub-smoke"
 PW_VOLUME="skillhub-smoke-playwright"
@@ -119,7 +119,7 @@ done
 {
 	docker pull -q "$PLAYWRIGHT_IMAGE" >/dev/null 2>&1 || true
 	docker run --rm -v "$PW_VOLUME:/pw" -w /pw "$PLAYWRIGHT_IMAGE" \
-		npm i --no-save --silent --no-audit --no-fund playwright@1.64.1
+		npm i --no-save --silent --no-audit --no-fund playwright@1.66.1
 } >"$pwlog" 2>&1 &
 pw_pid=$!
 

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 from openai import APIConnectionError
 
 
@@ -47,4 +48,6 @@ def fake_chat_client(
 
 
 def failing_chat_client(*_args):
-    return _raw_chat(AsyncMock(side_effect=APIConnectionError(request=None)))
+    return _raw_chat(
+        AsyncMock(side_effect=APIConnectionError(request=httpx.Request("POST", "http://gateway")))
+    )

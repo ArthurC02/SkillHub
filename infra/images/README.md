@@ -408,13 +408,13 @@ digest 更新一併評估。
 docker build -t skillhub/runtime-agent-sdk:scan infra/images/runtime-agent-sdk
 
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/scan:/scan" \
-  anchore/syft:v1.55.0 skillhub/runtime-agent-sdk:scan -o spdx-json=/scan/sbom.spdx.json
+  anchore/syft:v1.58.0 skillhub/runtime-agent-sdk:scan -o spdx-json=/scan/sbom.spdx.json
 
 # 完整報告
-docker run --rm -v "$PWD/scan:/scan" anchore/grype:v0.121.0 sbom:/scan/sbom.spdx.json -o table
+docker run --rm -v "$PWD/scan:/scan" anchore/grype:v0.124.0 sbom:/scan/sbom.spdx.json -o table
 
 # CI 的閘門（exit != 0 即不得發佈）
-docker run --rm -v "$PWD/scan:/scan" anchore/grype:v0.121.0 sbom:/scan/sbom.spdx.json \
+docker run --rm -v "$PWD/scan:/scan" anchore/grype:v0.124.0 sbom:/scan/sbom.spdx.json \
   --only-fixed --fail-on high -o table
 ```
 
@@ -466,7 +466,7 @@ CI 的 `images` job 每次建置三個應用程式服務（`apps/platform`、`ap
 
 | 映像 | 來源 | 內容 | 執行 |
 | --- | --- | --- | --- |
-| [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.5-bookworm`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian12:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
+| [`platform/`](platform/) | `apps/platform`（單一 Go module） | build stage 用 `golang:1.27.5-trixie`（與 `devtools/Dockerfile` 同一 digest）靜態編譯 `api`／`worker`／`maintenance`／`reindex` 四個指令；runtime stage 是 `gcr.io/distroless/static-debian13:nonroot`（無 shell、無套件管理器——這是鐵律 1 要保護的控制平面，能少一樣東西可用就少一樣），另外把 `contracts/packaging/profiles` 複製進去供 `PACKAGING_PROFILES_DIR` 使用 | 無 `ENTRYPOINT`，靠 distroless 內建的 `PATH` 解析：`CMD ["api"]` 是預設，`docker run <image> worker\|maintenance\|reindex ...` 換另外三個 |
 | [`llm/`](llm/) | `apps/llm`（FastAPI＋uv，build context 是 `apps/llm` 本身，不是 repo root——`packages/api-stub-py` 那個本機路徑依賴只在 `dev` dependency group，`--no-dev` sync 用不到） | build stage 從與 Python codegen 相同的釘選映像複製 `uv`，版本由工具鏈檢查與 `tools/toolchain.yaml` 對帳，`uv sync --frozen --no-dev --no-editable` 到 `/opt/venv`——**`--no-editable` 是必要的**：預設的 editable 安裝是一個指回 build stage `/src/src` 的 `.pth` 檔，runtime stage 只複製 `/opt/venv` 的話 `import skillhub_llm` 會找不到套件（本批實測撞過這個）。runtime stage 是 `python:3.14-alpine`，移除服務用不到的 SQLite | `uvicorn skillhub_llm.app:app --host 0.0.0.0 --port 8000`，match `contracts/openapi/llm-internal.yaml` 的 `servers[0]`；`/healthz` 不需要 `LLM_SERVICE_TOKEN`，掛了 `HEALTHCHECK` |
 | [`web/`](web/) | `apps/web` ＋ `packages/api-client-ts`（build context 是 repo root，因為 `apps/web` 的 `file:../../packages/api-client-ts` 依賴需要兩棵樹都在） | build stage 依序 `npm ci`＋`npm run build`（先 client 套件再 web，與 `Taskfile.yml` 的 `build:web`／`build:api-client` 一致；`npm run build` 本身會跑 `check-bundle-origins.mjs`，建置失敗代表 bundle 裡出現了預期外的絕對網址）；runtime stage 是 `nginx:1.31-alpine-slim`，只放編譯好的 `dist/` 與 [`nginx.conf`](web/nginx.conf) | 見下一節 |
 
@@ -479,6 +479,13 @@ CI 的 `images` job 每次建置三個應用程式服務（`apps/platform`、`ap
 ### PostgreSQL
 
 開發 Compose 與搜尋閘道協定驗證都建置 [`postgres/`](postgres/)，沿用正式服務已採用的系統套件及執行檔修補。開發 Compose 仍只啟動既有核心服務，保留資料卷與連線設定；首次啟動需要建置映像。搜尋驗證使用專屬標籤與不可變 image ID，結束只回收本次建立的標籤。CI 原版資料庫 fixture 的 tag／digest 以同一 Dockerfile 的上游基底為準，與真正執行的自建映像分別紀錄；不以 fixture 的版本取代自建映像掃描。
+
+**基底換 Debian 大版本後，既有資料庫要重建索引一次**：作業系統的文字排序規則跟著換版，PostgreSQL 會在連線時警告 collation version 不符，舊索引的順序可能與新規則不同。每個資料庫各執行一次；新建的資料庫不需要。
+
+```sql
+REINDEX DATABASE skillhub;
+ALTER DATABASE skillhub REFRESH COLLATION VERSION;
+```
 
 ### SeaweedFS
 
@@ -508,7 +515,7 @@ Go 測試在經完整性驗證的獨立副本執行，採用官方 `weed` 套件
 
 [`prometheus/`](prometheus/) 核對產品版本與 Go 模組版本指向的同一來源 commit、模組 checksum 及同一官方 release 的 UI archive；以現行 Go 和修補後的網路套件重建服務與 `promtool`，保留上游非 root 身分、資料目錄與預設設定，移除 shell 工具（BusyBox）。使用上游腳本產生內嵌 UI；測試後移除模組快取中的生成物並重新驗證，不覆寫掃描元件版本。
 
-建置執行發行模組內的全部 Go 測試，以結構化結果回報通過、略過、無測試套件及原始 exit code，失敗時拒絕建置；完整事件保留在 builder stage。測試命令清除建置器注入的 OTEL traces endpoint，讓 tracing 案例只受自己的顯式端點設定控制；SDK 與 TLS 驗證仍執行，出貨環境不受影響。未包含發行模組以外的子模組與 JavaScript 測試，上游選擇性或自行略過的案例不算通過。CI 以隔離資料卷驗證上游映像寫入的資料可由重建版讀取，另檢查新指標、錯誤查詢、規則通知、相同 UI 資產及 remote-read 長度邊界。這些不代替正式通知、長期資料升級與節點部署驗收。
+建置執行發行模組內的全部 Go 測試，以結構化結果回報通過、略過、無測試套件及原始 exit code，失敗時拒絕建置；完整事件保留在 builder stage。`prepare-tests.py` 只改測試副本：兩個通知測試等最後一批警報送達才關閉伺服器，否則下一個測試重用同一個埠時會收到殘留的警報。測試命令清除建置器注入的 OTEL traces endpoint，讓 tracing 案例只受自己的顯式端點設定控制；SDK 與 TLS 驗證仍執行，出貨環境不受影響。未包含發行模組以外的子模組與 JavaScript 測試，上游選擇性或自行略過的案例不算通過。CI 以隔離資料卷驗證上游映像寫入的資料可由重建版讀取，另檢查新指標、錯誤查詢、規則通知、相同 UI 資產及 remote-read 長度邊界。這些不代替正式通知、長期資料升級與節點部署驗收。
 
 正式環境使用同一 release 的自建映像與 digest，未發佈就拒絕 render 或啟動；開發環境的 observability profile 直接建置相同 Dockerfile。部署設定以相同映像的 `promtool` 驗證，每次 Image Scan 阻擋可修 Critical／High。
 

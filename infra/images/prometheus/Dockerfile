@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS builder
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 
 ENV GOWORK=off
 
@@ -10,7 +10,7 @@ ARG PROMETHEUS_COMMIT=e2e28adeee2c5883d000fc82aca6008cfbf7e96d
 ARG PROMETHEUS_SUM=h1:f1GRFerhTMKQma+awCoC9T820ecWeGSdF+xAlMHzZzM=
 ARG PROMETHEUS_UI_SHA=000a45231f6dd22a5703218aad3ee11da125c8a44d1824a27670416c07531001
 WORKDIR /build
-COPY summarize-tests.py /tmp/summarize-tests.py
+COPY summarize-tests.py prepare-tests.py /tmp/
 RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     python3 /tmp/summarize-tests.py --self-test \
     && go mod init skillhub.internal/prometheus-build \
@@ -37,6 +37,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
         -o /out/promtool github.com/prometheus/prometheus/cmd/promtool \
     && cp -a "$source_dir" /tmp/prometheus-tests \
     && chmod -R u+w /tmp/prometheus-tests \
+    && python3 /tmp/prepare-tests.py /tmp/prometheus-tests \
     && (cd /tmp/prometheus-tests \
         && go get golang.org/x/net@v0.64.0 \
         && { status=0; env -u OTEL_EXPORTER_OTLP_TRACES_ENDPOINT go test -mod=mod -tags=netgo,builtinassets -json -count=1 -p 2 ./... >/tmp/test-results.jsonl 2>/tmp/test-stderr.log || status=$?; \
