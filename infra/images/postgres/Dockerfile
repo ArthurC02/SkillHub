@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS wal-g
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS wal-g
 
 ARG WALG_COMMIT=3e493188db28335fb93a45bd680c6ff8fc3028c1
 WORKDIR /src
@@ -21,13 +21,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/gosu .
 
-FROM pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47
+FROM pgvector/pgvector:pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 openssl libssl3 \
-        perl-base perl libperl5.36 perl-modules-5.36 libsasl2-2 libsasl2-modules-db apt libapt-pkg6.0 \
-        zlib1g zstd libzstd1 login passwd libpam-modules libpam-modules-bin libpam-runtime libpam0g \
-        libc-bin libc-l10n libc6 locales bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
+    && apt-get install -y --no-install-recommends --only-upgrade libc-bin libc-l10n libc6 locales login.defs passwd \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=wal-g /out/wal-g /out/gosu /usr/local/bin/

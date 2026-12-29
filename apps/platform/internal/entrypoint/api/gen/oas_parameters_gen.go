@@ -4,6 +4,7 @@ package publicapi
 
 import (
 	"github.com/google/uuid"
+	ht "github.com/ogen-go/ogen/http"
 )
 
 // AcquirePublicationParams is parameters of acquirePublication operation.
@@ -204,6 +205,8 @@ type DiffSkillVersionsParams struct {
 // DownloadArtifactContentParams is parameters of downloadArtifactContent operation.
 type DownloadArtifactContentParams struct {
 	ArtifactId uuid.UUID
+	// Auto-generated parameter for the Accept header.
+	Accept ht.AcceptHeader
 }
 
 // EndProviderMaintenanceParams is parameters of endProviderMaintenance operation.

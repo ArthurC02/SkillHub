@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS builder
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 
 ARG CADDY_VERSION=2.11.9
 ARG CADDY_COMMIT=0d98caea58f794f88e709b1bef2880996a471bca
@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod init skillhub.internal/caddy-build \
     && go get github.com/caddyserver/caddy/v2/cmd/caddy@v$CADDY_VERSION \
         golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
-        github.com/go-chi/chi/v5@v5.5.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 \
+        github.com/go-chi/chi/v5@v5.5.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0 \
     && go mod download -json github.com/caddyserver/caddy/v2@v$CADDY_VERSION > /tmp/source.json \
     && grep -Fq '"Hash": "'"$CADDY_COMMIT"'"' /tmp/source.json \
     && grep -Fq '"Sum": "'"$CADDY_SUM"'"' /tmp/source.json \
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && cp /tmp/reverseproxy_test.go "$test_path" \
     && (cd /tmp/caddy-tests \
         && go get golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
-        github.com/go-chi/chi/v5@v5.5.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 \
+        github.com/go-chi/chi/v5@v5.5.0 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0 go.opentelemetry.io/otel/sdk/log@v1.47.0 \
         && go test -mod=mod -v -count=1 -p 2 ./...) \
     && go mod verify \
     && cp "$source_dir/cmd/caddy/main.go" /build/main.go \
