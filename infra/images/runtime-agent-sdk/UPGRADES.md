@@ -25,6 +25,34 @@
 
 ---
 
+## `2026.08-30` → `2026.08-31`（2026-12-29）— **基底由 Debian 12 換成 Alpine 3.25；四項以替身供應商量測；預設映像仍是 `-30`**
+
+| 欄位 | 值 |
+| --- | --- |
+| 變更 | 基底發行版、Python 版本、`ARG IMAGE_VERSION` |
+| 基底 | `node:22-bookworm-slim` → `python:3.13-alpine`（3.25.1），Node 執行檔取自 `node:22-alpine` |
+| Python | 3.11.2 → 3.13.18；29 個套件的版本**完全相同** |
+| Node、SDK 版本、`run.mjs` | **未變**（22.24.0、0.3.233）；SDK 的原生執行檔改用 musl 版 |
+| 系統工具 | bash 與 GNU coreutils／diffutils／findutils／gawk／grep／gzip／sed／tar 照舊；**少了 `perl` 與 util-linux 全套** |
+
+**對 Skill 的影響**：呼叫 `perl` 的腳本會找不到指令；目錄裡的 Skill 沒有宣告它。自帶 glibc 原生執行檔的 Skill 不能執行。
+
+### 掃描
+
+同一份 `grype` 資料庫，不分有沒有修補版：Critical／High 由 45 個（Critical 4、High 41）降到 2 個。剩下的 CVE-2026-154739 與 CVE-2026-154740 都在 `sqlite-libs`，SQLite 到 3.55.0 都沒有修補版；要利用它得先能在沙箱裡執行 SQL，也就是已經能執行任意程式。
+
+Alpine 的公告不像 Debian 那樣列出「不修」的項目，所以少掉的數字有一部分是揭露方式不同，不全是程式變安全。
+
+### 四項測項：本機建置的映像，`-30` 同一套當對照
+
+做法與 `-30` 那一節相同，七種情境新舊各跑一次，14 個全過：Skill 載入、閘道與撤銷後 401、快取計費欄位與對帳、`usage` 事件的發出條件。
+
+### gVisor
+
+巢狀開發機、`infra/nodes/gvisor-baseline.txt` 釘的版本、`systrap`、無網路：新舊兩版的 Python 資料套件、由 Python 呼叫的 bash 與 coreutils、Node、SDK 原生執行檔都正常。這只是相容性檢查，**不是** `SEC-009` 的真實節點證據。
+
+---
+
 ## `2026.08-29` → `2026.08-30`（2026-12-29）— **安全性修補；四項以替身供應商量測，沒有呼叫付費模型；預設映像移到 `-30`**
 
 | 欄位 | 值 |
