@@ -48,5 +48,9 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
 
 FROM prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
 
+USER root
+RUN ["/bin/busybox", "find", "/bin", "-samefile", "/bin/busybox", "-delete"]
+USER nobody
+
 COPY --from=builder /out/prometheus /bin/prometheus
 COPY --from=builder /out/promtool /bin/promtool

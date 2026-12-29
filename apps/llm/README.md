@@ -14,10 +14,10 @@ task dev:llm
 `tools/cleanmode/with-service-key.mjs` 提供 `LLM_SERVICE_TOKEN`。直接執行
 `uvicorn` 不會建立這個服務對服務驗證，僅適用於明確測試應用程式本身的情境。
 
-互動式 Skill 創作已依[互動創作](../../docs/adr/README.md#互動創作)
-接上 LangGraph。`POST /v1/creation/step` 從 Go 快照重建單次工作，回傳澄清、
+互動式 Skill 創作依[互動創作](../../docs/adr/README.md#互動創作)：
+`POST /v1/creation/step` 從 Go 快照重建單次工作，回傳澄清、
 確認、草稿或有界工具意圖；工具執行、持久化、成本與重試政策由 Go 決定。
-服務不保存跨工作 checkpoint，LangSmith tracing 在此路徑強制關閉。
+服務不保存跨工作 checkpoint。
 
 呼叫需要既有服務 Bearer token 及 Go Worker 簽發的 `X-Creation-Gateway-Key`。
 沒有短效 key 不回退共用金鑰。一般步驟呼叫一次模型；試跑未達條件的 review

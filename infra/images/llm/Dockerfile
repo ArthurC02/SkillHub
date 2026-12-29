@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 FROM ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff AS uv
-FROM python:3.14.11-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85 AS build
+FROM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193 AS build
 
 ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv
@@ -20,16 +20,15 @@ COPY README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
-FROM python:3.14.11-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85 AS runtime
+FROM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193 AS runtime
 
-RUN apt-get update \
-    # Upgrades this one package to pick up a fixed CVE without floating the
-    # pinned base digest or doing a drifting whole-image apt-get upgrade.
-    && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 openssl libssl3 perl-base apt libapt-pkg6.0 \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache --upgrade 'busybox>=1.38.0-r13' 'busybox-binsh>=1.38.0-r13' 'ssl_client>=1.38.0-r13' \
+        $(apk info -qR .python-rundeps | grep -v sqlite) \
+    && apk del --no-cache .python-rundeps \
+    && rm /usr/local/lib/python3.14/lib-dynload/_sqlite3.*.so
 
-RUN groupadd --gid 65532 skillhub \
-    && useradd --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin skillhub
+RUN addgroup -g 65532 skillhub \
+    && adduser -D -H -u 65532 -G skillhub -s /sbin/nologin skillhub
 
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app

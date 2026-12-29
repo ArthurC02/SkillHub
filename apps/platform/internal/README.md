@@ -103,4 +103,4 @@ unit 的 root 建構所需服務。詳見 [Platform Bounded Context 與 Context 
 
 ## 互動創作的後續能力
 
-[互動創作](../../../docs/adr/README.md#互動創作) 由 Python LangGraph 編排創作，Go 持有會話、授權、成本、版本與 Run 的事實。尚未實作的新能力必須先定義契約，新增套件須先登記 owner（Bounded Context 進 [Domain Memory](../../../docs/domain-memory/)，技術套件進 [`architecture-identity.yaml`](../architecture-identity.yaml)）。[GEN-007～012](../../../docs/plans/02-specifications-and-acceptance-criteria.md) 是允收來源。
+[互動創作](../../../docs/adr/README.md#互動創作) 由 Python 執行創作步驟，Go 持有會話、授權、成本、版本與 Run 的事實。尚未實作的新能力必須先定義契約，新增套件須先登記 owner（Bounded Context 進 [Domain Memory](../../../docs/domain-memory/)，技術套件進 [`architecture-identity.yaml`](../architecture-identity.yaml)）。[GEN-007～012](../../../docs/plans/02-specifications-and-acceptance-criteria.md) 是允收來源。
