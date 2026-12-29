@@ -29,10 +29,11 @@
 
 | 欄位 | 值 |
 | --- | --- |
-| 變更 | 基底發行版、Python 版本、`ARG IMAGE_VERSION` |
-| 基底 | `node:22-bookworm-slim` → `python:3.13-alpine`（3.25.1），Node 執行檔取自 `node:22-alpine` |
-| Python | 3.11.2 → 3.13.18；29 個套件的版本**完全相同** |
-| Node、SDK 版本、`run.mjs` | **未變**（22.24.0、0.3.233）；SDK 的原生執行檔改用 musl 版 |
+| 變更 | 基底發行版、Python 與 Node 版本、`ARG IMAGE_VERSION` |
+| 基底 | `node:22-bookworm-slim` → `python:3.14-alpine`（Alpine 3.25.1），Node 執行檔取自 `node:24-alpine` |
+| Python | 3.11.2 → 3.14.11（完整支援到 2027-10，安全更新到 2030-10）；29 個套件的版本**完全相同** |
+| Node | 22.24.0 → 24.24.0（22 在 2027-04 終止支援，24 到 2028-04） |
+| SDK 版本、`run.mjs` | **未變**（0.3.233）；SDK 的原生執行檔改用 musl 版 |
 | 系統工具 | bash 與 GNU coreutils／diffutils／findutils／gawk／grep／gzip／sed／tar 照舊；**少了 `perl` 與 util-linux 全套** |
 
 **對 Skill 的影響**：呼叫 `perl` 的腳本會找不到指令；目錄裡的 Skill 沒有宣告它。自帶 glibc 原生執行檔的 Skill 不能執行。
@@ -45,7 +46,7 @@ Alpine 的公告不像 Debian 那樣列出「不修」的項目，所以少掉�
 
 ### 四項測項：本機建置的映像，`-30` 同一套當對照
 
-做法與 `-30` 那一節相同，七種情境新舊各跑一次，14 個全過：Skill 載入、閘道與撤銷後 401、快取計費欄位與對帳、`usage` 事件的發出條件。
+做法與 `-30` 那一節相同，七種情境新舊各跑一次：Skill 載入、閘道與撤銷後 401、快取計費欄位、`usage` 事件的發出條件都符合。成本對帳在 `-30` 與 `-31` 都偶爾少算：閘道最後一筆花費還沒入帳時，工作負載已經讀了總額；重跑即相符，與換映像無關。
 
 ### gVisor
 

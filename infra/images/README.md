@@ -12,7 +12,7 @@
 ## Runtime Image 審核流水線（SBX-002）
 
 本目錄放 Sandbox 執行用的 Runtime Image。目前只有一個：
-[`runtime-agent-sdk/`](runtime-agent-sdk/)（Node.js 22 LTS ＋ pinned
+[`runtime-agent-sdk/`](runtime-agent-sdk/)（Node.js 24 LTS ＋ pinned
 `@anthropic-ai/claude-agent-sdk` ＋ python3 與目錄宣告的 Python 依賴），由
 `apps/sandbox` 的 DockerProvider 以 `SKILLHUB_SANDBOX_IMAGE` 引用。
 
@@ -22,7 +22,7 @@ Runtime Image 版本的唯一來源是 [`runtime-agent-sdk/Dockerfile`](runtime-
 
 | 內容 | 為什麼在裡面 |
 | --- | --- |
-| `python:3.13-alpine` 加上 `node:22-alpine` 的 Node 執行檔（皆 digest pin） | PDM-003 與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)選定的 Agent SDK 執行環境 |
+| `python:3.14-alpine` 加上 `node:24-alpine` 的 Node 執行檔（皆 digest pin） | PDM-003 與[Sandbox 隔離與執行安全](../../docs/adr/README.md#sandbox-隔離與執行安全)選定的 Agent SDK 執行環境 |
 | `@anthropic-ai/claude-agent-sdk`（版本 pin） | 工作負載本體；版本即 `runtime_version`（I-05） |
 | `unzip` ——**不在裡面** | `run.mjs` 的 `provisionPackage` 解析 ZIP，並拒絕絕對路徑、`..` 路徑段與非普通檔。映像只安裝 Runtime 真正需要的系統套件；逐條規則以 [`runtime-agent-sdk/Dockerfile`](runtime-agent-sdk/Dockerfile) 與 `provisionPackage` 實作為準 |
 | **`python3` ＋ 下表 17 個套件** | 見下節 |
@@ -262,9 +262,9 @@ Critical／High 沒有豁免路徑**——一個跑不受信任程式碼的沙�
 `FROM` 同時帶 tag 與 digest：tag 給人讀，digest 才是真正解析的東西。
 
 ```bash
-docker pull python:3.13-alpine
-docker inspect --format '{{index .RepoDigests 0}}' python:3.13-alpine
-# 另一個 stage 的 node:22-alpine 同樣做法
+docker pull python:3.14-alpine
+docker inspect --format '{{index .RepoDigests 0}}' python:3.14-alpine
+# 另一個 stage 的 node:24-alpine 同樣做法
 ```
 
 把印出的 `sha256:...` 填回 `runtime-agent-sdk/Dockerfile` 的 `FROM`，開 PR。改動落在
@@ -433,7 +433,7 @@ Dockerfile 完全相同的 base digest** 上實際解析出來的結果。直接
 
 ```bash
 # constraints.txt：在還沒移除 pip 的雙生容器裡跑 Dockerfile 同一段安裝指令。
-docker run --rm python:3.13-alpine@sha256:<與 Dockerfile FROM 相同> sh -c '
+docker run --rm python:3.14-alpine@sha256:<與 Dockerfile FROM 相同> sh -c '
   pip3 install --no-cache-dir -q --only-binary=:all: <把 Dockerfile pip3 install 那段直接依賴貼過來>
   pip3 freeze'
 # 把輸出貼進 constraints.txt，保留檔頭那段方法說明與已知發現（不要整篇重寫）。
@@ -442,7 +442,7 @@ docker run --rm python:3.13-alpine@sha256:<與 Dockerfile FROM 相同> sh -c '
 # 真正的 `npm install`（不要用 --package-lock-only，它在這個 npm 版本上
 # 同樣遺漏 `libc` 欄位，兩者都要靠下一步手動補）：
 docker run --rm -v "$(pwd)/infra/images/runtime-agent-sdk:/work" -w /work \
-  node:22-alpine@sha256:<與 Dockerfile FROM 相同> npm install --no-audit --no-fund
+  node:24-alpine@sha256:<與 Dockerfile FROM 相同> npm install --no-audit --no-fund
 
 # 補 libc 欄位：package-lock.json 裡每個 `@anthropic-ai/claude-agent-sdk-linux-*` 節點
 # （目前 4 個：linux-x64、linux-x64-musl、linux-arm64、linux-arm64-musl）手動加一行

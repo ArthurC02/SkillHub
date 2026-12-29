@@ -1,6 +1,6 @@
 ARG CLAUDE_AGENT_SDK_VERSION=0.3.233
 
-FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS node
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS node
 
 ARG CLAUDE_AGENT_SDK_VERSION
 
@@ -16,7 +16,7 @@ RUN node -e "const v=require('./package.json').dependencies['@anthropic-ai/claud
     } console.log('package.json matches ARG CLAUDE_AGENT_SDK_VERSION:', v);"
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+FROM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
 
 ARG CLAUDE_AGENT_SDK_VERSION
 
@@ -56,7 +56,7 @@ RUN pip3 install --no-cache-dir --only-binary=:all: -c /tmp/constraints.txt \
       phonenumbers==9.0.37 \
       python-stdnum==2.2 \
     && pip3 uninstall -y pip \
-    && rm -rf /usr/local/lib/python3.13/ensurepip /root/.cache /tmp/constraints.txt
+    && rm -rf /usr/local/lib/python3.14/ensurepip /root/.cache /tmp/constraints.txt
 
 # npm and corepack stay behind in the node stage: a package manager inside a
 # sandbox that runs untrusted code is a liability.

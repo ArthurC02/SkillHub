@@ -14,12 +14,12 @@
 # for: it asks for a *consistent dependency tree*, proven by diffing two
 # clean-cache builds (see UPGRADES.md 2026.08-7 -> 2026.08-8), not tamper
 # detection on top of it. Generating reliable hashes would also need a
-# `pip download` per package matched to this exact musllinux/cp313 target,
+# `pip download` per package matched to this exact musllinux/cp314 target,
 # which is more moving parts for a property this task does not require.
 #
 # HOW THIS FILE WAS GENERATED: `pip3 freeze` in a container of the
-# Dockerfile's own base (python:3.13-alpine, same digest), after its
-# `pip3 install` command and before the step that removes pip. The Python 3.13
+# Dockerfile's own base (python:3.14-alpine, same digest), after its
+# `pip3 install` command and before the step that removes pip. The Python 3.14
 # musl resolve is identical to the earlier Python 3.11 glibc one.
 #
 # `pip3 install -c constraints.txt <direct pins>` (below) keeps every direct
