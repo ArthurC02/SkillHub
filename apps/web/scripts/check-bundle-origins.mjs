@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const distAssets = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "assets");
-const INITIAL_BUNDLE_LIMIT = 300 * 1024;
+const INITIAL_DOWNLOAD_LIMIT = 365 * 1024;
 
 const STOCK = [
   "http://www.w3.org/1998/Math/MathML",
@@ -57,13 +57,29 @@ if (unexpected.length > 0) {
   process.exit(1);
 }
 
-const initialBundle = readdirSync(distAssets).find((file) => /^index-.*\.js$/.test(file));
-const initialBundleSize = initialBundle
-  ? readFileSync(join(distAssets, initialBundle)).byteLength
-  : 0;
-if (initialBundleSize > INITIAL_BUNDLE_LIMIT) {
+function withStaticImports(file, seen = new Set()) {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  const text = readFileSync(join(distAssets, file), "utf8");
+  for (const match of text.matchAll(/(?:\bfrom|\bimport)\s*["']\.\/([^"']+\.js)["']/g)) {
+    withStaticImports(match[1], seen);
+  }
+  return seen;
+}
+
+const entry = readdirSync(distAssets).find((file) => /^index-.*\.js$/.test(file));
+if (!entry) {
+  console.error("no index-*.js entry in the build, so the initial download cannot be measured");
+  process.exit(1);
+}
+const initialFiles = [...withStaticImports(entry)];
+const initialDownload = initialFiles.reduce(
+  (total, file) => total + readFileSync(join(distAssets, file)).byteLength,
+  0,
+);
+if (initialDownload > INITIAL_DOWNLOAD_LIMIT) {
   console.error(
-    `initial bundle is ${initialBundleSize} bytes, above the ${INITIAL_BUNDLE_LIMIT}-byte limit`,
+    `initial download is ${initialDownload} bytes in ${initialFiles.length} files, above the ${INITIAL_DOWNLOAD_LIMIT}-byte limit`,
   );
   process.exit(1);
 }
