@@ -86,7 +86,7 @@ const VERDICT_SCHEMA = {
 }
 
 const CONTEXT = [
-  'Repo: C:/Users/a8022/OneDrive/Desktop/SkillHub. READ-ONLY: no edits, no git writes. Use Glob/Grep ONLY to locate; analyse by reading whole files with the Read tool.',
+  'Repo: the current working directory. READ-ONLY: no edits, no git writes. Use Glob/Grep ONLY to locate; analyse by reading whole files with the Read tool.',
   'Rules to judge against (read these sections first): docs/design/system.md §2.1, §2.2, §2.4, §2.9, §2.12 and §3 rows 2/3/4/5/6/11; docs/design/information-architecture.md §5 IA-6; docs/plans/02-specifications-and-acceptance-criteria.md NFR-007.',
   'Conventions already in the code: `ReadFailure`/`LoginRequired` in apps/web/src/shared/ui/LoginRequired.tsx (401 → 「需要登入」 + sign-in; otherwise children or 「無法讀取{what}：{message}」); `ApiError` in apps/web/src/core/api/client.ts carries status and body; Go handlers answer `{"error": "..."}` via httpx.WriteError; `Labelled` {value,label,note} is the served-words shape for enums.',
   'Precedent: 04 丙-143～148 (docs/plans/04-backlog-and-handoffs.md) — read those six rows; the run line was fixed on 2026-09-04 and the same seven shapes are what you hunt on this line.',
