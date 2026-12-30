@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Skill Hub internal LLM service (FastAPI)."
 readme = "README.md"
 authors = [
-    { name = "ArthurC", email = "a802216@gmail.com" }
+    { name = "ArthurC" }
 ]
 requires-python = ">=3.14"
 dependencies = [
