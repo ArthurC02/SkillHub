@@ -63,7 +63,8 @@
     ]
   },
   "enabledPlugins": {
-    "domain-memory@domain-memory": true
+    "domain-memory@domain-memory": true,
+    "twice-told@twice-told": true
   },
   "extraKnownMarketplaces": {
     "domain-memory": {
@@ -71,6 +72,12 @@
         "source": "github",
         "repo": "ArthurC02/Domain-Memory-PlugIn",
         "ref": "v0.0.1"
+      }
+    },
+    "twice-told": {
+      "source": {
+        "source": "github",
+        "repo": "ArthurC02/twice-told"
       }
     }
   }
