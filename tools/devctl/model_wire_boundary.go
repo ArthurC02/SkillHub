@@ -12,14 +12,13 @@ import (
 
 const (
 	modelWirePackage = "github.com/ArthurC02/skillhub/apps/platform/internal/foundation/integration/llmclient"
-	modelWireRoot    = "apps/platform/internal"
 	modelWireAdapter = "_adapter.go"
 	modelWireOwner   = "apps/platform/internal/entrypoint/"
 )
 
 func modelWireBoundaryProblems(root string) []string {
 	var offenders []string
-	base := filepath.Join(root, filepath.FromSlash(modelWireRoot))
+	base := filepath.Join(root, filepath.FromSlash(platformInternalDir))
 	err := filepath.WalkDir(base, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
@@ -29,7 +28,7 @@ func modelWireBoundaryProblems(root string) []string {
 			return nil
 		}
 		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		if strings.HasPrefix(rel, modelWireOwner) || strings.HasPrefix(rel, modelWireRoot+"/foundation/integration/") {
+		if strings.HasPrefix(rel, modelWireOwner) || strings.HasPrefix(rel, platformInternalDir+"/foundation/integration/") {
 			return nil
 		}
 		if !importsModelWire(path) {

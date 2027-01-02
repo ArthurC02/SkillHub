@@ -70,6 +70,16 @@ type Report struct {
 	Blocked           bool          `json:"blocked"`
 }
 
+func (r Report) BlockingCodes() []string {
+	var codes []string
+	for _, f := range r.Findings {
+		if f.Severity == SeverityError && !slices.Contains(codes, f.Code) {
+			codes = append(codes, f.Code)
+		}
+	}
+	return codes
+}
+
 func (r *Report) add(sev Severity, code, path, msg string) {
 	r.addFinding(Finding{Severity: sev, Code: code, Path: path, Message: msg})
 }

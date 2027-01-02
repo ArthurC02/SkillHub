@@ -267,15 +267,15 @@ func readPackage(data []byte, sourcePath string) (preparedPackage, error) {
 	if p.report.Blocked {
 		return p, nil
 	}
-	if md, err := fs.ReadFile(fsys, "SKILL.md"); err == nil {
-		if len(md) > maxEnrichMDBytes {
-			md = md[:maxEnrichMDBytes]
-		}
+	p.readForEnrichment(fsys)
+	return p, nil
+}
 
-		p.skillMD = strings.ToValidUTF8(string(md), "")
+func (p *preparedPackage) readForEnrichment(fsys fs.FS) {
+	if md, err := fs.ReadFile(fsys, "SKILL.md"); err == nil {
+		p.skillMD = strings.ToValidUTF8(string(md[:min(len(md), maxEnrichMDBytes)]), "")
 	}
 	p.fileTree = enrichFileTree(fsys)
-	return p, nil
 }
 
 func prepare(data []byte) (preparedPackage, error) {

@@ -334,7 +334,7 @@ func (s *Service) generateAttempt(ctx context.Context, job generation, out *Gene
 	if !shouldRetry(out.Attempts, res.Report) {
 		s.auditGenerateFailure(ctx, job, *out, map[string]any{
 			failureMetadataKey: FailureBlocked,
-			"codes":            blockingCodes(res.Report),
+			"codes":            res.Report.BlockingCodes(),
 		})
 		return true, nil
 	}
@@ -359,7 +359,7 @@ func generatedSource(job generation, gen *GeneratedDraft, out GenerateResult) so
 
 func shouldRetry(attempt int, r skillpkg.Report) bool {
 	return attempt < generateMaxAttempts &&
-		!slices.Contains(blockingCodes(r), skillpkg.CodePossibleSecret)
+		!slices.Contains(r.BlockingCodes(), skillpkg.CodePossibleSecret)
 }
 
 // budget-over: generate.LLM_TIMEOUT_SECONDS
@@ -446,16 +446,6 @@ func marshalGenerationInputs(diagram *GenerateDiagram, refs []referenceProvenanc
 		})
 	}
 	return json.Marshal(rec)
-}
-
-func blockingCodes(r skillpkg.Report) []string {
-	var codes []string
-	for _, f := range r.Findings {
-		if f.Severity == skillpkg.SeverityError && !slices.Contains(codes, f.Code) {
-			codes = append(codes, f.Code)
-		}
-	}
-	return codes
 }
 
 type generatedFrontmatter struct {

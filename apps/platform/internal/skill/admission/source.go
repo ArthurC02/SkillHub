@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -132,13 +131,7 @@ func prepareSkillAt(fsys fs.FS, dir, objectKey, packageHash string, sourceFindin
 		}
 		p.contentHash = hash
 	}
-	if md, err := fs.ReadFile(sub, "SKILL.md"); err == nil {
-		if len(md) > maxEnrichMDBytes {
-			md = md[:maxEnrichMDBytes]
-		}
-		p.skillMD = strings.ToValidUTF8(string(md), "")
-	}
-	p.fileTree = enrichFileTree(sub)
+	p.readForEnrichment(sub)
 	return p, nil
 }
 

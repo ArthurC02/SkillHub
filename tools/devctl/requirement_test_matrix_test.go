@@ -13,7 +13,7 @@ func writeMatrixFixture(t *testing.T, matrix string) string {
 	t.Helper()
 	root := t.TempDir()
 	for path, body := range map[string]string{
-		filepath.FromSlash(requirementSpecPath):   matrixFixtureSpec,
+		filepath.FromSlash(requirementSpec):       matrixFixtureSpec,
 		filepath.FromSlash(requirementMatrixPath): matrix,
 		filepath.Join("apps", "x", "x_test.go"):   "func TestSomethingReal(t *testing.T) {}\n",
 	} {

@@ -15,7 +15,7 @@ func TestTheRealRouteTableAndTheContractAgree(t *testing.T) {
 		t.Fatal(err)
 	}
 	if problems := routeTableProblems(root); len(problems) > 0 {
-		t.Fatalf("route table and %s disagree:\n%s", routeContractFile, strings.Join(problems, "\n"))
+		t.Fatalf("route table and %s disagree:\n%s", publicContractFile, strings.Join(problems, "\n"))
 	}
 
 	mounted, problems := mountedRoutes(root)
@@ -64,7 +64,7 @@ func writeRouteFixture(t *testing.T, extraRoute, extraOperation string) string {
 	writeAt(t, root, routeTableSources[1], "package workspace\n\nfunc Mount() {\n}\n")
 	writeAt(t, root, routePatternConstants["trace.IngestPath"].file,
 		"package evidence\n\nconst IngestPath = \"/internal/trace/\"\n")
-	writeAt(t, root, routeContractFile, ops.String())
+	writeAt(t, root, publicContractFile, ops.String())
 	return root
 }
 
@@ -117,7 +117,7 @@ func TestARateLimitedRouteMustDeclareItsRefusal(t *testing.T) {
 			t.Parallel()
 			root := writeRouteFixture(t, "", "")
 			router := filepath.Join(root, filepath.FromSlash(routeTableSources[0]))
-			contract := filepath.Join(root, filepath.FromSlash(routeContractFile))
+			contract := filepath.Join(root, filepath.FromSlash(publicContractFile))
 			replaceIn(t, router, "}\n", "\tmux.HandleFunc(\"POST /limited\",\n\t\tlimited(d, \"r\", h.x))\n}\n")
 			replaceIn(t, contract, "components:", "  /limited:\n    post:\n"+tc.responses+"components:")
 			problems := routeTableProblems(root)
@@ -154,7 +154,7 @@ func TestRouteTableSaysSoWhenItHasLostItsSubject(t *testing.T) {
 		root := t.TempDir()
 		writeAt(t, root, routeTableSources[0], "package apiserver\n\n// nothing mounts here any more\n")
 		writeAt(t, root, routeTableSources[1], "package workspace\n")
-		writeAt(t, root, routeContractFile, "paths:\n  /x:\n    get: {}\n")
+		writeAt(t, root, publicContractFile, "paths:\n  /x:\n    get: {}\n")
 		problems := routeTableProblems(root)
 		if len(problems) != 1 || !strings.Contains(problems[0], "the scan is broken rather than the table shrunk") {
 			t.Fatalf("an empty scan was accepted: %v", problems)
@@ -163,7 +163,7 @@ func TestRouteTableSaysSoWhenItHasLostItsSubject(t *testing.T) {
 	t.Run("the contract scan matches nothing", func(t *testing.T) {
 		t.Parallel()
 		root := writeRouteFixture(t, "", "")
-		writeAt(t, root, routeContractFile, "openapi: 3.1.0\ncomponents:\n  schemas: {}\n")
+		writeAt(t, root, publicContractFile, "openapi: 3.1.0\ncomponents:\n  schemas: {}\n")
 		problems := routeTableProblems(root)
 		if len(problems) != 1 || !strings.Contains(problems[0], "has no operations under `paths:`") {
 			t.Fatalf("a contract with no paths block was accepted: %v", problems)

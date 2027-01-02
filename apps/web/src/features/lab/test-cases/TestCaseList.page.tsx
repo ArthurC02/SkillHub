@@ -10,6 +10,7 @@ import "./TestCaseList.page.css";
 import { canRetainLoadedPage } from "../../../core/api/client";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { ListFreshness } from "../../../shared/ui/ListFreshness";
+import { refetchThenFocusOnFailure } from "../../../shared/ui/refetchThenFocusOnFailure";
 import { Loading } from "../../../shared/ui/Loading";
 
 function canConfirmMissingSkill(
@@ -166,10 +167,7 @@ function TestCaseIndex({
           updatedAt={testCases.dataUpdatedAt}
           fetching={testCases.isFetching && !testCases.isFetchingNextPage}
           paused={testCases.fetchStatus === "paused"}
-          refetch={async () => {
-            const result = await testCases.refetch();
-            if (result.error) document.getElementById("existing-test-cases-heading")?.focus();
-          }}
+          refetch={refetchThenFocusOnFailure(testCases.refetch, "existing-test-cases-heading")}
         />
       )}
       <ExistingTestCasesSection

@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const sdkVersionDockerfile = "infra/images/runtime-agent-sdk/Dockerfile"
-
 var sdkVersionARG = regexp.MustCompile(`^\s*ARG\s+CLAUDE_AGENT_SDK_VERSION\s*=\s*(\S+)`)
 
 type sdkVersionSite struct {
@@ -34,7 +32,7 @@ var sdkVersionSites = []sdkVersionSite{
 
 func sdkVersionProblems(root string) []string {
 	pinned, pinnedLine, problems := sdkVersionAt(
-		root, sdkVersionDockerfile, sdkVersionARG, "ARG CLAUDE_AGENT_SDK_VERSION")
+		root, runtimeDockerfile, sdkVersionARG, "ARG CLAUDE_AGENT_SDK_VERSION")
 	if len(problems) > 0 {
 		return problems
 	}
@@ -44,7 +42,7 @@ func sdkVersionProblems(root string) []string {
 			"sdk-version: %s:%d pins CLAUDE_AGENT_SDK_VERSION=%s, which is a range rather than an exact "+
 				"version; ^, ~ and latest are barred from the image build path, and a range cannot "+
 				"be what the copies of it say",
-			sdkVersionDockerfile, pinnedLine, pinned)}
+			runtimeDockerfile, pinnedLine, pinned)}
 	}
 
 	for _, site := range sdkVersionSites {
@@ -60,7 +58,7 @@ func sdkVersionProblems(root string) []string {
 			"sdk-version: %s:%d pins the Agent SDK at %s but %s:%d says %s (%s). The "+
 				"image is the source of truth and the copies follow it, so bump them in the same commit — and "+
 				"if this is an upgrade, the four upgrade measurements and the %s row are due with it",
-			sdkVersionDockerfile, pinnedLine, pinned, site.file, line, value, site.what,
+			runtimeDockerfile, pinnedLine, pinned, site.file, line, value, site.what,
 			"infra/images/runtime-agent-sdk/UPGRADES.md"))
 	}
 	return problems

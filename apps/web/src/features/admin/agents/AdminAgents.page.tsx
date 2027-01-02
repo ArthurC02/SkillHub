@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   AGENT_RUN_POLL_MS,
-  canKeepLoadedFindings,
+  canKeepLoadedRows,
   usePlatformAgentBrake,
   usePlatformAgentFindings,
   usePlatformAgentProposals,
@@ -65,7 +65,7 @@ function AgentWorkbench({ status }: { status?: "resolved" | "dismissed" | "recov
   const proposals = usePlatformAgentProposals();
   const findings = usePlatformAgentFindings(status);
   const runs = usePlatformAgentRuns();
-  const findingReadError = canKeepLoadedFindings(findings.error, findings.isFetchNextPageError)
+  const findingReadError = canKeepLoadedRows(findings.error, findings.isFetchNextPageError)
     ? null
     : findings.error;
   const pendingDecisions = readLabel(

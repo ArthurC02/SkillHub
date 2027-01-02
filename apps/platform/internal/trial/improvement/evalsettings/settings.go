@@ -69,12 +69,12 @@ func (s *Service) JudgePanelEnabled(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) SetJudgePanel(ctx context.Context, operator pgtype.UUID, on bool, reason string) (Settings, error) {
-	reason = strings.TrimSpace(reason)
-	if reason == "" || utf8.RuneCountInString(reason) > maxSettingsReasonChars {
-		return Settings{}, ErrSettingsReasonRequired
+	reason, err := settingsReason(reason)
+	if err != nil {
+		return Settings{}, err
 	}
 	var updated Settings
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := gen.New(tx)
 		before, err := q.GetEvaluationSettings(ctx)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -99,15 +99,15 @@ func (s *Service) InjectionCheckPolicy(ctx context.Context) (on bool, creditsPer
 }
 
 func (s *Service) SetInjectionCheck(ctx context.Context, operator pgtype.UUID, on bool, creditsPerMillionTokens int64, reason string) (Settings, error) {
-	reason = strings.TrimSpace(reason)
-	if reason == "" || utf8.RuneCountInString(reason) > maxSettingsReasonChars {
-		return Settings{}, ErrSettingsReasonRequired
+	reason, err := settingsReason(reason)
+	if err != nil {
+		return Settings{}, err
 	}
 	if creditsPerMillionTokens < minInjectionCheckCredits || creditsPerMillionTokens > maxInjectionCheckCredits {
 		return Settings{}, ErrInjectionCheckPrice
 	}
 	var updated Settings
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := gen.New(tx)
 		before, err := q.GetEvaluationSettings(ctx)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -166,15 +166,15 @@ func (s *Service) ReflectionPolicy(ctx context.Context) (ReflectionCandidates, e
 func (s *Service) SetReflectionCandidates(
 	ctx context.Context, operator pgtype.UUID, count int, roundCreditCap *int64, reason string,
 ) (Settings, error) {
-	reason = strings.TrimSpace(reason)
-	if reason == "" || utf8.RuneCountInString(reason) > maxSettingsReasonChars {
-		return Settings{}, ErrSettingsReasonRequired
+	reason, err := settingsReason(reason)
+	if err != nil {
+		return Settings{}, err
 	}
 	if count < 1 || count > MaxReflectionCandidates || (roundCreditCap != nil && (*roundCreditCap < 1 || *roundCreditCap > math.MaxInt32)) {
 		return Settings{}, ErrReflectionCandidates
 	}
 	var updated Settings
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := gen.New(tx)
 		before, err := q.GetEvaluationSettings(ctx)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -213,6 +213,14 @@ func reflectionCandidatesOf(row gen.EvaluationSetting) ReflectionCandidates {
 		out.Reason, out.SetAt = *row.ReflectionCandidatesReason, row.ReflectionCandidatesSetAt.Time
 	}
 	return out
+}
+
+func settingsReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > maxSettingsReasonChars {
+		return "", ErrSettingsReasonRequired
+	}
+	return reason, nil
 }
 
 func settingChanged(setting string, from, to any, reason string, details map[string]any) map[string]any {

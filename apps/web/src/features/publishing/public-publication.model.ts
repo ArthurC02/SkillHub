@@ -10,7 +10,7 @@ const MEMBER_CHANGES: ReadonlySet<string> = new Set<BundleMemberChangeChangeEnum
   "changed",
 ]);
 
-function isOptionalInteger(value: unknown) {
+export function isOptionalInteger(value: unknown) {
   return value === undefined || (typeof value === "number" && Number.isInteger(value));
 }
 

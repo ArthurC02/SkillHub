@@ -18,8 +18,6 @@ var routeTableSources = []string{
 	"apps/platform/internal/creator/workspace/http.go",
 }
 
-const routeContractFile = "contracts/openapi/public.yaml"
-
 var (
 	routeCallPattern  = regexp.MustCompile(`mux\.Handle(?:Func)?\(([^,]+),`)
 	handleFuncPattern = regexp.MustCompile(`mux\.HandleFunc\(("[^"]+"),`)
@@ -43,14 +41,14 @@ func routeTableProblems(root string) []string {
 			len(mounted), strings.Join(routeTableSources, " + "), routeTableFloor)}
 	}
 
-	documented, err := contractOperations(filepath.Join(root, filepath.FromSlash(routeContractFile)))
+	documented, err := contractOperations(filepath.Join(root, filepath.FromSlash(publicContractFile)))
 	if err != nil {
 		return []string{fmt.Sprintf("route-table: %v", err)}
 	}
 	if len(documented) < routeTableFloor {
 		return []string{fmt.Sprintf(
 			"route-table: %s declares %d operations under `paths:`; the same floor applies to this side, "+
-				"so the YAML scan is broken rather than the contract shrunk", routeContractFile, len(documented))}
+				"so the YAML scan is broken rather than the contract shrunk", publicContractFile, len(documented))}
 	}
 
 	seen := map[string]bool{}
@@ -65,14 +63,14 @@ func routeTableProblems(root string) []string {
 			problems = append(problems, fmt.Sprintf(
 				"route-table: %q is mounted but has no operation in %s; iron rule 12 wants the contract "+
 					"written first, and codegen cannot see this because the Go side generates models only, "+
-					"so no generated router exists to notice a route", pattern, routeContractFile))
+					"so no generated router exists to notice a route", pattern, publicContractFile))
 		}
 	}
 	for pattern := range documented {
 		if !seen[pattern] {
 			problems = append(problems, fmt.Sprintf(
 				"route-table: %s documents %q, which nothing mounts; a client generated from this contract "+
-					"would call a 404", routeContractFile, pattern))
+					"would call a 404", publicContractFile, pattern))
 		}
 	}
 	problems = append(problems, undeclaredRateLimits(root, documented)...)
@@ -97,7 +95,7 @@ func undeclaredRateLimits(root string, documented map[string]map[string]bool) []
 			problems = append(problems, fmt.Sprintf(
 				"route-table: %q is rate limited in %s but its operation in %s declares no 429; "+
 					"a generated client has no branch for the one refusal that says when to come back",
-				pattern, relative, routeContractFile))
+				pattern, relative, publicContractFile))
 		}
 	}
 	return problems

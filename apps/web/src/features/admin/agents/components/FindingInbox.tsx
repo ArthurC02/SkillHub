@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
-  canKeepLoadedFindings,
+  canKeepLoadedRows,
   usePlatformAgentFindings,
   type FindingStatus,
   type PlatformAgentFinding,
@@ -75,7 +75,7 @@ export function FindingInbox({ status }: { status?: ClosedView }) {
   const findings = usePlatformAgentFindings(status);
   const paused = findings.fetchStatus === "paused";
   const busy = findings.fetchStatus !== "idle";
-  const nextPageError = canKeepLoadedFindings(findings.error, findings.isFetchNextPageError);
+  const nextPageError = canKeepLoadedRows(findings.error, findings.isFetchNextPageError);
   const blockingError = nextPageError ? null : findings.error;
   const showRows = findings.data && !blockingError;
   const rows = findings.data?.pages.flatMap((page) => page.findings) ?? [];

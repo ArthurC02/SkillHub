@@ -11,7 +11,6 @@ import (
 
 const (
 	requirementMatrixPath = "docs/plans/requirement-test-matrix.md"
-	requirementSpecPath   = "docs/plans/02-specifications-and-acceptance-criteria.md"
 )
 
 var matrixStatuses = map[string]bool{
@@ -25,7 +24,7 @@ var (
 )
 
 func specRequirementIDs(root string) (required map[string]bool, unscheduled map[string]bool, err error) {
-	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(requirementSpecPath)))
+	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(requirementSpec)))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -88,10 +87,10 @@ func requirementTestMatrixProblems(root string) []string {
 	}
 	required, unscheduled, err := specRequirementIDs(root)
 	if err != nil {
-		return []string{fmt.Sprintf("requirement-test-matrix: cannot read %s: %v", requirementSpecPath, err)}
+		return []string{fmt.Sprintf("requirement-test-matrix: cannot read %s: %v", requirementSpec, err)}
 	}
 	if len(required) == 0 {
-		return []string{fmt.Sprintf("requirement-test-matrix: %s names no requirement; this check has lost its subject", requirementSpecPath)}
+		return []string{fmt.Sprintf("requirement-test-matrix: %s names no requirement; this check has lost its subject", requirementSpec)}
 	}
 	paths, corpus := testCorpus(root)
 	evidence := requirementMatrixEvidence{required: required, unscheduled: unscheduled, paths: paths, corpus: corpus}
@@ -122,10 +121,10 @@ func (e requirementMatrixEvidence) rowProblems(at string, row []string) []string
 	switch {
 	case e.unscheduled[id]:
 		problems = append(problems, fmt.Sprintf(
-			"requirement-test-matrix: %s lists %s, which %s marks 未排入; this table is the required set", at, id, requirementSpecPath))
+			"requirement-test-matrix: %s lists %s, which %s marks 未排入; this table is the required set", at, id, requirementSpec))
 	case !e.required[id]:
 		problems = append(problems, fmt.Sprintf(
-			"requirement-test-matrix: %s lists %s, which is not a requirement heading in %s", at, id, requirementSpecPath))
+			"requirement-test-matrix: %s lists %s, which is not a requirement heading in %s", at, id, requirementSpec))
 	}
 	if !matrixStatuses[status] {
 		problems = append(problems, fmt.Sprintf(
@@ -169,7 +168,7 @@ func matrixCoverageProblems(required map[string]bool, listed map[string]int) []s
 	sort.Strings(missing)
 	for _, id := range missing {
 		problems = append(problems, fmt.Sprintf(
-			"requirement-test-matrix: %s is required in %s but has no row in %s", id, requirementSpecPath, requirementMatrixPath))
+			"requirement-test-matrix: %s is required in %s but has no row in %s", id, requirementSpec, requirementMatrixPath))
 	}
 
 	duplicated := make([]string, 0, len(listed))

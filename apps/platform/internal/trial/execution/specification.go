@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 
@@ -141,18 +140,9 @@ func scanVerdict(scan packageScan) (string, error) {
 	if !scan.report.Blocked {
 		return "", nil
 	}
-	return ReasonScanBlocked, scanRefusal{codes: blockingCodes(scan.report)}
-}
-
-func blockingCodes(report skillpkg.Report) []string {
-	var codes []string
-	for _, f := range report.Findings {
-		if f.Severity == skillpkg.SeverityError && !slices.Contains(codes, f.Code) {
-			codes = append(codes, f.Code)
-		}
-	}
+	codes := scan.report.BlockingCodes()
 	sort.Strings(codes)
-	return codes
+	return ReasonScanBlocked, scanRefusal{codes: codes}
 }
 
 func requireScanNotBlocking(scan packageScan) error {

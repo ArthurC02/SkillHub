@@ -349,12 +349,7 @@ func (s *Service) VersionSummaries(
 		return nil, err
 	}
 	for _, row := range rows {
-		summaries[row.ID] = VersionSummary{
-			ID: row.ID, SkillID: row.SkillID, SkillName: row.SkillName,
-			VersionNumber: row.VersionNumber, LatestVersionNumber: row.LatestVersionNumber,
-			AccessRestriction: row.AccessRestriction, Redistribution: row.Redistribution,
-			TakenDown: row.TakenDown,
-		}
+		summaries[row.ID] = versionSummaryOf(row)
 	}
 	return summaries, inheritIntoSummaries(ctx, s.Pool, summaries)
 }
@@ -369,14 +364,18 @@ func (s *Service) VersionSummariesByID(ctx context.Context, versionIDs []pgtype.
 		return nil, err
 	}
 	for _, row := range rows {
-		summaries[row.ID] = VersionSummary{
-			ID: row.ID, SkillID: row.SkillID, SkillName: row.SkillName,
-			VersionNumber: row.VersionNumber, LatestVersionNumber: row.LatestVersionNumber,
-			AccessRestriction: row.AccessRestriction, Redistribution: row.Redistribution,
-			TakenDown: row.TakenDown,
-		}
+		summaries[row.ID] = versionSummaryOf(gen.ListVersionSummariesRow(row))
 	}
 	return summaries, inheritIntoSummaries(ctx, s.Pool, summaries)
+}
+
+func versionSummaryOf(row gen.ListVersionSummariesRow) VersionSummary {
+	return VersionSummary{
+		ID: row.ID, SkillID: row.SkillID, SkillName: row.SkillName,
+		VersionNumber: row.VersionNumber, LatestVersionNumber: row.LatestVersionNumber,
+		AccessRestriction: row.AccessRestriction, Redistribution: row.Redistribution,
+		TakenDown: row.TakenDown,
+	}
 }
 
 func inheritIntoSummaries(ctx context.Context, db gen.DBTX, summaries map[pgtype.UUID]VersionSummary) error {

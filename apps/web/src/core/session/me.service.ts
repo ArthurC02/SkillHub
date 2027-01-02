@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { ApiError, apiFetch, jsonInit } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import type { AccountDeletion, Me } from "../api/types";
-import { isDate, isUuid } from "../api/wire";
+import { isDate, isRecord, isUuid } from "../api/wire";
 
 const reloadingClients = new WeakSet<ReturnType<typeof useQueryClient>>();
 
@@ -32,9 +32,7 @@ function isMe(value: unknown): value is Me {
     (profile.deletion_scope === null || typeof profile.deletion_scope === "string") &&
     [profile.deletion_requested_at, profile.purge_after].every((at) => at === null || isDate(at)) &&
     (profile.features === undefined ||
-      (profile.features !== null &&
-        typeof profile.features === "object" &&
-        !Array.isArray(profile.features) &&
+      (isRecord(profile.features) &&
         Object.values(profile.features).every((enabled) => typeof enabled === "boolean")))
   );
 }

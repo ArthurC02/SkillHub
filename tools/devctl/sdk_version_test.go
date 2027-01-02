@@ -11,7 +11,7 @@ func writeSDKVersion(t *testing.T, dockerfile, mainGo, readme string) string {
 	t.Helper()
 	root := t.TempDir()
 	for relative, contents := range map[string]string{
-		sdkVersionDockerfile:                dockerfile,
+		runtimeDockerfile:                   dockerfile,
 		"apps/sandbox/cmd/sandboxd/main.go": mainGo,
 		"apps/sandbox/README.md":            readme,
 	} {
@@ -66,7 +66,7 @@ func TestSDKVersionCatchesAGoDefaultLeftBehind(t *testing.T) {
 	}
 
 	for _, needle := range []string{
-		sdkVersionDockerfile + ":3", "0.4.1",
+		runtimeDockerfile + ":3", "0.4.1",
 		"apps/sandbox/cmd/sandboxd/main.go:5", "0.3.233",
 		"run_snapshots.runtime_snapshot",
 	} {

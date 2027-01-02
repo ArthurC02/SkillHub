@@ -1132,7 +1132,7 @@ export function usePlatformAgentFindings(status?: FindingStatus) {
   });
 }
 
-export function canKeepLoadedFindings(error: Error | null, isFetchNextPageError: boolean) {
+export function canKeepLoadedRows(error: Error | null, isFetchNextPageError: boolean) {
   return (
     isFetchNextPageError &&
     !(error instanceof ApiError && error.status >= 400 && error.status < 500)

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
-  canKeepLoadedFindings,
+  canKeepLoadedRows,
   useDispatchStatus,
   useExposureQueue,
   usePlatformAgentFindings,
@@ -28,7 +28,7 @@ function dispatchPriority(status: DispatchStatus | undefined, error: Error | nul
 }
 
 function findingPriorityRead(findings: ReturnType<typeof usePlatformAgentFindings>) {
-  const error = canKeepLoadedFindings(findings.error, findings.isFetchNextPageError)
+  const error = canKeepLoadedRows(findings.error, findings.isFetchNextPageError)
     ? null
     : findings.error;
   return { error, data: error ? undefined : findings.data };

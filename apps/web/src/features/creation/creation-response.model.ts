@@ -5,7 +5,7 @@ import type {
 } from "@skillhub/api-client-ts";
 import { contractEnum } from "../../core/api/contract-enum";
 import type { CreationSession } from "./creation.service";
-import { isDate } from "../../core/api/wire";
+import { isCount, isDate, isMember, isRecord, isText } from "../../core/api/wire";
 
 type Check = (value: unknown) => boolean;
 
@@ -25,10 +25,10 @@ const MESSAGE_ROLES = contractEnum<CreationMessageRoleEnum>({
   tool: true,
 });
 
-const text: Check = (value) => typeof value === "string";
+const text: Check = isText;
 const flag: Check = (value) => typeof value === "boolean";
-const count: Check = (value) => Number.isSafeInteger(value) && Number(value) >= 0;
-const date: Check = (value) => isDate(value);
+const count: Check = isCount;
+const date: Check = isDate;
 const identifier: Check = (value) => typeof value === "string" && value.trim().length > 0;
 const optional =
   (check: Check): Check =>
@@ -41,15 +41,10 @@ const array =
 const member =
   (values: readonly string[]): Check =>
   (value) =>
-    typeof value === "string" && values.includes(value);
+    isMember(value, values);
 
 function fields(value: unknown, checks: Record<string, Check>): value is Record<string, unknown> {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    Object.entries(checks).every(([key, check]) => check((value as Record<string, unknown>)[key]))
-  );
+  return isRecord(value) && Object.entries(checks).every(([key, check]) => check(value[key]));
 }
 
 const texts = array(text);

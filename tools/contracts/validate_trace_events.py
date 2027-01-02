@@ -114,7 +114,7 @@ def _check_examples(validator: Draft202012Validator, examples: list[dict]) -> in
     return failures
 
 
-def _check_sample(validator: Draft202012Validator, path: pathlib.Path) -> int:
+def check_sample(validator: Draft202012Validator, path: pathlib.Path, unit: str) -> int:
     lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if not lines:
         print(f"FAIL  sample {path.name} is empty")
@@ -128,11 +128,11 @@ def _check_sample(validator: Draft202012Validator, path: pathlib.Path) -> int:
             print(f"FAIL  {path.name}:{number} /{pointer}: {err.message}")
     if bad:
         return 1
-    print(f"ok    sample {path.name} ({len(lines)} events)")
+    print(f"ok    sample {path.name} ({len(lines)} {unit})")
     return 0
 
 
-def _check_counterexamples(validator: Draft202012Validator, cases: list[tuple[str, dict]]) -> int:
+def check_counterexamples(validator: Draft202012Validator, cases: list[tuple[str, dict]]) -> int:
     failures = 0
     for label, case in cases:
         if validator.is_valid(case):
@@ -154,9 +154,9 @@ def main() -> int:
 
     samples = sorted(SAMPLES_DIR.glob("*.jsonl")) if SAMPLES_DIR.is_dir() else []
     for path in samples:
-        failures += _check_sample(validator, path)
+        failures += check_sample(validator, path, "events")
 
-    failures += _check_counterexamples(validator, NEGATIVE_CASES)
+    failures += check_counterexamples(validator, NEGATIVE_CASES)
 
     print(
         f"\n{len(examples)} examples, {len(samples)} sample file(s), "

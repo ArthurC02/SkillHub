@@ -25,8 +25,6 @@ var docLinkSkippedDirs = map[string]string{
 	dirWorktrees:   "other checkouts of this repository",
 }
 
-const docLinkFrozenCorpus = "tools/goldenset/corpus"
-
 // A file named "<id>.SKILL.md" or "<id>-<arm>.SKILL.md" is a model-generated
 // Skill body kept as evidence; its links point into the model's own output,
 // not this repository.
@@ -40,7 +38,7 @@ func docLinkProblems(root string) []string {
 		}
 		relative := filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(p, root), string(filepath.Separator)))
 		if entry.IsDir() {
-			if _, skipped := docLinkSkippedDirs[entry.Name()]; skipped || relative == docLinkFrozenCorpus {
+			if _, skipped := docLinkSkippedDirs[entry.Name()]; skipped || relative == goldensetCorpusRelDir {
 				return fs.SkipDir
 			}
 			return nil

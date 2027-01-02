@@ -54,34 +54,27 @@ func (s *Service) ListDownloads(ctx context.Context, ws identity.Workspace) ([]A
 	}
 	out := make([]Artifact, 0, len(rows))
 	for _, r := range rows {
+		artifact := Artifact{
+			ArtifactID: pgconv.UUIDString(r.ArtifactID), Target: r.Target,
+			FileName: r.FileName, SizeBytes: r.SizeBytes,
+			ContentHash: r.ContentHash, ManifestHash: r.ManifestHash,
+			Status: r.ScanStatus, ExpiresAt: rfc3339(r.ExpiresAt), CreatedAt: rfc3339(r.CreatedAt),
+			DownloadCount: r.DownloadCount, PackagerVersion: r.PackagerVersion, ProfileVersion: r.ProfileVersion,
+		}
 		if r.PluginName != nil {
 			combined, view, found := pluginSummary(*r.PluginName, *r.PluginVersion, r.MemberVersionIds, summaries)
 			if !found {
 				return nil, fmt.Errorf("%w: artifact %s", errVersionSummaryMissing, pgconv.UUIDString(r.ArtifactID))
 			}
-			out = append(out, pluginArtifact(Artifact{
-				ArtifactID: pgconv.UUIDString(r.ArtifactID), Target: r.Target,
-				FileName: r.FileName, SizeBytes: r.SizeBytes,
-				ContentHash: r.ContentHash, ManifestHash: r.ManifestHash,
-				Status: r.ScanStatus, ExpiresAt: rfc3339(r.ExpiresAt), CreatedAt: rfc3339(r.CreatedAt),
-				DownloadCount: r.DownloadCount, PackagerVersion: r.PackagerVersion, ProfileVersion: r.ProfileVersion,
-			}, view).withServeState(r.ExpiresAt.Time, r.PurgedAt.Time).withheld(combined))
+			out = append(out, pluginArtifact(artifact, view).withServeState(r.ExpiresAt.Time, r.PurgedAt.Time).withheld(combined))
 			continue
 		}
 		summary, found := summaries[r.SkillVersionID]
 		if !found {
 			return nil, fmt.Errorf("%w: artifact %s", errVersionSummaryMissing, pgconv.UUIDString(r.ArtifactID))
 		}
-		out = append(out, Artifact{
-			ArtifactID: pgconv.UUIDString(r.ArtifactID), SkillID: pgconv.UUIDString(summary.SkillID),
-			SkillVersionID: pgconv.UUIDString(r.SkillVersionID), Target: r.Target,
-			FileName: r.FileName, SizeBytes: r.SizeBytes,
-			ContentHash: r.ContentHash, ManifestHash: r.ManifestHash,
-			Status: r.ScanStatus, ExpiresAt: rfc3339(r.ExpiresAt), CreatedAt: rfc3339(r.CreatedAt),
-			DownloadCount: r.DownloadCount, IncludesTestCases: r.IncludesTestCases,
-			PackagerVersion: r.PackagerVersion, ProfileVersion: r.ProfileVersion,
-			VersionNumber: summary.VersionNumber, LatestVersionNumber: summary.LatestVersionNumber,
-		}.withVersionState().withServeState(r.ExpiresAt.Time, r.PurgedAt.Time).withheld(summary))
+		out = append(out, artifact.ofSkillVersion(r.SkillVersionID, summary, r.IncludesTestCases).
+			withServeState(r.ExpiresAt.Time, r.PurgedAt.Time).withheld(summary))
 	}
 	return out, nil
 }
@@ -137,25 +130,26 @@ func (s *Service) GetDownload(ctx context.Context, ws identity.Workspace, id pgt
 	if err != nil {
 		return Artifact{}, err
 	}
-	if row.Plugin != nil {
-		return pluginArtifact(Artifact{
-			ArtifactID: pgconv.UUIDString(row.ArtifactID), Target: row.Target,
-			FileName: row.FileName, SizeBytes: row.SizeBytes,
-			ContentHash: row.ContentHash, ManifestHash: row.ManifestHash,
-			Status: row.ScanStatus, ExpiresAt: rfc3339(row.ExpiresAt), CreatedAt: rfc3339(row.CreatedAt),
-			DownloadCount: row.DownloadCount, PackagerVersion: row.PackagerVersion, ProfileVersion: row.ProfileVersion,
-		}, row.Plugin).withServeState(row.ExpiresAt.Time, row.PurgedAt.Time).withheld(row.VersionSummary), nil
-	}
-	return Artifact{
-		ArtifactID: pgconv.UUIDString(row.ArtifactID), SkillID: pgconv.UUIDString(row.SkillID),
-		SkillVersionID: pgconv.UUIDString(row.SkillVersionID), Target: row.Target,
+	artifact := Artifact{
+		ArtifactID: pgconv.UUIDString(row.ArtifactID), Target: row.Target,
 		FileName: row.FileName, SizeBytes: row.SizeBytes,
 		ContentHash: row.ContentHash, ManifestHash: row.ManifestHash,
 		Status: row.ScanStatus, ExpiresAt: rfc3339(row.ExpiresAt), CreatedAt: rfc3339(row.CreatedAt),
-		DownloadCount: row.DownloadCount, IncludesTestCases: row.IncludesTestCases,
-		PackagerVersion: row.PackagerVersion, ProfileVersion: row.ProfileVersion,
-		VersionNumber: row.VersionNumber, LatestVersionNumber: row.LatestVersionNumber,
-	}.withVersionState().withServeState(row.ExpiresAt.Time, row.PurgedAt.Time).withheld(row.VersionSummary), nil
+		DownloadCount: row.DownloadCount, PackagerVersion: row.PackagerVersion, ProfileVersion: row.ProfileVersion,
+	}
+	if row.Plugin != nil {
+		artifact = pluginArtifact(artifact, row.Plugin)
+	} else {
+		artifact = artifact.ofSkillVersion(row.SkillVersionID, row.VersionSummary, row.IncludesTestCases)
+	}
+	return artifact.withServeState(row.ExpiresAt.Time, row.PurgedAt.Time).withheld(row.VersionSummary), nil
+}
+
+func (a Artifact) ofSkillVersion(versionID pgtype.UUID, summary VersionSummary, includesTestCases bool) Artifact {
+	a.SkillID, a.SkillVersionID = pgconv.UUIDString(summary.SkillID), pgconv.UUIDString(versionID)
+	a.VersionNumber, a.LatestVersionNumber = summary.VersionNumber, summary.LatestVersionNumber
+	a.IncludesTestCases = includesTestCases
+	return a.withVersionState()
 }
 
 func (s *Service) downloadRow(

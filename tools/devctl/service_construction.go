@@ -76,7 +76,7 @@ func foreignServiceImportsOf(file *ast.File, base, callerID string, identities m
 		if err != nil {
 			continue
 		}
-		internalPath, ok := strings.CutPrefix(importPath, denyPackagePrefix)
+		internalPath, ok := strings.CutPrefix(importPath, platformInternalPath)
 		if !ok {
 			continue
 		}

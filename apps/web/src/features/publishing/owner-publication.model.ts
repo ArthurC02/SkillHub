@@ -3,6 +3,7 @@ import type { DeclarableLicense } from "@skillhub/api-client-ts";
 import type { Publication, Publisher } from "./publishing.service";
 import { isDate, isRecord, isUuid } from "../../core/api/wire";
 import { isAcquisition, isLabelled } from "./availability.model";
+import { isOptionalInteger } from "./public-publication.model";
 
 export const DECLARABLE_LICENSES: readonly DeclarableLicense[] = [
   "Apache-2.0",
@@ -29,8 +30,7 @@ function isRelease(value: unknown) {
     typeof value.rights_attested === "boolean" &&
     isCategorizedFindings(value.findings) &&
     (value.version_id === undefined || isUuid(value.version_id)) &&
-    (value.version_number === undefined ||
-      (typeof value.version_number === "number" && Number.isInteger(value.version_number))) &&
+    isOptionalInteger(value.version_number) &&
     (value.bundle_version === undefined || typeof value.bundle_version === "string") &&
     (value.declared_license === undefined ||
       DECLARABLE_LICENSES.some((license) => license === value.declared_license))

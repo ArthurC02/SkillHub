@@ -100,7 +100,7 @@ func TestAnEscapingFilePathIsBlockedNotFiltered(t *testing.T) {
 		t.Fatal("an escaping entry was accepted")
 	}
 	if !containsCode(r, "entry-path-escape") {
-		t.Errorf("blocked for the wrong reason: %v", blockingCodes(r))
+		t.Errorf("blocked for the wrong reason: %v", r.BlockingCodes())
 	}
 }
 
@@ -158,7 +158,7 @@ func TestGeneratedTakesItsOwnRedistributionValue(t *testing.T) {
 }
 
 func containsCode(r skillpkg.Report, code string) bool {
-	for _, c := range blockingCodes(r) {
+	for _, c := range r.BlockingCodes() {
 		if c == code {
 			return true
 		}

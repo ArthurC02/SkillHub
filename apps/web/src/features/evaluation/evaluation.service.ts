@@ -7,7 +7,7 @@ import { apiFetch, jsonInit } from "../../core/api/client";
 import { useMe } from "../../core/session/me.service";
 import { queryKeys } from "../../core/api/queryKeys";
 import { problems, type Bounds, type CheckKind, type CheckNode } from "./check.model";
-import { isDate, isUuid } from "../../core/api/wire";
+import { isCount, isDate, isUuid } from "../../core/api/wire";
 
 export type GraderScope = "workspace" | "platform";
 
@@ -74,9 +74,7 @@ function isCheckBounds(value: unknown, maximum: number): value is Bounds {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const bounds = value as Partial<Bounds>;
   return (
-    typeof bounds.min === "number" &&
-    Number.isSafeInteger(bounds.min) &&
-    bounds.min >= 0 &&
+    isCount(bounds.min) &&
     typeof bounds.max === "number" &&
     Number.isSafeInteger(bounds.max) &&
     bounds.max >= bounds.min &&

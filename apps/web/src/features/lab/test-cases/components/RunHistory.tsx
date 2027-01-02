@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useRuns, type RunListItem } from "../../../runs";
 import { RunVerdict } from "../../../runs";
 import { ListFreshness } from "../../../../shared/ui/ListFreshness";
+import { refetchThenFocusOnFailure } from "../../../../shared/ui/refetchThenFocusOnFailure";
 import { IN_FLIGHT_RUN_STATUSES } from "../../../runs";
 import { runStatusLabel } from "../../../runs";
 import { canRetainLoadedPage } from "../../../../core/api/client";
@@ -48,10 +49,7 @@ export function RunHistory({
           updatedAt={runs.dataUpdatedAt}
           fetching={runs.isFetching && !runs.isFetchingNextPage}
           paused={paused}
-          refetch={async () => {
-            const result = await runs.refetch();
-            if (result.error) document.getElementById("test-case-history-heading")?.focus();
-          }}
+          refetch={refetchThenFocusOnFailure(runs.refetch, "test-case-history-heading")}
         />
       )}
       {readable &&

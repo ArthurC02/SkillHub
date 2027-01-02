@@ -1,5 +1,4 @@
-import { useOperatorAuditLog } from "../admin.service";
-import { ApiError } from "../../../core/api/client";
+import { canKeepLoadedRows, useOperatorAuditLog } from "../admin.service";
 import { Loading } from "../../../shared/ui/Loading";
 import { ReadFailure } from "../../../shared/ui/LoginRequired";
 import { ListFreshness } from "../../../shared/ui/ListFreshness";
@@ -34,9 +33,7 @@ function ActorCell({ event }: { event: OperatorAuditEvent }) {
 
 function auditPageState(log: ReturnType<typeof useOperatorAuditLog>) {
   const paused = log.fetchStatus === "paused";
-  const nextPageError =
-    log.isFetchNextPageError &&
-    !(log.error instanceof ApiError && log.error.status >= 400 && log.error.status < 500);
+  const nextPageError = canKeepLoadedRows(log.error, log.isFetchNextPageError);
   return {
     paused,
     busy: log.fetchStatus !== "idle",

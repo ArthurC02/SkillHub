@@ -11,8 +11,6 @@ import (
 	"strings"
 )
 
-const denyPackagePrefix = "github.com/ArthurC02/skillhub/apps/platform/internal/"
-
 const objreconcileContextID = "objreconcile"
 
 const depguardFilesKey = "files"
@@ -135,7 +133,7 @@ func (a depguardDenyAudit) deniedContexts(rule string, deny []string) (map[strin
 	denied := map[string]bool{}
 	var problems []string
 	for _, pkg := range deny {
-		path, found := strings.CutPrefix(pkg, denyPackagePrefix)
+		path, found := strings.CutPrefix(pkg, platformInternalPath)
 		if !found {
 			problems = append(problems, fmt.Sprintf(
 				"depguard-deny: %s rule %q denies %q, which is not an apps/platform/internal package", a.lintPath, rule, pkg))
@@ -214,7 +212,7 @@ func specialDepguardProblems(rules map[string]map[string][]string, declared map[
 	for _, rule := range []string{"generic", objreconcileContextID, "shared-kernel"} {
 		actual := map[string]bool{}
 		for _, pkg := range rules[rule]["deny"] {
-			path, ok := strings.CutPrefix(pkg, denyPackagePrefix)
+			path, ok := strings.CutPrefix(pkg, platformInternalPath)
 			if !ok {
 				problems = append(problems, fmt.Sprintf("depguard-deny: %s rule %q denies non-platform package %q", lintPath, rule, pkg))
 				continue

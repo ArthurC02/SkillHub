@@ -4,6 +4,7 @@ import type {
   CreationTraceModelRequestedToolEnum,
 } from "@skillhub/api-client-ts";
 import { contractEnum } from "../../core/api/contract-enum";
+import { isCount, isMember, isRecord } from "../../core/api/wire";
 import type { CreationState } from "./creation.service";
 
 const STATES = contractEnum<CreationTraceEventStateEnum>({
@@ -71,22 +72,20 @@ export interface CreationTracePage {
 }
 
 type Check = (value: unknown) => boolean;
-const count: Check = (v) => Number.isSafeInteger(v) && Number(v) >= 0;
+const count: Check = isCount;
 const flag: Check = (v) => typeof v === "boolean";
 const cost: Check = (v) => v === null || count(v);
 const text: Check = (v) => typeof v === "string" && v.length > 0;
 const member =
   (values: readonly string[]): Check =>
   (v) =>
-    typeof v === "string" && values.includes(v);
+    isMember(v, values);
 
 function fields(value: unknown, checks: Record<string, Check>): value is Record<string, unknown> {
   return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
+    isRecord(value) &&
     Object.keys(value).every((key) => Object.hasOwn(checks, key)) &&
-    Object.entries(checks).every(([key, check]) => check((value as Record<string, unknown>)[key]))
+    Object.entries(checks).every(([key, check]) => check(value[key]))
   );
 }
 const details: Check = (value) =>
