@@ -7,7 +7,7 @@ verified:
 sources:
   - resource: "apps/platform/internal/trial/execution/job.go#L253-275"
     excerpt_sha256: "sha256:65c482960460daa739b2ca93247051f448365848a6274d0e6585e3cce6767ed6"
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/run_orchestration_integration_test.go#L545-564"
+  - resource: "apps/platform/internal/entrypoint/api/apiserver/run_orchestration_integration_test.go#L579-598"
     excerpt_sha256: "sha256:d44f4a05fe8d9c2478b0ec053382129c416d97a7a0063235b241be59761db435"
 ---
 Transient provider refusals start at most the configured number of attempts, after which the run fails as a provider error.

@@ -7,7 +7,7 @@ verified:
 sources:
   - resource: "apps/platform/internal/trial/evidence/service.go#L199-204"
     excerpt_sha256: "sha256:20d027d1998fca7a612b64b08e971530d36111821ddcee6dd1903a5499d755f9"
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/trace_integration_test.go#L604-640"
+  - resource: "apps/platform/internal/entrypoint/api/apiserver/trace_integration_test.go#L606-642"
     excerpt_sha256: "sha256:728df401b9a0a8df88392eaeec840c728d77c5290f105073227ffc34cd976441"
 ---
 An event whose run_id or attempt differs from the ingestion token's grant is refused and counted as rejected.
