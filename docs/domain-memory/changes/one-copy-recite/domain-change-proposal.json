@@ -1,0 +1,491 @@
+{
+  "format": "domain-change-proposal/v1",
+  "proposal_id": "one-copy-recite",
+  "proposer": "agent:coding-agent",
+  "requirement_id": "one-copy-recite",
+  "status": "verified",
+  "change_classification": "routine",
+  "submitted_at": "2027-01-02T06:16:34.949279Z",
+  "verified_at": "2027-01-02T06:17:13.262426Z",
+  "finalized_at": null,
+  "applied_at": null,
+  "proposal_revision": 1,
+  "base_registry_revision": {
+    "observed_commit": "da67fe35fc9c44d42eaae7d8dfefaba8c7a326c2",
+    "registry_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a",
+    "committed_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a"
+  },
+  "affected_contexts": [
+    "analytics",
+    "creation",
+    "eval",
+    "identity",
+    "ingest",
+    "packaging",
+    "publishing",
+    "registry",
+    "run",
+    "testlab"
+  ],
+  "rule_ids": [],
+  "contract_ids": [],
+  "ownership_decision": {
+    "owner_context": "<context-id>",
+    "invariant": "<falsifiable-rule>",
+    "evidence": []
+  },
+  "boundary_decision": {
+    "interaction": "<existing-or-proposed-collaboration>",
+    "consistency": "<synchronous-or-eventual>",
+    "prohibited_dependencies": [],
+    "evidence": []
+  },
+  "implementation_design": null,
+  "event_change": null,
+  "contract_change": null,
+  "registry_updates": [
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-timed-out-run-ends-its-live-attempt",
+        "statement": "When a Run reaches its deadline while an attempt is still live, the attempt is finished as timed out in the same step that moves the Run to timed_out, whether the deadline is noticed by the Run's own job or by the supervisor; a timed-out Run never leaves a live attempt behind.",
+        "contexts": [
+          "run"
+        ],
+        "examples": [
+          "A sandbox still running at the deadline: the Run becomes timed_out and its attempt carries the timeout error class.",
+          "A Run whose job died before its deadline: the supervisor times it out and closes the attempt the job left live."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/trial/execution/job.go",
+            "lines": {
+              "start": 655,
+              "end": 659
+            },
+            "content_sha256": "sha256:cfb75170f1fa4cb4934a69b78dac7b9b619bc00c4b04151c22b39a42dd95008d",
+            "excerpt_sha256": "sha256:d203da4d52e127b1846c71437af823e197d481c0a4d39f7a3c1373142583ad68",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/trial/execution/supervisor.go",
+            "lines": {
+              "start": 131,
+              "end": 133
+            },
+            "content_sha256": "sha256:5cd3501c6827c13dbc77fb1c788c60832bd2122d102a59a962886343dac104fb",
+            "excerpt_sha256": "sha256:ed80f4c115308c77e3f95c86f9fdc297739a3f1969372a063d255f0ec7f2a225",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "analytics-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "analytics",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 297,
+              "end": 297
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:101f269cac55f7df989edf1c7dc2c82040fee75ddce602a015ac897bb9b05068",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 61,
+              "end": 61
+            },
+            "excerpt_sha256": "sha256:94e9dea507f50aff153aeef705a9cd9b10532fdea612161b75a2d515fd52a3e5"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "testlab-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "testlab",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 298,
+              "end": 298
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:a217733a385f443b66613d7181ad0fcda2d76f58af0337eb98a22bf3afc3fa2e",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 62,
+              "end": 62
+            },
+            "excerpt_sha256": "sha256:9f291ec09e82f7aac8c977e0ff646df2a1963d548b316d378ea85bc222707cce"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "run-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "run",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 299,
+              "end": 299
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:d46152cb58f3e63ae83b091a659644a71bb98edaaa9e641779d94f1cde1b0364",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 63,
+              "end": 63
+            },
+            "excerpt_sha256": "sha256:03fb2d7b1d5ed909f511a3f6d350d580f7ad458bb32057023a97ca5e1b91c657"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "packaging-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "packaging",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 300,
+              "end": 300
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:70a173d82b2084fc3ef5a8c12d92b0e906fb2377aee147656437a51492fd3066",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 64,
+              "end": 64
+            },
+            "excerpt_sha256": "sha256:647cec0721b44499df4242fb0b21ac2dd2a9e7d5e3f7f0d0dfcb1c4bf9a06769"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "creation-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "creation",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 301,
+              "end": 301
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:ea89b07811a7efa9e43358783976b8abcd445f7abeec7a8b1153e022588820fd",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 65,
+              "end": 65
+            },
+            "excerpt_sha256": "sha256:c9cae7c12e9af3a872da5ff34ca3bb70bf99b37ee7b5c6e837e449be66f47be2"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "eval-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "eval",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 302,
+              "end": 302
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:0070fc188562407256874292cc699b576ce5823cee930fc8561eb4f2194e2609",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 66,
+              "end": 66
+            },
+            "excerpt_sha256": "sha256:3dce59b19afa245cbf9233679a473a6f12e977232e48b7a996bea39f17c1418d"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "publishing-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "publishing",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 303,
+              "end": 303
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:d2f205a22a1246d5467e82a16fd7304a380fed48ca46ba4d2afd1dd2ede232d6",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 67,
+              "end": 67
+            },
+            "excerpt_sha256": "sha256:5a4271f7d52e39b4c0b40506defd594d7b6266b1863402aa52f077213e8a3fa4"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "registry-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "registry",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 304,
+              "end": 304
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:43bb78d47775f9c9a39c76cfa855409f4794247049e9eb8492f504631e8afdd0",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 72,
+              "end": 72
+            },
+            "excerpt_sha256": "sha256:3e131ca4d5a1a5c3cd4ccded7be231c677608ec7e3023f63f1197722d1801e96"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "ingest-identity-workspace-purge",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "ingest",
+        "consumer_context": "identity",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 305,
+              "end": 305
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:35fa68a17c790b5d0611f76f22885b12bf1fb3c789707cd36fe5b4ec7bb2cdea",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/creator/workspace/purge.go",
+            "lines": {
+              "start": 73,
+              "end": 73
+            },
+            "excerpt_sha256": "sha256:bdfe758737c27fdd6053232ab772da1a38b8eeed93ff6b4b8d75580f9cab2d05"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "run-registry-version-references",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "run",
+        "consumer_context": "registry",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 275,
+              "end": 275
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:9294d276b1997a4340eca9cbaffa3d1b553e0570fa05c5f5b05ac1dacedc5b5c",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "packaging-registry-version-references",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "packaging",
+        "consumer_context": "registry",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 276,
+              "end": 276
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:e15e580dafcd244d704d134b27136d2bcb90fbb118cd7fb942afeddc4b1fda80",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "publishing-registry-version-references",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "publishing",
+        "consumer_context": "registry",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 277,
+              "end": 277
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:e26bc149ef018334dc26aa8258b4d7553af266f31a16eaf0fe14f027f0f14e5f",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    },
+    {
+      "operation": "upsert",
+      "asset": "interactions",
+      "record": {
+        "id": "testlab-registry-skill-references",
+        "consistency": "synchronous",
+        "delivery": "composition-root hook inside the caller's transaction",
+        "producer_context": "testlab",
+        "consumer_context": "registry",
+        "evidence": [
+          {
+            "path": "apps/platform/internal/entrypoint/wiring/maintenance_actions.go",
+            "lines": {
+              "start": 278,
+              "end": 278
+            },
+            "content_sha256": "sha256:7393ad0a8a90ca3142625f6b9b6bbce79933318cde6cd0f99d0879296d626711",
+            "excerpt_sha256": "sha256:8a19f2f76fc08b0b256a21e00b3f06b218e56ca69e9283578561465901a80053",
+            "source_kind": "implementation"
+          }
+        ],
+        "status": "reviewed"
+      }
+    }
+  ],
+  "risk_flags": [],
+  "open_questions": [],
+  "approvals": [
+    {
+      "role": "developer",
+      "reviewer": "ArthurC",
+      "decision": "approved",
+      "approved_at": "2027-01-02T06:17:12.516507Z",
+      "scope": "Re-cite the purge wiring interactions and the timed-out Run rule after their code moved; the facts are unchanged",
+      "proposal_revision": 1,
+      "base_registry_revision": {
+        "observed_commit": "da67fe35fc9c44d42eaae7d8dfefaba8c7a326c2",
+        "registry_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a",
+        "committed_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a"
+      }
+    }
+  ],
+  "supersedes": [
+    "purge-reads-grouped-recite",
+    "shifted-recite-2026-10-24"
+  ]
+}

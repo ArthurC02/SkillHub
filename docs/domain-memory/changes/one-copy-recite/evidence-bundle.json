@@ -1,0 +1,29 @@
+{
+  "format": "domain-evidence-bundle/v1",
+  "requirement_id": "one-copy-recite",
+  "proposal_id": "one-copy-recite",
+  "registry_revision": {
+    "observed_commit": "da67fe35fc9c44d42eaae7d8dfefaba8c7a326c2",
+    "registry_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a",
+    "committed_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a"
+  },
+  "approvals": [],
+  "scm_attestation": null,
+  "counterfactual_check": null,
+  "sources": [],
+  "test_results": [
+    {
+      "obligation_id": "evidence-current",
+      "status": "passed",
+      "evidence": ".domain-memory/domain-memory.exe verify-evidence --registry-root docs/domain-memory --repo-root . --package-root docs/domain-memory/changes/one-copy-recite --path apps/platform/internal/creator/workspace/purge.go --path apps/platform/internal/entrypoint/wiring/maintenance_actions.go --path apps/platform/internal/trial/execution/job.go --path apps/platform/internal/trial/execution/supervisor.go",
+      "command_profile": "verify-evidence",
+      "exit_code": 0,
+      "output_sha256": "sha256:2c6830fdb4cfda633c4ba8867aa17da311352f8850cb96439e141ab50a2b9331",
+      "finished_at": "2027-01-02T06:17:12.458862Z"
+    }
+  ],
+  "contract_checks": [],
+  "architecture_checks": [],
+  "security_checks": [],
+  "residual_risks": []
+}
