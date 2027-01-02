@@ -3,12 +3,12 @@
   "proposal_id": "reuse-helpers-recite",
   "proposer": "agent:coding-agent",
   "requirement_id": "reuse-helpers-recite",
-  "status": "verified",
+  "status": "applied",
   "change_classification": "routine",
   "submitted_at": "2027-01-02T06:35:24.059896Z",
   "verified_at": "2027-01-02T06:35:24.916782Z",
-  "finalized_at": null,
-  "applied_at": null,
+  "finalized_at": "2027-01-02T06:35:26.434301Z",
+  "applied_at": "2027-01-02T06:35:32.920463Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "123e29ea8c7eaa02d8ad792318133df1bf3351be",
@@ -118,5 +118,9 @@
   ],
   "supersedes": [
     "a-skills-name-is-its-folders-name-2026-11-23"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "75fb0bdb2d1bbc9a3d014aab3b9cc11d7d620c14",
+    "registry_digest": "sha256:e119534db09c71077c4ad9815ff2c7948209ade93494449734eb3746fb1ae3a3"
+  }
 }

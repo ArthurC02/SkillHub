@@ -3,14 +3,14 @@ type: Business Rule
 status: stable
 verified:
   - by: "human:ArthurC"
-    at: "2026-11-22T17:35:01.950480Z"
+    at: "2027-01-02T06:35:24.471810Z"
 sources:
   - resource: "apps/platform/internal/shared/skillpkg/layout.go#L212-220"
     excerpt_sha256: "sha256:c5e8afd3b48244bda5805791b7a4cc9284b764922d0a71ea9816f2bbf8b2057e"
-  - resource: "apps/platform/internal/skill/admission/service.go#L260-279"
-    excerpt_sha256: "sha256:f4a820e5599866674c2a02f0032f2c05f79664e1c31755a0e6ec479f80c7fb5f"
-  - resource: "apps/platform/internal/skill/admission/source.go#L108-143"
-    excerpt_sha256: "sha256:070ea393713564d825c6f0eb3941dab473ba57a678dd50bc164414d215154ff5"
+  - resource: "apps/platform/internal/skill/admission/service.go#L260-269"
+    excerpt_sha256: "sha256:2147570cd3d47f51384ad12c8f3a3d0c1e554fc3b1e5b4c058b1033560a1be74"
+  - resource: "apps/platform/internal/skill/admission/source.go#L115-125"
+    excerpt_sha256: "sha256:72a13222a4cc0d15123c75ac924f8fbd629a80c94d4c87367fc06275ec9b72fc"
   - resource: "apps/platform/internal/shared/skillpkg/layout_test.go#L316-349"
     excerpt_sha256: "sha256:16642890f015580d55988def204d320b1549585534f56545008ba10781ec90a7"
   - resource: "apps/platform/internal/skill/admission/source_test.go#L329-351"

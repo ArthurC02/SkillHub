@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-11-22T17:35:01.950480Z"
 sources:
-  - resource: "apps/platform/internal/skill/admission/source.go#L84-102"
+  - resource: "apps/platform/internal/skill/admission/source.go#L83-101"
     excerpt_sha256: "sha256:1eed6f0e19d93b7c23c49fa1495b4f9d2131ad738f563dd3fd522d6d5b43dce4"
   - resource: "apps/platform/internal/skill/admission/source_test.go#L250-283"
     excerpt_sha256: "sha256:9e74865fda7a04f0a588b0989424398871fc2622213c7d69bca860f066113cf8"

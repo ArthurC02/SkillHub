@@ -8,7 +8,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-10-24T10:35:00.265291Z"
 sources:
-  - resource: "apps/platform/internal/skill/delivery/download.go#L210-215"
+  - resource: "apps/platform/internal/skill/delivery/download.go#L204-209"
     excerpt_sha256: "sha256:3921f2feaca8a3c98c9f662b9a56005332ae665be7e00034e1192e795c52ab6f"
   - resource: "apps/platform/internal/skill/delivery/packaging.go#L1027-1040"
     excerpt_sha256: "sha256:f62289177ebc15e1b203887af0068e6be773c63b43cae072b7630b31c67a3831"
