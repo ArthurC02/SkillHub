@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
@@ -99,9 +98,7 @@ func (w creationWordSearch) degradedIDs(ctx context.Context) ([]string, error) {
 }
 
 func (s *Service) embedCreationQuery(ctx context.Context, query string) (pgvector.Vector, float64, bool) {
-	embedCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
-	embedResp, err := s.LLM.Embed(embedCtx, []string{query}, 10*time.Second)
+	embedResp, err := embed(ctx, s.LLM, query)
 	if err != nil || len(embedResp.Vectors) == 0 {
 		return pgvector.Vector{}, 0, false
 	}

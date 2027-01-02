@@ -8,17 +8,23 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
 	identity "github.com/ArthurC02/skillhub/apps/platform/internal/creator/workspace"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/audit"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/partition"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/envx"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/storage/objreconcile"
 	analytics "github.com/ArthurC02/skillhub/apps/platform/internal/product/learning"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/product/operations"
 	ingest "github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
+	packaging "github.com/ArthurC02/skillhub/apps/platform/internal/skill/delivery"
+	catalog "github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
 	registry "github.com/ArthurC02/skillhub/apps/platform/internal/skill/library"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/publishing"
 	testlab "github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 	trace "github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
 	run "github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
+	eval "github.com/ArthurC02/skillhub/apps/platform/internal/trial/improvement"
 )
 
 const defaultMaintenanceBatch = 100
@@ -260,4 +266,45 @@ func planRotation(ctx context.Context, pool *pgxpool.Pool, now time.Time, family
 		count(family.name+"_partitions_dropped", int64(len(report.Dropped)), false),
 		count(family.name+"_events_removed", rows, false),
 	}, nil
+}
+
+func SkillPurger(pool *pgxpool.Pool) *registry.Service {
+	return &registry.Service{
+		Pool: pool,
+		PurgeReads: registry.PurgeReads{
+			VersionsInRuns:      run.SkillVersionsInRuns,
+			VersionsInDownloads: packaging.SkillVersionsInDownloads,
+			VersionsInBundles:   publishing.SkillVersionsInBundles,
+			SkillsWithTestCases: testlab.SkillsWithTestCases,
+			SkillsWithHeldNames: publishing.SkillsWithHeldNames,
+		},
+		RemoveFromIndex: catalog.RemoveSkillFromIndex,
+	}
+}
+
+func AccountPurger(pool *pgxpool.Pool) *identity.Service {
+	svc := &identity.Service{Pool: pool}
+	WireWorkspacePurge(svc, pool)
+	return svc
+}
+
+func WireWorkspacePurge(identitySvc *identity.Service, pool *pgxpool.Pool) {
+	testlabPurgeSvc := &testlab.Service{Pool: pool, ClearSightings: objreconcile.ClearDatasetSightings}
+	runPurgeSvc := &run.Service{Pool: pool, ClearSightings: objreconcile.ClearArtifactSightings}
+	packagingPurgeSvc := &packaging.Service{Pool: pool, ClearSightings: objreconcile.ClearArtifactSightings}
+	ingestPurgeSvc := &ingest.Service{Pool: pool, SourcesInVersions: registry.SourcesInVersions}
+
+	identitySvc.PurgeAnalytics = analytics.PurgeWorkspace
+	identitySvc.PurgeTestData = testlabPurgeSvc.PurgeWorkspace
+	identitySvc.PurgeRunArtifacts = runPurgeSvc.PurgeWorkspace
+	identitySvc.PurgeDownloads = packagingPurgeSvc.PurgeWorkspace
+	identitySvc.PurgeCreation = creation.PurgeWorkspace
+	identitySvc.PurgeEvaluations = eval.PurgeWorkspace
+	identitySvc.PurgePublications = publishing.PurgeWorkspace
+	identitySvc.PurgeSkills = SkillPurger(pool).PurgeWorkspace
+	identitySvc.PurgeImportSources = ingestPurgeSvc.PurgeWorkspace
+	identitySvc.DatasetObjectKeys = testlab.WorkspaceObjectKeys
+	identitySvc.RunArtifactObjectKeys = run.WorkspaceObjectKeys
+	identitySvc.DownloadArtifactObjectKeys = packaging.WorkspaceObjectKeys
+	identitySvc.WorkspaceQuiescent = run.PurgeQuiescent
 }

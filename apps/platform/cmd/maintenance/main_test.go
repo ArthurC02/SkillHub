@@ -30,7 +30,7 @@ import (
 )
 
 func TestPurgeServiceCarriesEveryContextsStep(t *testing.T) {
-	svc := reflect.ValueOf(*purgeService(nil))
+	svc := reflect.ValueOf(*wiring.AccountPurger(nil))
 	for i := range svc.NumField() {
 		field := svc.Field(i)
 		if (field.Type() == reflect.TypeFor[identity.WorkspacePurge]() ||
@@ -156,7 +156,7 @@ func TestPurgeFeedbackRefusesWithoutARetentionWindow(t *testing.T) {
 }
 
 func TestTheDeletionSweepCarriesEveryReferenceRead(t *testing.T) {
-	svc := reflect.ValueOf(registryPurger(nil).PurgeReads)
+	svc := reflect.ValueOf(wiring.SkillPurger(nil).PurgeReads)
 	for i := range svc.NumField() {
 		field := svc.Field(i)
 		if field.Type() == reflect.TypeFor[registry.ReferenceRead]() && field.IsNil() {
@@ -179,7 +179,7 @@ func (queryFailingTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, 
 }
 
 func TestAccountPurgeAsksRegistryWhichImportSourcesAreStillUsed(t *testing.T) {
-	err := purgeService(nil).PurgeImportSources(context.Background(), queryFailingTx{}, pgtype.UUID{})
+	err := wiring.AccountPurger(nil).PurgeImportSources(context.Background(), queryFailingTx{}, pgtype.UUID{})
 	if !errors.Is(err, errNoDatabaseHere) {
 		t.Errorf("the ingest purge step stopped before reading its sources: %v", err)
 	}

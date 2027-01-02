@@ -120,7 +120,7 @@ type App struct {
 func NewApp(cfg Config) (*App, error) {
 	identitySvc := &identity.Service{Pool: cfg.Pool, OAuth: identity.ProviderOrNone(cfg.OAuth)}
 	testlabSvc := newTestLab(cfg.Pool, identitySvc)
-	wireWorkspacePurge(identitySvc, testlabSvc, cfg.Pool)
+	wiring.WireWorkspacePurge(identitySvc, cfg.Pool)
 	auth := newAuthHandler(cfg, identitySvc)
 
 	jobs, err := queue.New(cfg.Pool, nil)
@@ -205,37 +205,6 @@ func newTestLab(pool *pgxpool.Pool, identitySvc *identity.Service) *testlab.Serv
 		Pool: pool, MayStoreObjects: identitySvc.MayStoreObjects, ClearSightings: objreconcile.ClearDatasetSightings,
 		ValidateCheck: (&checks.CheckValidator{Pool: pool}).ValidateCheck,
 	}
-}
-
-func wireWorkspacePurge(identitySvc *identity.Service, testlabSvc *testlab.Service, pool *pgxpool.Pool) {
-	runPurgeSvc := &run.Service{Pool: pool, ClearSightings: objreconcile.ClearArtifactSightings}
-	packagingPurgeSvc := &packaging.Service{Pool: pool, ClearSightings: objreconcile.ClearArtifactSightings}
-	registryPurgeSvc := &registry.Service{
-		Pool: pool,
-		PurgeReads: registry.PurgeReads{
-			VersionsInRuns:      run.SkillVersionsInRuns,
-			VersionsInDownloads: packaging.SkillVersionsInDownloads,
-			VersionsInBundles:   publishing.SkillVersionsInBundles,
-			SkillsWithTestCases: testlab.SkillsWithTestCases,
-			SkillsWithHeldNames: publishing.SkillsWithHeldNames,
-		},
-		RemoveFromIndex: catalog.RemoveSkillFromIndex,
-	}
-	ingestPurgeSvc := &ingest.Service{Pool: pool, SourcesInVersions: registry.SourcesInVersions}
-
-	identitySvc.PurgeAnalytics = analytics.PurgeWorkspace
-	identitySvc.PurgeTestData = testlabSvc.PurgeWorkspace
-	identitySvc.PurgeRunArtifacts = runPurgeSvc.PurgeWorkspace
-	identitySvc.PurgeDownloads = packagingPurgeSvc.PurgeWorkspace
-	identitySvc.PurgeCreation = creation.PurgeWorkspace
-	identitySvc.PurgeEvaluations = eval.PurgeWorkspace
-	identitySvc.PurgePublications = publishing.PurgeWorkspace
-	identitySvc.PurgeSkills = registryPurgeSvc.PurgeWorkspace
-	identitySvc.PurgeImportSources = ingestPurgeSvc.PurgeWorkspace
-	identitySvc.DatasetObjectKeys = testlab.WorkspaceObjectKeys
-	identitySvc.RunArtifactObjectKeys = run.WorkspaceObjectKeys
-	identitySvc.DownloadArtifactObjectKeys = packaging.WorkspaceObjectKeys
-	identitySvc.WorkspaceQuiescent = run.PurgeQuiescent
 }
 
 func newAuthHandler(cfg Config, identitySvc *identity.Service) *identity.Handler {

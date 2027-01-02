@@ -323,19 +323,27 @@ func (s *Service) matchesWithoutFilters(ctx context.Context, queries *gen.Querie
 	return len(unfiltered) > 0, nil
 }
 
-func (s *Service) embedQuery(ctx context.Context, query string) (*pgvector.Vector, error) {
+func embed(ctx context.Context, model Model, query string) (*Embeddings, error) {
 
 	// budget-over: app.EMBED_TIMEOUT_SECONDS
 	embedCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
-	embedResp, err := s.LLM.Embed(embedCtx, []string{query}, 10*time.Second)
+	embedResp, err := model.Embed(embedCtx, []string{query}, 10*time.Second)
 	if err != nil {
 		return nil, err
 	}
 
 	if embedResp == nil {
 		return nil, errors.New("catalog: embed returned no vectors")
+	}
+	return embedResp, nil
+}
+
+func (s *Service) embedQuery(ctx context.Context, query string) (*pgvector.Vector, error) {
+	embedResp, err := embed(ctx, s.LLM, query)
+	if err != nil {
+		return nil, err
 	}
 	s.recordCallCost(ctx, credit.KindSearchEmbedding, embedResp.Model, embedResp.Usage)
 	if len(embedResp.Vectors) == 0 {

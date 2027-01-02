@@ -23,11 +23,8 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/storage/objstore/objstoretest"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/delivery"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/library"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/publishing"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
 )
 
 type recordingStore struct {
@@ -1796,18 +1793,7 @@ func assertPurgedWorkspaceIsGone(t *testing.T, pool *pgxpool.Pool, workspaceID p
 	}
 }
 
-func registryPurger(pool *pgxpool.Pool) *registry.Service {
-	return &registry.Service{
-		Pool: pool,
-		PurgeReads: registry.PurgeReads{
-			VersionsInRuns:      run.SkillVersionsInRuns,
-			VersionsInDownloads: packaging.SkillVersionsInDownloads,
-			VersionsInBundles:   publishing.SkillVersionsInBundles,
-			SkillsWithTestCases: testlab.SkillsWithTestCases,
-			SkillsWithHeldNames: publishing.SkillsWithHeldNames,
-		},
-	}
-}
+func registryPurger(pool *pgxpool.Pool) *registry.Service { return wiring.SkillPurger(pool) }
 
 func TestADeletionSweepIsNotHeldUpByOlderSkillsThatStayReferenced(t *testing.T) {
 	pool := requireDB(t)

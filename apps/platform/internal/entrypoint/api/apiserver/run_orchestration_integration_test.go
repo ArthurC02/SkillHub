@@ -769,6 +769,45 @@ func TestADriverResumingADispatchedRunCountsItsWallClockFromTheDispatch(t *testi
 	wantAttemptTimedOut(t, pool, dispatched.ID)
 }
 
+func TestARunThatTimesOutBetweenAttemptsNamesItsLastAttempt(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	svc := &run.Service{Pool: pool, Gateway: providertest.NewGateway()}
+	for name, settle := range map[string]func(ctx context.Context, ws, runID pgtype.UUID) error{
+		"driver":     svc.Drive,
+		"supervisor": func(ctx context.Context, _, _ pgtype.UUID) error { return svc.Supervise(ctx) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFixture(t, a, pool, "alice-late-after-refusal-"+name)
+			created := f.start(t)
+			ws, runID := mustUUID(t, f.workspaceID), mustUUID(t, created.RunID)
+			insertUnissuedAttempt(t, gen.New(pool), ws, runID, 1)
+			last := insertUnissuedAttempt(t, gen.New(pool), ws, runID, 2)
+			if _, err := pool.Exec(ctx, `UPDATE run_attempts SET finished_at = now(), error_class = 'capacity' WHERE run_id = $1`, runID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE runs SET created_at = now() - make_interval(secs => $2) WHERE id = $1`,
+				runID, (run.SlotWaitLimit + time.Minute).Seconds()); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := settle(ctx, ws, runID); err != nil {
+				t.Fatal(err)
+			}
+
+			var named pgtype.UUID
+			if err := pool.QueryRow(ctx, `SELECT run_attempt_id FROM run_status_transitions WHERE run_id = $1 AND to_status = 'timed_out'`,
+				runID).Scan(&named); err != nil {
+				t.Fatal(err)
+			}
+			if named != last.ID {
+				t.Errorf("the timeout names attempt %v, want the last one %v", named, last.ID)
+			}
+		})
+	}
+}
+
 func TestTimeSpentWaitingForASlotIsBoundedByTheWaitLimitNotTheWallClock(t *testing.T) {
 	pool := requireDB(t)
 	a := newAPI(t, pool)

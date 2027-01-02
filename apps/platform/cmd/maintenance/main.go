@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/creator/creation"
 	"io"
 	"log/slog"
 	"os"
@@ -26,14 +25,10 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/product/learning"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/product/operations"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/admission"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/delivery"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/discovery"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/library"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/skill/publishing"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/design"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution"
-	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/improvement"
 )
 
 func main() {
@@ -326,7 +321,7 @@ func purgeDeletedSkills(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	sweep, err := registryPurger(pool).PurgeDeletedSkills(ctx, grace, wiring.MaintenanceBatch())
+	sweep, err := wiring.SkillPurger(pool).PurgeDeletedSkills(ctx, grace, wiring.MaintenanceBatch())
 	if err == nil {
 
 		slog.Info("deleted skill purge complete",
@@ -368,7 +363,7 @@ func purgeAccounts(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	svc := purgeService(pool)
+	svc := wiring.AccountPurger(pool)
 	n, purgeErr := svc.PurgeExpiredAccounts(ctx, store, grace, wiring.MaintenanceBatch())
 
 	logSweep("account purge", purgeErr, "accounts_purged", n)
@@ -385,7 +380,7 @@ func replayPurges(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	n, err := identity.PurgeLedgerReplay{Accounts: purgeService(pool)}.Run(ctx, store)
+	n, err := identity.PurgeLedgerReplay{Accounts: wiring.AccountPurger(pool)}.Run(ctx, store)
 	logSweep("purge ledger replay", err, "accounts_purged_again", n)
 	return err
 }
@@ -413,46 +408,6 @@ func logSweep(sweep string, err error, counts ...any) {
 		return
 	}
 	slog.Info(sweep+" complete", counts...)
-}
-
-func registryPurger(pool *pgxpool.Pool) *registry.Service {
-	return &registry.Service{
-		Pool: pool,
-		PurgeReads: registry.PurgeReads{
-			VersionsInRuns:      run.SkillVersionsInRuns,
-			VersionsInDownloads: packaging.SkillVersionsInDownloads,
-			VersionsInBundles:   publishing.SkillVersionsInBundles,
-			SkillsWithTestCases: testlab.SkillsWithTestCases,
-			SkillsWithHeldNames: publishing.SkillsWithHeldNames,
-		},
-		RemoveFromIndex: catalog.RemoveSkillFromIndex,
-	}
-}
-
-func purgeService(pool *pgxpool.Pool) *identity.Service {
-	testlabSvc := &testlab.Service{Pool: pool, ClearSightings: objreconcile.ClearDatasetSightings}
-	runSvc := &run.Service{Pool: pool, ClearSightings: objreconcile.ClearArtifactSightings}
-	packagingSvc := &packaging.Service{Pool: pool, ClearSightings: objreconcile.ClearArtifactSightings}
-	registrySvc := registryPurger(pool)
-	ingestSvc := &ingest.Service{Pool: pool, SourcesInVersions: registry.SourcesInVersions}
-	return &identity.Service{
-		Pool: pool,
-		WorkspacePurges: identity.WorkspacePurges{
-			PurgeAnalytics:     analytics.PurgeWorkspace,
-			PurgeTestData:      testlabSvc.PurgeWorkspace,
-			PurgeRunArtifacts:  runSvc.PurgeWorkspace,
-			PurgeDownloads:     packagingSvc.PurgeWorkspace,
-			PurgeSkills:        registrySvc.PurgeWorkspace,
-			PurgeImportSources: ingestSvc.PurgeWorkspace,
-			PurgeCreation:      creation.PurgeWorkspace,
-			PurgeEvaluations:   eval.PurgeWorkspace,
-			PurgePublications:  publishing.PurgeWorkspace,
-		},
-		DatasetObjectKeys:          testlab.WorkspaceObjectKeys,
-		RunArtifactObjectKeys:      run.WorkspaceObjectKeys,
-		DownloadArtifactObjectKeys: packaging.WorkspaceObjectKeys,
-		WorkspaceQuiescent:         run.PurgeQuiescent,
-	}
 }
 
 func checkSources(ctx context.Context, pool *pgxpool.Pool) error {

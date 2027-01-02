@@ -21,6 +21,7 @@ import (
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/db/gen"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/persistence/pgconv"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/runtime/textx"
+	"github.com/ArthurC02/skillhub/apps/platform/internal/shared/skillpkg"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/execution/halt"
 )
 
@@ -110,11 +111,7 @@ func (d *driver) execute(ctx context.Context, attempts []gen.RunAttempt) error {
 		return d.finish(ctx, pgtype.UUID{}, gen.RunStatusCancelled, failureCancelled, "派送之前就被取消")
 	}
 	if d.expired() {
-		if live != nil {
-			return d.finishAttemptAndRun(ctx, *live, errClassTimeout, string(d.timeoutReason()),
-				runEnding{to: gen.RunStatusTimedOut, failure: failureTimeout, reason: d.timeoutReason()})
-		}
-		return d.finish(ctx, pgtype.UUID{}, gen.RunStatusTimedOut, failureTimeout, d.timeoutReason())
+		return finishTimedOut(ctx, d, attempts)
 	}
 
 	switch {
@@ -655,6 +652,18 @@ func (d *driver) advance(ctx context.Context, attemptID pgtype.UUID, to gen.RunS
 	return d.transition(ctx, attemptID, to, "", reason)
 }
 
+func finishTimedOut(ctx context.Context, d *driver, attempts []gen.RunAttempt) error {
+	if live := liveAttempt(attempts); live != nil {
+		return d.finishAttemptAndRun(ctx, *live, errClassTimeout, string(d.timeoutReason()),
+			runEnding{to: gen.RunStatusTimedOut, failure: failureTimeout, reason: d.timeoutReason()})
+	}
+	var lastAttemptID pgtype.UUID
+	if len(attempts) > 0 {
+		lastAttemptID = attempts[len(attempts)-1].ID
+	}
+	return d.finish(ctx, lastAttemptID, gen.RunStatusTimedOut, failureTimeout, d.timeoutReason())
+}
+
 func (d *driver) finish(
 	ctx context.Context, attemptID pgtype.UUID, to gen.RunStatus, failureClass FailureClass, reason statusReason,
 ) error {
@@ -755,8 +764,6 @@ const runArtifactRetention = 121 * 24 * time.Hour
 const (
 	maxArtifactContentTypeBytes = 255
 	maxArtifactFileNameBytes    = 1024
-	firstPrintableRune          = 0x20
-	numberedDeviceNameLen       = 4
 )
 
 func artifactNameKey(fileName string) string { return strings.ToLower(fileName) }
@@ -860,30 +867,11 @@ func validArtifactFileName(name string) bool {
 		return false
 	}
 	for _, part := range strings.Split(name, "/") {
-		if !validArtifactPathSegment(part) {
+		if !skillpkg.IsPortablePathPart(part) {
 			return false
 		}
 	}
 	return true
-}
-
-func validArtifactPathSegment(part string) bool {
-	if part == "" || part == "." || part == ".." || strings.TrimRight(part, " .") != part ||
-		strings.ContainsAny(part, `<>:"|?*`) {
-		return false
-	}
-	for _, r := range part {
-		if r < firstPrintableRune {
-			return false
-		}
-	}
-	return !reservedDeviceName(part)
-}
-
-func reservedDeviceName(part string) bool {
-	base := strings.ToLower(strings.SplitN(part, ".", 2)[0])
-	return base == "con" || base == "prn" || base == "aux" || base == "nul" ||
-		(len(base) == numberedDeviceNameLen && (strings.HasPrefix(base, "com") || strings.HasPrefix(base, "lpt")) && base[3] >= '1' && base[3] <= '9')
 }
 
 func (d *driver) finishAttempt(ctx context.Context, attempt gen.RunAttempt, errClass, message string) error {

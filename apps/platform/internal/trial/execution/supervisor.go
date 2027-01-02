@@ -129,18 +129,8 @@ func (s *Service) superviseRun(ctx context.Context, run gen.Run, policy []byte) 
 		return err
 	}
 	if clock := s.DispatchGate().runClock(ctx, run, policy, attempts); clock.expired(s.now()) {
-		var lastAttemptID pgtype.UUID
-		if len(attempts) > 0 {
-			lastAttemptID = attempts[len(attempts)-1].ID
-		}
 		d := &driver{svc: s, cur: run, policy: policy, clock: clock}
-		var err error
-		if live := liveAttempt(attempts); live != nil {
-			err = d.finishAttemptAndRun(ctx, *live, errClassTimeout, string(d.timeoutReason()),
-				runEnding{to: gen.RunStatusTimedOut, failure: failureTimeout, reason: d.timeoutReason()})
-		} else {
-			err = d.finish(ctx, lastAttemptID, gen.RunStatusTimedOut, failureTimeout, d.timeoutReason())
-		}
+		err := finishTimedOut(ctx, d, attempts)
 		switch {
 		case err == nil:
 			runLog(run.ID, run.Provider).Warn("run timed out by the supervisor", "status", run.Status)

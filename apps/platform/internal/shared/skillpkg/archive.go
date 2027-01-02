@@ -354,12 +354,16 @@ func isCanonicalArchiveName(name string) bool {
 		return false
 	}
 	for _, part := range strings.Split(trimmed, "/") {
-		if part == "" || part == "." || strings.TrimRight(part, " .") != part ||
-			strings.ContainsAny(part, `<>:"|?*`) || hasASCIIControl(part) || isWindowsReservedName(part) {
+		if !IsPortablePathPart(part) {
 			return false
 		}
 	}
 	return true
+}
+
+func IsPortablePathPart(part string) bool {
+	return part != "" && strings.TrimRight(part, " .") == part &&
+		!strings.ContainsAny(part, `<>:"|?*`) && !hasASCIIControl(part) && !isWindowsReservedName(part)
 }
 
 func hasASCIIControl(s string) bool {
