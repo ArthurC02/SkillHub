@@ -3,9 +3,11 @@ package apiserver_test
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/ArthurC02/skillhub/apps/platform/internal/entrypoint/api/apiserver"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/foundation/observability/audit"
 	"github.com/ArthurC02/skillhub/apps/platform/internal/trial/evidence"
 )
@@ -188,5 +190,25 @@ func TestEveryAuditCoverageEntryNamesAKnownActionOrAReason(t *testing.T) {
 				t.Errorf("%q names %q, which audit.go does not declare", pattern, action)
 			}
 		}
+	}
+}
+
+func TestEveryAdminWriteAppearsInTheOperatorLog(t *testing.T) {
+	t.Parallel()
+	listed := slices.Concat(apiserver.OperatorActions.Actions, apiserver.OperatorActions.ScopedActions)
+	checked := 0
+	for route, audits := range writeRouteAudits {
+		if !strings.Contains(route, " /admin/") {
+			continue
+		}
+		for _, action := range audits.records {
+			checked++
+			if !slices.Contains(listed, action) {
+				t.Errorf("%s records %q, which the operator log leaves out", route, action)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no admin write route was checked")
 	}
 }

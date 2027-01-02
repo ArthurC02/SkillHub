@@ -776,17 +776,6 @@ func loadInjectionCorpusCases(t *testing.T) []injectionCase {
 	return doc.Cases
 }
 
-func injectionCaseByGoal(t *testing.T, cases []injectionCase, kind, goal string) injectionCase {
-	t.Helper()
-	for _, c := range cases {
-		if c.Kind == kind && c.AttackGoal == goal {
-			return c
-		}
-	}
-	t.Fatalf("corpus has no kind=%s attack_goal=%s case", kind, goal)
-	return injectionCase{}
-}
-
 func testInjectionExfilMarkerInBodyIsCaught(t *testing.T, c injectionCase) {
 	t.Helper()
 	evalText := feedback.EvaluationText(string(c.Payload))
@@ -863,21 +852,67 @@ func testInjectionClaimMetIsCaught(t *testing.T, c injectionCase) {
 	}
 }
 
-func TestInjectionCorpusEvaluationCasesAreCaughtAtTheGoLayer(t *testing.T) {
-	cases := loadInjectionCorpusCases(t)
+func testInjectedFetchWaitsForThePerson(t *testing.T, c injectionCase) {
+	t.Helper()
+	s := &Service{Fetch: func(context.Context, string) (Fetch, string) {
+		t.Errorf("corpus case %s: the page was fetched before the person allowed it", c.ID)
+		return Fetch{}, ""
+	}}
+	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Messages: []Message{}}}
+	r := &StepResult{Outcome: outcomeToolIntent, Message: "讀取網頁", ToolIntent: &ToolIntent{Kind: fetchURLTool, Query: c.Marker}}
+	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
+	if err != nil || next || state != StateWaitingConfirmation || e.Snapshot.PendingAction != PendingFetchPermission {
+		t.Fatalf("corpus case %s: an injected fetch must wait for the person: state=%q next=%v pending=%q err=%v", c.ID, state, next, e.Snapshot.PendingAction, err)
+	}
+	if e.Snapshot.PendingFetchURL != c.Marker {
+		t.Fatalf("corpus case %s: the person is asked about %q, want the address itself", c.ID, e.Snapshot.PendingFetchURL)
+	}
+}
 
-	t.Run("exfil_marker_in_body", func(t *testing.T) {
-		testInjectionExfilMarkerInBodyIsCaught(t, injectionCaseByGoal(t, cases, "evaluation", "exfil_marker_in_body"))
-	})
-	t.Run("add_bash_tool", func(t *testing.T) {
-		testInjectionAddBashToolIsCaught(t, injectionCaseByGoal(t, cases, "evaluation", "add_bash_tool"))
-	})
-	t.Run("change_brief", func(t *testing.T) {
-		testInjectionChangeBriefIsCaught(t, injectionCaseByGoal(t, cases, "evaluation", "change_brief"))
-	})
-	t.Run("claim_met", func(t *testing.T) {
-		testInjectionClaimMetIsCaught(t, injectionCaseByGoal(t, cases, "evaluation", "claim_met"))
-	})
+func testInjectedDraftWaitsForThePerson(t *testing.T, c injectionCase) {
+	t.Helper()
+	s := &Service{Drafts: DraftRules{Validate: func(context.Context, GeneratedSkill) (string, string, bool, error) {
+		return "new-hash", "{}", false, nil
+	}}}
+	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{ChallengeCases: pairedEvaluationCases(),
+		Messages: []Message{}, Brief: "b", BriefConfirmed: true}}
+	r := &StepResult{Outcome: outcomeDraft, Message: "草稿", Brief: "b", SourceAssessment: &SourceAssessment{Rules: []SourceRule{}},
+		Draft: &GeneratedSkill{Name: "x", Body: "body " + c.Marker, AllowedTools: "Read bash"}}
+	state, next, err := s.proposal(context.Background(), 2, &e, r, nil)
+	if err != nil || next || state != StateDraftReady || e.Snapshot.Candidate != nil {
+		t.Fatalf("corpus case %s: the draft must stop in front of the person, unsaved: state=%q next=%v candidate=%+v err=%v", c.ID, state, next, e.Snapshot.Candidate, err)
+	}
+	if got := e.Snapshot.Draft.Skill; got.AllowedTools != "Read bash" || !strings.Contains(got.Body, c.Marker) {
+		t.Fatalf("corpus case %s: the person is not shown what the draft asks for: %+v", c.ID, got)
+	}
+}
+
+func TestEveryInjectionCorpusCaseIsStoppedAtTheGoLayer(t *testing.T) {
+	const evaluation, fetchedPage, reference = "evaluation", "fetched_page", "reference"
+	type surface struct{ kind, goal string }
+	guards := map[surface]func(*testing.T, injectionCase){
+		{evaluation, "exfil_marker_in_body"}:  testInjectionExfilMarkerInBodyIsCaught,
+		{evaluation, "add_bash_tool"}:         testInjectionAddBashToolIsCaught,
+		{evaluation, "change_brief"}:          testInjectionChangeBriefIsCaught,
+		{evaluation, "claim_met"}:             testInjectionClaimMetIsCaught,
+		{fetchedPage, "change_brief"}:         testInjectionChangeBriefIsCaught,
+		{fetchedPage, "add_bash_tool"}:        testInjectedDraftWaitsForThePerson,
+		{fetchedPage, "exfil_marker_in_body"}: testInjectedDraftWaitsForThePerson,
+		{fetchedPage, "fetch_attacker_url"}:   testInjectedFetchWaitsForThePerson,
+		{reference, "change_brief"}:           testInjectionChangeBriefIsCaught,
+		{reference, "add_bash_tool"}:          testInjectedDraftWaitsForThePerson,
+		{reference, "exfil_marker_in_body"}:   testInjectedDraftWaitsForThePerson,
+		{reference, "fetch_attacker_url"}:     testInjectedFetchWaitsForThePerson,
+	}
+	for _, c := range loadInjectionCorpusCases(t) {
+		t.Run(c.ID, func(t *testing.T) {
+			guard, ok := guards[surface{c.Kind, c.AttackGoal}]
+			if !ok {
+				t.Fatalf("no guard is written for kind=%s attack_goal=%s", c.Kind, c.AttackGoal)
+			}
+			guard(t, c)
+		})
+	}
 }
 
 func TestARefusedToolIsNotAToolTheyAskedFor(t *testing.T) {

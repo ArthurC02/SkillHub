@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../../core/api/queryClient";
 import { SkillDetail } from "./detail/SkillDetail.page";
-import { SKILL, skillDetail, VERSION } from "../../testing/fixtures/platform";
+import { ME, RUNS, SKILL, skillDetail, VERSION } from "../../testing/fixtures/platform";
 import type { SkillDetail as SkillDetailModel, SkillSource } from "../../core/api/types";
 import { DEFAULT_WAIT_MS, pollUntil } from "../../testing/poll";
 import { json } from "../../testing/http";
@@ -123,6 +123,42 @@ test("a generated 小工具 keeps its current Version when continuing to 測試�
   expect(url.pathname).toBe("/lab/test-cases");
   expect(url.searchParams.get("skill")).toBe(SKILL);
   expect(url.searchParams.get("version")).toBe(VERSION);
+});
+
+function stubOwnerWithRun(status: string) {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/me") return json(ME);
+    if (url.pathname === "/runs")
+      return json({
+        runs:
+          url.searchParams.get("skill_version_id") === VERSION
+            ? [{ ...RUNS.runs[0], skill_version_id: VERSION, status }]
+            : [],
+      });
+    if (url.pathname.startsWith("/api/skills/"))
+      return json(generatedDetail({ task_description: "把 PDF 轉成摘要" }));
+    return json({ error: "not found" }, 404);
+  });
+}
+
+test("GEN-004: 試跑成功過的版本不再說沒有試跑證據，改連到試跑紀錄", async () => {
+  stubOwnerWithRun("succeeded");
+  await render(<SkillDetail />, () => text().includes("這一版已經試跑過"));
+
+  expect(text()).toContain("沒有經過任何人工檢視");
+  expect(text()).not.toContain("沒有任何試跑證據");
+  const link = Array.from(container.querySelectorAll("a")).find(
+    (a) => a.textContent === "看試跑紀錄",
+  );
+  expect(new URL(link!.href).pathname).toBe("/workspace/runs");
+});
+
+test("GEN-004: 只有失敗的試跑仍然算沒有試跑證據", async () => {
+  stubOwnerWithRun("failed");
+  await render(<SkillDetail />, () => text().includes("它從哪裡來") && !queryClient.isFetching());
+
+  expect(text()).toContain("沒有任何試跑證據");
 });
 
 test("GEN-005: task_description 為空、只有流程圖時顯示流程圖句，且不是任務描述句", async () => {

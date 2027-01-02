@@ -68,6 +68,24 @@ func TestARunIsAdmittedWhenThePlatformModelBudgetHasRoom(t *testing.T) {
 	}
 }
 
+func TestAnUnfinishedRunReservesTheBudgetItWasGivenNotTheCurrentOne(t *testing.T) {
+	pool := isolatedAPIPool(t)
+	a := newAPI(t, pool)
+	_, svc := haltHarness(t, a, pool)
+	svc.Gateway = platformBudgetGateway(t, platformBudgetOf(`{"user_info":{"spend":0.0,"max_budget":1000.0}}`))
+	svc.Deployment.BudgetUSD = 4
+	newFixture(t, a, pool, "alice-budget-before-the-cut").start(t)
+
+	svc.Deployment.BudgetUSD = 0.5
+	f := newFixture(t, a, pool, "alice-budget-after-the-cut")
+	for limit, want := range map[string]string{"4.25": "platform_model_budget", "4.5": ""} {
+		svc.Gateway = platformBudgetGateway(t, platformBudgetOf(`{"user_info":{"spend":0.0,"max_budget":`+limit+`}}`))
+		if _, view := f.preflight(t); view.Blocked != want {
+			t.Errorf("with %s USD left, 4 reserved and 0.5 needed: blocked=%q, want %q", limit, view.Blocked, want)
+		}
+	}
+}
+
 func TestAnUnreadablePlatformModelBudgetDoesNotBlockARun(t *testing.T) {
 	pool := requireDB(t)
 	a := newAPI(t, pool)

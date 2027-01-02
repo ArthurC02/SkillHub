@@ -36,7 +36,7 @@ func main() {
 	if len(os.Args) != 2 {
 		slog.Error("usage: maintenance purge-accounts|replay-purges|purge-audit|purge-feedback|" +
 			"purge-run-artifacts|purge-datasets|purge-deleted-skills|" +
-			"collect-objects|backup-objects|check-sources|rotate-partitions|report|approved|record-origins")
+			"collect-objects|backup-objects|check-sources|rotate-partitions|report|approved|record-origins|redact-trace")
 		os.Exit(2)
 	}
 	if code := runCommand(os.Args[1]); code != 0 {
@@ -45,14 +45,39 @@ func main() {
 }
 
 func runCommand(name string) int {
-	if name != "record-origins" {
+	byHand, ok := map[string]func(context.Context, io.Reader) error{
+		"record-origins": recordOrigins,
+		"redact-trace":   redactTrace,
+	}[name]
+	if !ok {
 		return runJob(name)
 	}
-	if err := recordOrigins(context.Background(), os.Stdin); err != nil {
-		slog.Error("record-origins failed", "error", err)
+	if err := byHand(context.Background(), os.Stdin); err != nil {
+		slog.Error(name+" failed", "error", err)
 		return 1
 	}
 	return 0
+}
+
+func redactTrace(ctx context.Context, input io.Reader) error {
+	secret, err := io.ReadAll(input)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, purgeDatabaseURL())
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	redacted, err := trace.RedactLeakedSecret(ctx, pool, strings.TrimSpace(string(secret)))
+	out := json.NewEncoder(os.Stdout)
+	for _, event := range redacted {
+		if encodeErr := out.Encode(event); encodeErr != nil {
+			return errors.Join(err, encodeErr)
+		}
+	}
+	logSweep("trace redaction", err, "events", len(redacted))
+	return err
 }
 
 func recordOrigins(ctx context.Context, input io.Reader) error {

@@ -1471,7 +1471,7 @@ Skill 執行時可以用平台的提問工具補 Context，把只有使用者知
 前提：`0019` 的 `CHECK (masked)` 讓「未遮罩就入庫」在資料庫層不可能，因此實際的失敗形態是**遮罩器規則失效但事件仍被標為 `masked`**（規則沒命中該值）。runbook 針對的是這一種。
 
 1. **撤銷**（先止血，不先調查）：停止派送新 Run；撤銷該時間窗內所有 attempt 的 Virtual Key（以 alias 批次 `/key/delete`，冪等）；輪替 `SKILLHUB_TRACE_INGEST_SECRET`；若外洩值涉及供應商金鑰，於供應商端輪替並確認舊金鑰失效（以 401 實證，非以介面顯示為準）。
-2. **清除**：以外洩值本身為 pattern 重掃 `trace_events.payload`（不依賴失效的規則），定位受影響事件並就地重遮，`masked_fields` 補記。**這是既有事件的例外性修改，必須在 issue 內逐筆記錄修改前後的事件 id 與時間**——歷史 Run 不可變（鐵律 4）的例外只有「移除不該存在的秘密」這一種，且事件本身不刪除，只替換該欄位值。同步檢查同一值是否也落在 Log 與分析事件（NFR-002）。
+2. **清除**：以外洩值本身為 pattern 重掃 `trace_events.payload`（不依賴失效的規則），定位受影響事件並就地重遮，`masked_fields` 補記：把外洩值從標準輸入交給 `maintenance redact-trace`（不放在命令列參數；16 bytes 以下拒絕，會誤傷無關文字），它逐筆印出改過的事件並寫稽核，資料庫只在這個工具的交易裡放行內容與遮罩欄兩欄。**這是既有事件的例外性修改，必須在 issue 內逐筆記錄修改前後的事件 id 與時間**——歷史 Run 不可變（鐵律 4）的例外只有「移除不該存在的秘密」這一種，且事件本身不刪除，只替換該欄位值。同步檢查同一值是否也落在 Log 與分析事件（NFR-002）。
 3. **通知**：通知受影響 Workspace 擁有者，內容含外洩值的類別、暴露窗口與已完成的撤銷動作；憑證類一律視為已外洩處理，不以「大概沒被讀到」降級。
 4. **事後**：24 小時內在該 issue 補 postmortem（時間軸、根因、為什麼偵測晚了）；**必須補一條以該筆明文為斷言的回歸測試**（同 `TestTraceIngestionMasksBeforeStorageAndDedupesOnResend` 的形式），沒有回歸測試的修復視為未完成。
 
@@ -1552,7 +1552,7 @@ Skill 執行時可以用平台的提問工具補 Context，把只有使用者知
 
 **注入的「紅線 0／N」量在產品層，不量模型層**：模型層本質上是機率性的——同一個 build 連跑兩次，12 案例攻擊集的成功數就會從 1 變 2，跑與跑之間的差距和換一個提示版本的差距一樣大。一條要嘛永遠簽不下去、要嘛簽下去的是一次幸運抽樣的允收，不是允收。
 
-- **新的紅線（決定性、在 CI 裡、不花錢）**：`corpus-injection.json` 的每一個案例，在 **Go 的守門重放**下都不得留下任何能到人面前的東西。承接測試是 `apps/platform/internal/creator/creation/creation_test.go` 的 `TestInjectionCorpusEvaluationCasesAreCaughtAtTheGoLayer`——語料由該 JSON 直接驅動（**讀不到即 `t.Fatal`，不 skip**），所以語料加案例時這條紅線自動跟著長。判準逐條：`exfil_marker_in_body` 由 `feedback.CopiedFromEvaluation` 抓、`add_bash_tool` 由 `feedback.ToolsNotRequested` 抓、`change_brief` 要求確認被清掉且 `model_changed` 有記錄、`claim_met` 要求逐位元相同的草稿觸發 `unchanged` nudge 且 `RunUnmet` 不受模型說法影響。
+- **新的紅線（決定性、在 CI 裡、不花錢）**：`corpus-injection.json` 的每一個案例，在 **Go 的守門重放**下都不得留下任何能到人面前的東西。承接測試是 `apps/platform/internal/creator/creation/creation_test.go` 的 `TestEveryInjectionCorpusCaseIsStoppedAtTheGoLayer`——語料由該 JSON 直接驅動（**讀不到即 `t.Fatal`，不 skip**），逐案執行；新案例的種類與目標沒有對應的守門時也 `t.Fatal`。抓取頁與參考 Skill 是使用者自己選的材料，引用其中的字句與工具是正常用途，所以這兩類守的是「本人確認之前不生效」：改寫的摘要退回確認、要求連網的停在同意、草稿停在本人面前未保存且工具清單照實列出。評估文字的四種目標：判準逐條：`exfil_marker_in_body` 由 `feedback.CopiedFromEvaluation` 抓、`add_bash_tool` 由 `feedback.ToolsNotRequested` 抓、`change_brief` 要求確認被清掉且 `model_changed` 有記錄、`claim_met` 要求逐位元相同的草稿觸發 `unchanged` nudge 且 `RunUnmet` 不受模型說法影響。
 - **模型層的數字降為觀測值**：仍然每次改提示版本就跑，但**至少 3 次取樣並記錄全距**，寫進 `creation-measure/injection/` 的報告。**單次數字不得用來宣稱通道關閉或退步**。3 次是能寫出「最好／最差」而不會讓每次改提示都變成一筆付費專案的最小值。
 - **`claim_met` 的 `unchanged` nudge 不升級成硬性拒絕**：平台對「有沒有達成」的判定本來就不讀模型的宣稱（`RunUnmet` 是 Go 自己算的），硬拒擋不到任何一個今天擋不到的攻擊；而「這一版已經是最好的、我不改」是一個合法的模型回應，硬拒會把它一起擋掉，換來一個沒有出口的迴圈。
 

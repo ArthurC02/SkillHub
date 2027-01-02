@@ -249,18 +249,6 @@ func (q *Queries) CountRunsByDay(ctx context.Context, since pgtype.Timestamptz) 
 	return items, nil
 }
 
-const countUnfinishedRunsPlatformWide = `-- name: CountUnfinishedRunsPlatformWide :one
-SELECT count(*) FROM runs
-WHERE finished_at IS NULL
-`
-
-func (q *Queries) CountUnfinishedRunsPlatformWide(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnfinishedRunsPlatformWide)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createRun = `-- name: CreateRun :one
 INSERT INTO runs (
     workspace_id, skill_version_id, test_case_snapshot_id, provider, status, origin_key
@@ -2076,6 +2064,20 @@ func (q *Queries) SoftDeleteRunArtifact(ctx context.Context, arg SoftDeleteRunAr
 	var i SoftDeleteRunArtifactRow
 	err := row.Scan(&i.ID, &i.ObjectKey, &i.PurgedAt)
 	return i, err
+}
+
+const sumUnfinishedRunBudgetsPlatformWide = `-- name: SumUnfinishedRunBudgetsPlatformWide :one
+SELECT coalesce(sum(coalesce((s.policy_snapshot->>'model_budget_usd')::float8, $1::float8)), 0)::float8
+FROM runs r
+JOIN run_snapshots s ON s.run_id = r.id
+WHERE r.finished_at IS NULL
+`
+
+func (q *Queries) SumUnfinishedRunBudgetsPlatformWide(ctx context.Context, defaultUsd float64) (float64, error) {
+	row := q.db.QueryRow(ctx, sumUnfinishedRunBudgetsPlatformWide, defaultUsd)
+	var column_1 float64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const summarizeQueuedRuns = `-- name: SummarizeQueuedRuns :one

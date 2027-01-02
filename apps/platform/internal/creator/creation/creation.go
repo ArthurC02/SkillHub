@@ -207,6 +207,27 @@ func (s *Service) masked(text string) string {
 	return s.Mask(text)
 }
 
+func maskReply(mask func(string) string, r *StepResult) {
+	for _, text := range []*string{&r.Message, &r.Brief, &r.SampleInput, &r.DiagramUnderstanding, &r.DiagramDescription} {
+		*text = mask(*text)
+	}
+	maskEach := func(texts []string) {
+		for i := range texts {
+			texts[i] = mask(texts[i])
+		}
+	}
+	maskEach(r.AcceptanceCriteria)
+	if d := r.DiagramInterpretation; d != nil {
+		for _, items := range [][]string{d.Nodes, d.Conditions, d.Branches, d.Uncertainties} {
+			maskEach(items)
+		}
+	}
+	for i := range r.ChallengeCases {
+		r.ChallengeCases[i].Prompt = mask(r.ChallengeCases[i].Prompt)
+		maskEach(r.ChallengeCases[i].Criteria)
+	}
+}
+
 func (s *Service) attachNote(p *Snapshot, note string) error {
 	if strings.TrimSpace(note) == "" {
 		return nil

@@ -533,6 +533,55 @@ func (q *Queries) ListTraceEventsAfter(ctx context.Context, arg ListTraceEventsA
 	return items, nil
 }
 
+const listTraceEventsHolding = `-- name: ListTraceEventsHolding :many
+SELECT event_id, occurred_at, workspace_id, run_id, masked_fields, payload
+FROM trace_events
+WHERE strpos(payload::text, $1::text) > 0
+ORDER BY occurred_at, event_id
+LIMIT $2
+`
+
+type ListTraceEventsHoldingParams struct {
+	Needle   string
+	PageSize int32
+}
+
+type ListTraceEventsHoldingRow struct {
+	EventID      pgtype.UUID
+	OccurredAt   pgtype.Timestamptz
+	WorkspaceID  pgtype.UUID
+	RunID        pgtype.UUID
+	MaskedFields []byte
+	Payload      []byte
+}
+
+func (q *Queries) ListTraceEventsHolding(ctx context.Context, arg ListTraceEventsHoldingParams) ([]ListTraceEventsHoldingRow, error) {
+	rows, err := q.db.Query(ctx, listTraceEventsHolding, arg.Needle, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTraceEventsHoldingRow
+	for rows.Next() {
+		var i ListTraceEventsHoldingRow
+		if err := rows.Scan(
+			&i.EventID,
+			&i.OccurredAt,
+			&i.WorkspaceID,
+			&i.RunID,
+			&i.MaskedFields,
+			&i.Payload,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTraceGeneralFacts = `-- name: ListTraceGeneralFacts :many
 SELECT e.event_type, e.source, e.attempt, e.seq,
        COALESCE(p.skill_name, '')::text AS skill_name, COALESCE(p.decision, '')::text AS decision, COALESCE(p.reason, '')::text AS reason,
@@ -659,4 +708,29 @@ func (q *Queries) NextTraceSeq(ctx context.Context, arg NextTraceSeqParams) (int
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const redactTraceEvent = `-- name: RedactTraceEvent :execrows
+UPDATE trace_events SET payload = $1, masked_fields = $2
+WHERE event_id = $3 AND occurred_at = $4
+`
+
+type RedactTraceEventParams struct {
+	Payload      []byte
+	MaskedFields []byte
+	EventID      pgtype.UUID
+	OccurredAt   pgtype.Timestamptz
+}
+
+func (q *Queries) RedactTraceEvent(ctx context.Context, arg RedactTraceEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, redactTraceEvent,
+		arg.Payload,
+		arg.MaskedFields,
+		arg.EventID,
+		arg.OccurredAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

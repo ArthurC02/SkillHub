@@ -492,7 +492,8 @@ var allowedKindsWire = []string{
 }
 
 const limitsNote = "檔案類型看內容判斷，不看副檔名；" +
-	"上傳的檔案只有這個 Test Case 的 Run 讀得到，到保存期限或你刪除時就會刪掉。"
+	"上傳的檔案內容只有這個 Test Case 的 Run 讀得到，到保存期限或你刪除時就會刪掉；" +
+	"請平台建議驗收條件時，檔名、檔案類型與表格的欄位名稱會送給模型。"
 
 const (
 	day = 24 * time.Hour

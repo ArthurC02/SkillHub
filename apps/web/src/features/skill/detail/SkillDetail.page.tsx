@@ -7,6 +7,7 @@ import { unreadableSkillSentence, useSkillDetail } from "../skills.service";
 import { useMe } from "../../../core/session/me.service";
 import { CompatibilityStatus } from "../../../shared/ui/CompatibilityStatus";
 import { GeneratedNotice } from "../../creation";
+import { useRuns } from "../../runs";
 import { LabelledBadge } from "../../../shared/ui/LabelledBadge";
 import { RiskIndicator } from "../../../shared/ui/RiskIndicator";
 import { VersionHistory } from "./components/VersionHistory";
@@ -130,6 +131,14 @@ function SkillDetailHeader({
 }
 
 function SkillDetailFacts({ skillId, skill, isLoggedIn }: SkillDetailContent) {
+  const generated = skill.redistribution?.value === "generated";
+  const runs = useRuns({
+    skillVersionId: skill.version?.version_id,
+    enabled: generated && isLoggedIn && !!skill.version,
+  });
+  const tried = !!runs.data?.pages.some((page) =>
+    page.runs.some((run) => run.status === "succeeded"),
+  );
   return (
     <div className="detail-main">
       {skill.access_restriction && (
@@ -167,8 +176,12 @@ function SkillDetailFacts({ skillId, skill, isLoggedIn }: SkillDetailContent) {
         <Limitations limitations={skill.limitations} />
       </section>
 
-      {skill.redistribution?.value === "generated" && (
-        <GeneratedNotice skillId={skill.skill_id} versionId={skill.version?.version_id} />
+      {generated && (
+        <GeneratedNotice
+          skillId={skill.skill_id}
+          versionId={skill.version?.version_id}
+          tried={tried}
+        />
       )}
 
       <section>

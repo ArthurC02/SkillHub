@@ -339,6 +339,40 @@ func TestCancelReachesTheProviderAndStopsTheRun(t *testing.T) {
 	}
 }
 
+func TestCancellingDuringEvaluationEndsTheRunCancelledAndKeepsItsOutput(t *testing.T) {
+	pool := requireDB(t)
+	a := newAPI(t, pool)
+	owner := a.login(t, "alice-cancel-evaluating")
+	runID := seedRun(t, pool, owner.workspaceID, seedSkill(t, pool, owner.workspaceID, "cancel-evaluating"))
+	step := func(from, to gen.RunStatus) run.RunView {
+		t.Helper()
+		view, err := a.runs.Transition(context.Background(), run.TransitionCommand{
+			WorkspaceID: mustUUID(t, owner.workspaceID), RunID: mustUUID(t, runID), From: from, To: to, Reason: "test step",
+		})
+		if err != nil {
+			t.Fatalf("%s -> %s: %v", from, to, err)
+		}
+		return view
+	}
+	path := []gen.RunStatus{gen.RunStatusQueued, gen.RunStatusProvisioning, gen.RunStatusPreparing, gen.RunStatusRunning, gen.RunStatusEvaluating}
+	for i := 1; i < len(path); i++ {
+		step(path[i-1], path[i])
+	}
+	if code, report := a.ingest(t, runID, 1, event(runID, 1, 1, "tool_call", `{"tool_name":"bash","invocation_id":"c1","arguments":{"command":"ls"},"result_summary":"ok","outcome":"succeeded","duration_ms":1,"truncated":false}`)); code != http.StatusAccepted || report.Stored != 1 {
+		t.Fatalf("store a trace event: got %d %+v", code, report)
+	}
+	if code, out := postJSON(t, owner, "/runs/"+runID+"/cancel", ""); code != http.StatusAccepted {
+		t.Fatalf("cancel while evaluating: got %d (%v), want 202", code, out)
+	}
+
+	if got := step(gen.RunStatusEvaluating, gen.RunStatusSucceeded); got.Status != "cancelled" {
+		t.Fatalf("a run cancelled while evaluating ended %q, want cancelled", got.Status)
+	}
+	if n := countRow(t, pool, "SELECT count(*) FROM trace_events WHERE run_id = $1 AND event_type = 'tool_call'", mustUUID(t, runID)); n != 1 {
+		t.Errorf("%d of the run's own trace events remain, want 1", n)
+	}
+}
+
 type runEvent struct {
 	eventType string
 	causation pgtype.UUID

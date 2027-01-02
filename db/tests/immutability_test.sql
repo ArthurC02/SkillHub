@@ -180,6 +180,12 @@ END;
 $$;
 SELECT must_fail($$UPDATE trace_events SET event_type = 'rewritten' WHERE seq = 1$$);
 SELECT must_fail($$DELETE FROM trace_events WHERE seq = 1$$);
+SELECT must_fail($$UPDATE trace_events SET payload = '{"rewritten":true}' WHERE seq = 1$$);
+SET skillhub.redact = 'on';
+UPDATE trace_events SET payload = '{"note":"[REDACTED]"}', masked_fields = '["/note"]' WHERE seq = 1;
+SELECT must_fail($$UPDATE trace_events SET event_type = 'rewritten' WHERE seq = 1$$);
+SELECT must_fail($$DELETE FROM trace_events WHERE seq = 1$$);
+RESET skillhub.redact;
 
 SELECT must_violate_check($$
     INSERT INTO trace_events (event_id, workspace_id, run_id, attempt, seq, occurred_at,

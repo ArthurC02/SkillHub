@@ -178,3 +178,14 @@ DELETE FROM trace_events WHERE occurred_at < $1;
 
 -- name: CountTraceEventsBefore :one
 SELECT count(*)::bigint FROM trace_events WHERE occurred_at < $1;
+
+-- name: ListTraceEventsHolding :many
+SELECT event_id, occurred_at, workspace_id, run_id, masked_fields, payload
+FROM trace_events
+WHERE strpos(payload::text, @needle::text) > 0
+ORDER BY occurred_at, event_id
+LIMIT @page_size;
+
+-- name: RedactTraceEvent :execrows
+UPDATE trace_events SET payload = @payload, masked_fields = @masked_fields
+WHERE event_id = @event_id AND occurred_at = @occurred_at;

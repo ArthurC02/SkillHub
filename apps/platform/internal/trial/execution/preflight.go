@@ -155,7 +155,7 @@ func spendRefusal(ctx context.Context, s *Service, workspaceID pgtype.UUID) (str
 	if !affordable {
 		return ReasonCreditBalance, nil
 	}
-	return refusalReason(platformBudgetVerdict(ctx, s.Gateway, s.Pool, budget.USD)), nil
+	return refusalReason(platformBudgetVerdict(ctx, s.Gateway, s.Pool, s.Deployment, budget.USD)), nil
 }
 
 func runCeilingCredits(ctx context.Context, s *Service) (int64, error) {

@@ -713,3 +713,38 @@ func TestADiagramAnswerIsMaskedLikeEveryOtherThingThePersonTypes(t *testing.T) {
 		t.Errorf("answer = %q, want it masked before it is stored and sent to the model", got)
 	}
 }
+
+func TestEverythingTheModelSaysIsMaskedBeforeItIsKept(t *testing.T) {
+	const secret = "sk-LEAKEDAAAAAAAAAAAAAAAAAAAA"
+	s := &Service{Mask: func(v string) string { return strings.ReplaceAll(v, secret, "[REDACTED]") }}
+	reply := StepResult{
+		Outcome: outcomeConfirmBrief, Message: "found " + secret, Brief: "use " + secret, SampleInput: "key=" + secret,
+		AcceptanceCriteria: []string{"prints " + secret}, ChallengeCases: pairedEvaluationCases(),
+	}
+	reply.ChallengeCases[0].Prompt += " " + secret
+	reply.ChallengeCases[0].Criteria = []string{"never shows " + secret}
+	e := envelope{Limits: testLimitsForProposal(), Snapshot: Snapshot{Messages: []Message{}}}
+	if state, _, err := s.proposal(t.Context(), 1, &e, &reply, nil); err != nil || state != StateWaitingConfirmation {
+		t.Fatalf("state=%q err=%v, want the brief waiting for confirmation", state, err)
+	}
+	stored, err := json.Marshal(e.Snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(stored), secret) {
+		t.Fatalf("the snapshot keeps the secret: %s", stored)
+	}
+	if got := strings.Count(string(stored), "[REDACTED]"); got != 6 {
+		t.Errorf("%d masked places in the snapshot, want 6: %s", got, stored)
+	}
+}
+
+func TestADiagramReadingIsMaskedBeforeItIsKept(t *testing.T) {
+	reply := StepResult{DiagramDescription: "a SECRET box", DiagramInterpretation: &DiagramDecomposition{
+		Nodes: []string{"SECRET 1"}, Conditions: []string{"SECRET 2"}, Branches: []string{"SECRET 3"}, Uncertainties: []string{"SECRET 4"},
+	}}
+	maskReply(func(v string) string { return strings.ReplaceAll(v, "SECRET", "[REDACTED]") }, &reply)
+	if stored, err := json.Marshal(reply); err != nil || strings.Contains(string(stored), "SECRET") {
+		t.Fatalf("the diagram reading keeps the secret: %s (%v)", stored, err)
+	}
+}
