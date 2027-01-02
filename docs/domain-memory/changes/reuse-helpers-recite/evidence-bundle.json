@@ -1,0 +1,29 @@
+{
+  "format": "domain-evidence-bundle/v1",
+  "requirement_id": "reuse-helpers-recite",
+  "proposal_id": "reuse-helpers-recite",
+  "registry_revision": {
+    "observed_commit": "123e29ea8c7eaa02d8ad792318133df1bf3351be",
+    "registry_digest": "sha256:5b08f9675e50d8b2d1b0239ccaca04ebc09f3002c668dffefdf23e26fbfb85bd",
+    "committed_digest": "sha256:5b08f9675e50d8b2d1b0239ccaca04ebc09f3002c668dffefdf23e26fbfb85bd"
+  },
+  "approvals": [],
+  "scm_attestation": null,
+  "counterfactual_check": null,
+  "sources": [],
+  "test_results": [
+    {
+      "obligation_id": "evidence-current",
+      "status": "passed",
+      "evidence": ".domain-memory/domain-memory.exe verify-evidence --registry-root docs/domain-memory --repo-root . --package-root docs/domain-memory/changes/reuse-helpers-recite --path apps/platform/internal/shared/skillpkg/layout.go --path apps/platform/internal/shared/skillpkg/layout_test.go --path apps/platform/internal/skill/admission/service.go --path apps/platform/internal/skill/admission/source.go --path apps/platform/internal/skill/admission/source_test.go",
+      "command_profile": "verify-evidence",
+      "exit_code": 0,
+      "output_sha256": "sha256:105ed86f2590167aa741bd6e4a68bb1cb2d85238064fc5d057752093490afe3a",
+      "finished_at": "2027-01-02T06:35:24.391416Z"
+    }
+  ],
+  "contract_checks": [],
+  "architecture_checks": [],
+  "security_checks": [],
+  "residual_risks": []
+}

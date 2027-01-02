@@ -1,0 +1,122 @@
+{
+  "format": "domain-change-proposal/v1",
+  "proposal_id": "reuse-helpers-recite",
+  "proposer": "agent:coding-agent",
+  "requirement_id": "reuse-helpers-recite",
+  "status": "verified",
+  "change_classification": "routine",
+  "submitted_at": "2027-01-02T06:35:24.059896Z",
+  "verified_at": "2027-01-02T06:35:24.916782Z",
+  "finalized_at": null,
+  "applied_at": null,
+  "proposal_revision": 1,
+  "base_registry_revision": {
+    "observed_commit": "123e29ea8c7eaa02d8ad792318133df1bf3351be",
+    "registry_digest": "sha256:5b08f9675e50d8b2d1b0239ccaca04ebc09f3002c668dffefdf23e26fbfb85bd",
+    "committed_digest": "sha256:5b08f9675e50d8b2d1b0239ccaca04ebc09f3002c668dffefdf23e26fbfb85bd"
+  },
+  "affected_contexts": [
+    "ingest"
+  ],
+  "rule_ids": [],
+  "contract_ids": [],
+  "ownership_decision": {
+    "owner_context": "<context-id>",
+    "invariant": "<falsifiable-rule>",
+    "evidence": []
+  },
+  "boundary_decision": {
+    "interaction": "<existing-or-proposed-collaboration>",
+    "consistency": "<synchronous-or-eventual>",
+    "prohibited_dependencies": [],
+    "evidence": []
+  },
+  "implementation_design": null,
+  "event_change": null,
+  "contract_change": null,
+  "registry_updates": [
+    {
+      "operation": "upsert",
+      "asset": "rules",
+      "record": {
+        "id": "a-skills-name-is-the-name-of-the-folder-it-sits-in",
+        "statement": "A Skill found in a folder the author named is refused when its declared name is not that folder's name, so one Skill cannot be addressed by two names; where the folder name is not the author's own, because an archive's single outer folder was taken as the package root or the Skill is the whole package, the declared name is accepted as given.",
+        "contexts": [
+          "ingest"
+        ],
+        "examples": [
+          "A plugin entry at skills/tidy-csv declaring tidy-csv is admitted; the same package at skills/tidy-tsv is refused and told both names.",
+          "An archive that unpacks into one folder carrying the download's name, with SKILL.md inside it, is admitted whatever that folder is called.",
+          "A package with no name at all is refused for the missing name, not for the folder."
+        ],
+        "evidence": [
+          {
+            "path": "apps/platform/internal/shared/skillpkg/layout.go",
+            "lines": {
+              "start": 212,
+              "end": 220
+            },
+            "excerpt_sha256": "sha256:c5e8afd3b48244bda5805791b7a4cc9284b764922d0a71ea9816f2bbf8b2057e"
+          },
+          {
+            "path": "apps/platform/internal/skill/admission/service.go",
+            "lines": {
+              "start": 260,
+              "end": 269
+            },
+            "content_sha256": "sha256:37f0026615c7b848a41960f53d93f24be6bfef57b67304bb45098953b0067bd0",
+            "excerpt_sha256": "sha256:2147570cd3d47f51384ad12c8f3a3d0c1e554fc3b1e5b4c058b1033560a1be74",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/skill/admission/source.go",
+            "lines": {
+              "start": 115,
+              "end": 125
+            },
+            "content_sha256": "sha256:81c75ae1c3e1b04a08b9e8f00859580686962b4b5c837de08ca78661715bdbab",
+            "excerpt_sha256": "sha256:72a13222a4cc0d15123c75ac924f8fbd629a80c94d4c87367fc06275ec9b72fc",
+            "source_kind": "implementation"
+          },
+          {
+            "path": "apps/platform/internal/shared/skillpkg/layout_test.go",
+            "lines": {
+              "start": 316,
+              "end": 349
+            },
+            "excerpt_sha256": "sha256:16642890f015580d55988def204d320b1549585534f56545008ba10781ec90a7"
+          },
+          {
+            "path": "apps/platform/internal/skill/admission/source_test.go",
+            "lines": {
+              "start": 329,
+              "end": 351
+            },
+            "excerpt_sha256": "sha256:8034cc6d2311cd304e4c14af024a1465b039d23633111d1eb2ed34ef021c965f"
+          }
+        ],
+        "status": "reviewed"
+      }
+    }
+  ],
+  "risk_flags": [],
+  "open_questions": [],
+  "approvals": [
+    {
+      "role": "developer",
+      "reviewer": "ArthurC",
+      "decision": "approved",
+      "approved_at": "2027-01-02T06:35:24.471810Z",
+      "scope": "Re-cite the Skill folder-name rule after the code below it moved into a helper; the fact is unchanged",
+      "proposal_revision": 1,
+      "base_registry_revision": {
+        "observed_commit": "123e29ea8c7eaa02d8ad792318133df1bf3351be",
+        "registry_digest": "sha256:5b08f9675e50d8b2d1b0239ccaca04ebc09f3002c668dffefdf23e26fbfb85bd",
+        "committed_digest": "sha256:5b08f9675e50d8b2d1b0239ccaca04ebc09f3002c668dffefdf23e26fbfb85bd"
+      }
+    }
+  ],
+  "supersedes": [
+    "a-skills-name-is-its-folders-name-2026-11-23"
+  ]
+}
