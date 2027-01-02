@@ -11,7 +11,7 @@ sources:
     excerpt_sha256: "sha256:f299a7a5956ac36a9374f06b675c2cf5b0a10b91aa65a2ff4c2b9aa2f8ca95f8"
   - resource: "apps/platform/internal/creator/workspace/account_test.go#L34-71"
     excerpt_sha256: "sha256:e877185dc0ac36b0f6dd870720f86296ffcec89f918b1e66c652b157213cf838"
-  - resource: "contracts/openapi/public.yaml#L195-208"
+  - resource: "contracts/openapi/public.yaml#L209-222"
     excerpt_sha256: "sha256:cbdf684053ba1daf32836bbeb0309454cad0c581e5541945e39a3992744ecf53"
 ---
 Requesting account deletion starts a 30-day grace period during which the Account stays fully usable; asking again keeps the original request time instead of extending the wait, and cancelling clears the request and is harmless when nothing is pending.

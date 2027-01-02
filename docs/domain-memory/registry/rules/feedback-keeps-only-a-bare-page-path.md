@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-10-24T10:35:00.265291Z"
 sources:
-  - resource: "apps/platform/internal/product/learning/feedback.go#L130-136"
+  - resource: "apps/platform/internal/product/learning/feedback.go#L131-137"
     excerpt_sha256: "sha256:1cd6327a8adb96c69060ac8d044373c93acf2d7b5a8033f66d82bee908aebb69"
   - resource: "apps/platform/internal/product/learning/feedback_characterization_test.go#L8-28"
     excerpt_sha256: "sha256:78dfdcf707497b9f66a23d2e42692c08caf6de51afc3e435bfe409534365130f"

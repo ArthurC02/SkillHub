@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-10-22T09:01:27.787074Z"
 sources:
-  - resource: "apps/platform/internal/trial/design/testlab.go#L640-642"
+  - resource: "apps/platform/internal/trial/design/testlab.go#L664-666"
     excerpt_sha256: "sha256:f5065104f232d1879c455e454199732e37886328586f6043ec3eb55a1c6a2b53"
   - resource: "apps/platform/internal/trial/design/testlab_test.go#L184-203"
     excerpt_sha256: "sha256:475ac1e8de06fea989845dfe405c4b4d36c77c6cb3e5e417af1ae52bf92f3e1d"

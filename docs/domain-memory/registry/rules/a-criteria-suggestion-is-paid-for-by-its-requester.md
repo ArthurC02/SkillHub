@@ -13,7 +13,7 @@ sources:
     excerpt_sha256: "sha256:33c1cc1a152d3e4539e0104f487240c34cffae4aed44e20a0b1237ee47418b49"
   - resource: "apps/platform/internal/trial/design/suggest.go#L111-113"
     excerpt_sha256: "sha256:8afa163d805819368d07518a001326a34747b86961d5058d7e6ec2bfc7b64ab5"
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/preflight_integration_test.go#L719-755"
+  - resource: "apps/platform/internal/entrypoint/api/apiserver/preflight_integration_test.go#L821-857"
     excerpt_sha256: "sha256:592c6f641a0c6ee7c64c6b0c60411bcf2f71502e48d4088762f23d23512826d8"
   - resource: "apps/platform/internal/trial/design/suggest.go#L76-78"
     excerpt_sha256: "sha256:59952126e3d2651a7268888dc36abf67669d23566a5a623df2a050efeb443850"

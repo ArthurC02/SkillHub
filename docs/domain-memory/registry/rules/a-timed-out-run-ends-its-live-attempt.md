@@ -3,12 +3,12 @@ type: Business Rule
 status: stable
 verified:
   - by: "human:ArthurC"
-    at: "2026-10-24T10:35:00.265291Z"
+    at: "2027-01-02T06:17:12.516507Z"
 sources:
-  - resource: "apps/platform/internal/trial/execution/job.go#L104-110"
-    excerpt_sha256: "sha256:3f1b00aec8279e0b970e2732c26c32c251d7e706385577f4ee6f04bacbe15336"
-  - resource: "apps/platform/internal/trial/execution/supervisor.go#L139-144"
-    excerpt_sha256: "sha256:67183cc4ca98ecbd7fc22fb4e6b0cb51cb14a9b8fd42cba7a81ae10bef96f200"
+  - resource: "apps/platform/internal/trial/execution/job.go#L655-659"
+    excerpt_sha256: "sha256:d203da4d52e127b1846c71437af823e197d481c0a4d39f7a3c1373142583ad68"
+  - resource: "apps/platform/internal/trial/execution/supervisor.go#L131-133"
+    excerpt_sha256: "sha256:ed80f4c115308c77e3f95c86f9fdc297739a3f1969372a063d255f0ec7f2a225"
 ---
 When a Run reaches its deadline while an attempt is still live, the attempt is finished as timed out in the same step that moves the Run to timed_out, whether the deadline is noticed by the Run's own job or by the supervisor; a timed-out Run never leaves a live attempt behind.
 

@@ -7,7 +7,7 @@ verified:
 sources:
   - resource: "apps/platform/internal/shared/skillpkg/layout.go#L212-220"
     excerpt_sha256: "sha256:c5e8afd3b48244bda5805791b7a4cc9284b764922d0a71ea9816f2bbf8b2057e"
-  - resource: "apps/platform/internal/skill/admission/service.go#L259-278"
+  - resource: "apps/platform/internal/skill/admission/service.go#L260-279"
     excerpt_sha256: "sha256:f4a820e5599866674c2a02f0032f2c05f79664e1c31755a0e6ec479f80c7fb5f"
   - resource: "apps/platform/internal/skill/admission/source.go#L108-143"
     excerpt_sha256: "sha256:070ea393713564d825c6f0eb3941dab473ba57a678dd50bc164414d215154ff5"

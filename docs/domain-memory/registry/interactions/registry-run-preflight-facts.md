@@ -7,7 +7,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-10-24T10:35:00.265291Z"
 sources:
-  - resource: "apps/platform/internal/trial/execution/preflight.go#L306-337"
+  - resource: "apps/platform/internal/trial/execution/preflight.go#L309-340"
     excerpt_sha256: "sha256:a84cdc9c19d326a009ea31f2c1f43261a587339b6714c3e0beeb1710ae83d954"
 ---
 # Relations

@@ -3,12 +3,12 @@
   "proposal_id": "one-copy-recite",
   "proposer": "agent:coding-agent",
   "requirement_id": "one-copy-recite",
-  "status": "verified",
+  "status": "applied",
   "change_classification": "routine",
   "submitted_at": "2027-01-02T06:16:34.949279Z",
   "verified_at": "2027-01-02T06:17:13.262426Z",
-  "finalized_at": null,
-  "applied_at": null,
+  "finalized_at": "2027-01-02T06:17:15.681688Z",
+  "applied_at": "2027-01-02T06:17:28.514710Z",
   "proposal_revision": 1,
   "base_registry_revision": {
     "observed_commit": "da67fe35fc9c44d42eaae7d8dfefaba8c7a326c2",
@@ -487,5 +487,9 @@
   "supersedes": [
     "purge-reads-grouped-recite",
     "shifted-recite-2026-10-24"
-  ]
+  ],
+  "applied_registry_revision": {
+    "observed_commit": "d236dfa721744a0f466a79f1f07f77d4de6c2a25",
+    "registry_digest": "sha256:96247d71548101d98b5c82d583faa6a612bc25e8dc59286ad671b7e6fca2d7d1"
+  }
 }

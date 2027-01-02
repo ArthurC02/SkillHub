@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-11-07T15:07:58.144675Z"
 sources:
-  - resource: "apps/platform/internal/skill/publishing/service.go#L307-323"
+  - resource: "apps/platform/internal/skill/publishing/service.go#L309-325"
     excerpt_sha256: "sha256:8e20a66851358fcdbbbef73bb27fd504a71426cea2a292a1d4bce0db3fe146b6"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/publishing_release_guard_integration_test.go#L24-42"
     excerpt_sha256: "sha256:1bbbbd7537384980cd26e261152236ba47ff7e0a95423d4ae9b5acf786caa793"

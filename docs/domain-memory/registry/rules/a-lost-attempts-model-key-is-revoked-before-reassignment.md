@@ -5,7 +5,7 @@ verified:
   - by: "human:ArthurC"
     at: "2026-12-28T15:44:33.676253Z"
 sources:
-  - resource: "apps/platform/internal/trial/execution/reassign.go#L73-77"
+  - resource: "apps/platform/internal/trial/execution/reassign.go#L72-76"
     excerpt_sha256: "sha256:9a952ee3fef2b37747a2894803666dbb6775e370c1c9a17611bc0248289b34e8"
   - resource: "apps/platform/internal/trial/execution/reassign.go#L90-101"
     excerpt_sha256: "sha256:040c48814b55387900bb4df82d357a2c629f471d88c9a4d3ff4f97d840278581"

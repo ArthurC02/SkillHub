@@ -11,7 +11,7 @@ sources:
     excerpt_sha256: "sha256:697afeba9ce0fc55de008550ec98aea9701967606d16e8de30910da606bfbc49"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L222-242"
     excerpt_sha256: "sha256:726f81e80072e811bb0c4a4df92dcf8d0a7efd583293ac9c9e5ca0c3915bca86"
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L402-430"
+  - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L407-435"
     excerpt_sha256: "sha256:d6109295ddcdadadf5abdf888e6018aca3f9a54b17e033ac3f380699cc8bc183"
 ---
 A round adopts at most one of its candidates and only one that was built; adopting it again answers the same adoption, adopting another is refused with 409, and the promotion is written before the adoption so a lost adoption row is healed by adopting again.

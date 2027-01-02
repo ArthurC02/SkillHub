@@ -13,7 +13,7 @@ sources:
     excerpt_sha256: "sha256:d738dfcdfe77bd451ae8c6630effc48eb32aa448b7098cbd8a21b74af1af67b1"
   - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L188-220"
     excerpt_sha256: "sha256:b2cbc6fe5cd0a56b661a6a910ae5cda880c338932cc2ed8bf61730dc8d4182c5"
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L305-341"
+  - resource: "apps/platform/internal/entrypoint/api/apiserver/candidate_evaluation_integration_test.go#L310-346"
     excerpt_sha256: "sha256:095334910c4753a3feac39edccde995455158f8a5f96f946f3185650a49c2548"
 ---
 Asking for a round's candidates to be evaluated accepts each candidate's pending suggestions in the name of the user who asked, and leaves the rejected ones out of its version, recorded as skipped; a candidate with only rejected suggestions is not built and is unavailable.

@@ -5,9 +5,9 @@ consistency: synchronous
 delivery: "composition-root hook inside the caller's transaction"
 verified:
   - by: "human:ArthurC"
-    at: "2026-10-16T16:45:42.836437Z"
+    at: "2027-01-02T06:17:12.516507Z"
 sources:
-  - resource: "apps/platform/internal/entrypoint/api/apiserver/app.go#L218-218"
+  - resource: "apps/platform/internal/entrypoint/wiring/maintenance_actions.go#L278-278"
     excerpt_sha256: "sha256:8a19f2f76fc08b0b256a21e00b3f06b218e56ca69e9283578561465901a80053"
 ---
 # Relations

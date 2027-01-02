@@ -8,7 +8,17 @@
     "committed_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a"
   },
   "approvals": [],
-  "scm_attestation": null,
+  "scm_attestation": {
+    "provider": "git-signed-commit",
+    "commit": "d236dfa721744a0f466a79f1f07f77d4de6c2a25",
+    "status": "approved",
+    "proposal_revision": 1,
+    "base_registry_revision": {
+      "observed_commit": "da67fe35fc9c44d42eaae7d8dfefaba8c7a326c2",
+      "registry_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a",
+      "committed_digest": "sha256:df1adc1d7ed0ba329e3def33f98b615c85531cbbfe197a0eb9aa487ac4df4c0a"
+    }
+  },
   "counterfactual_check": null,
   "sources": [],
   "test_results": [
