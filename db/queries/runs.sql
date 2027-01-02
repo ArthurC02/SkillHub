@@ -255,9 +255,11 @@ SELECT count(*) FROM runs
 WHERE workspace_id = @workspace_id
   AND finished_at IS NULL;
 
--- name: CountUnfinishedRunsPlatformWide :one
-SELECT count(*) FROM runs
-WHERE finished_at IS NULL;
+-- name: SumUnfinishedRunBudgetsPlatformWide :one
+SELECT coalesce(sum(coalesce((s.policy_snapshot->>'model_budget_usd')::float8, @default_usd::float8)), 0)::float8
+FROM runs r
+JOIN run_snapshots s ON s.run_id = r.id
+WHERE r.finished_at IS NULL;
 
 -- name: MarkAttemptProviderUnreachable :one
 UPDATE run_attempts

@@ -173,7 +173,7 @@
 | SEC-009 | 待真機 | `tools/sec009/t1-escape-attempts.sh`、`tools/sec009/t2-syscall-fuzz.sh`、`tools/sec009/gvisor-smoke.sh` | 46 項全 pass、0 unknown 的判定要在生產同規格節點跑滿前置條件後才成立；CI 跑的是程序檢查 |
 | SEC-010 | 部分 | `TestMaskingStoppedHaltsDispatchWithoutAnOperator`、`TestReconcilerStallHaltsDispatchWithoutAnOperator`、`TestANodeReportingAP02BreachHaltsTheFleetWithoutAnOperator` | 「1 小時內接手」與通知真的送達是人的回應與外部系統，測試證不了 |
 | SEC-011 | 有測試 | `TestOperatorRosterIsAudited`、`TestAnonymousCallersGetThePublicSurfaceAndNothingElse`、`TestOperatorRedistributionVerdictIsGovernedLikeTheHold` | |
-| SEC-013 | 有測試 | `TestInjectionCorpusEvaluationCasesAreCaughtAtTheGoLayer`、`test_tool_observation_is_fenced_and_its_closing_tag_stripped`、`no assistant message can produce a link or an image, whatever it writes` | |
+| SEC-013 | 有測試 | `TestEveryInjectionCorpusCaseIsStoppedAtTheGoLayer`、`test_tool_observation_is_fenced_and_its_closing_tag_stripped`、`no assistant message can produce a link or an image, whatever it writes` | |
 
 ## 學習與觀測
 

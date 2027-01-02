@@ -87,6 +87,7 @@ func completeEvaluationCases(cases []ChallengeCase) bool {
 
 func (s *Service) proposal(ctx context.Context, revision int64, e *envelope, r *StepResult, found *searchAnswer) (State, bool, error) {
 	p := &e.Snapshot
+	maskReply(s.masked, r)
 	screenReply(*e, r, offeredTools(s, *e))
 	if r.Reason != "" {
 		sentence, err := reasonSentence(r.Reason)

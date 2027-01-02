@@ -461,7 +461,7 @@ type platformBudgetReader interface {
 	PlatformBudget(ctx context.Context) (PlatformBudget, error)
 }
 
-func platformBudgetVerdict(ctx context.Context, gateway ModelGateway, pool *pgxpool.Pool, runBudgetUSD float64) (string, error) {
+func platformBudgetVerdict(ctx context.Context, gateway ModelGateway, pool *pgxpool.Pool, d Deployment, runBudgetUSD float64) (string, error) {
 	reader, ok := gateway.(platformBudgetReader)
 	if !ok || pool == nil {
 		return "", nil
@@ -471,25 +471,24 @@ func platformBudgetVerdict(ctx context.Context, gateway ModelGateway, pool *pgxp
 		slog.Warn("the platform model budget could not be read; the run is admitted and the gateway still enforces its budget", "error", err)
 		return "", nil
 	}
-	unfinished, err := gen.New(pool).CountUnfinishedRunsPlatformWide(ctx)
+	reservedUSD, err := gen.New(pool).SumUnfinishedRunBudgetsPlatformWide(ctx, d.Budget())
 	if err != nil {
-		slog.Warn("unfinished runs could not be counted; the run is admitted and the gateway still enforces its budget", "error", err)
+		slog.Warn("the budgets of unfinished runs could not be read; the run is admitted and the gateway still enforces its budget", "error", err)
 		return "", nil
 	}
-	if !budget.covers(unfinished, runBudgetUSD) {
+	if !budget.covers(reservedUSD, runBudgetUSD) {
 		return ReasonPlatformModelBudget, ErrPlatformModelBudget
 	}
 	return "", nil
 }
 
-func requirePlatformBudget(ctx context.Context, gateway ModelGateway, pool *pgxpool.Pool, runBudgetUSD float64) error {
-	if reason, err := platformBudgetVerdict(ctx, gateway, pool, runBudgetUSD); err != nil {
+func requirePlatformBudget(ctx context.Context, gateway ModelGateway, pool *pgxpool.Pool, d Deployment, runBudgetUSD float64) error {
+	if reason, err := platformBudgetVerdict(ctx, gateway, pool, d, runBudgetUSD); err != nil {
 		return refused(reason, err)
 	}
 	return nil
 }
 
-func (b PlatformBudget) covers(unfinishedRuns int64, runBudgetUSD float64) bool {
-	reservedByUnfinishedRuns := float64(unfinishedRuns) * runBudgetUSD
-	return b.LimitUSD-b.SpentUSD-reservedByUnfinishedRuns >= runBudgetUSD
+func (b PlatformBudget) covers(reservedUSD, runBudgetUSD float64) bool {
+	return b.LimitUSD-b.SpentUSD-reservedUSD >= runBudgetUSD
 }

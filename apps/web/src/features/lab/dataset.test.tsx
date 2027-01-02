@@ -138,6 +138,7 @@ test("02:TEST-002 the upload rules are on screen before anything is uploaded", a
   expect(text).toContain("20");
   expect(text).toContain("90");
   expect(text).toContain("資料使用範圍");
+  expect(text).toContain("檔名、檔案類型與表格的欄位名稱會送給模型");
   expect(text).toContain("Secrets");
   expect(text).toContain("副檔名");
 

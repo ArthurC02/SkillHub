@@ -181,6 +181,9 @@ func (s *Service) transition(ctx context.Context, p transitionParams) (gen.Run, 
 		if r.Status() != p.from {
 			return ErrConflict
 		}
+		if p.to == gen.RunStatusSucceeded && r.Row().CancelRequestedAt.Valid {
+			p.to, p.failure, p.reason = gen.RunStatusCancelled, failureCancelled, "評估階段被取消；已產生的結果與 Trace 保留"
+		}
 		r.Transition(p.to, p.reason, p.failure, p.attemptID)
 		return nil
 	})

@@ -62,6 +62,8 @@ const (
 	ActionDatasetUpload   = "dataset.upload"
 	ActionDatasetDelete   = "dataset.delete"
 
+	ActionTraceRedact = "trace.redacted"
+
 	ActionArtifactDownload = "artifact.download"
 	ActionArtifactDelete   = "artifact.delete"
 

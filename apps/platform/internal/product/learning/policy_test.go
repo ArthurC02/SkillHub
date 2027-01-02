@@ -150,8 +150,12 @@ func TestDataRetentionDisclosesTheFeedbackClass(t *testing.T) {
 		t.Errorf("feedback retention_days = %v, want 90 (from FEEDBACK_RETENTION, not typed into the page)", body.Feedback.RetentionDays)
 	}
 
-	if !strings.Contains(body.Feedback.OnAccountDeletion, "去識別") {
-		t.Errorf("the disclosure does not say what account deletion does to a report: %q", body.Feedback.OnAccountDeletion)
+	if got, want := body.Feedback.OnAccountDeletion,
+		"清除你寫的文字、所在頁面、相關試跑與帳號關聯，只留下回報的類型、時間與網頁版本"; got != want {
+		t.Errorf("the disclosure says account deletion does %q, want %q", got, want)
+	}
+	if strings.Contains(body.Feedback.FreeText, "保留") {
+		t.Errorf("the disclosure promises to keep text that account deletion clears: %q", body.Feedback.FreeText)
 	}
 }
 

@@ -3,9 +3,11 @@ package apiserver_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1038,5 +1040,70 @@ func TestTheGeneralSummarySaysWhenTheRuntimeCutTheFinalOutput(t *testing.T) {
 		if view.FinalOutput != "the start of a long answer" || view.FinalOutputCut != truncated {
 			t.Errorf("truncated=%t: final output %q, final_output_truncated %t", truncated, view.FinalOutput, view.FinalOutputCut)
 		}
+	}
+}
+
+func storedPayloads(t *testing.T, pool *pgxpool.Pool, runID string) map[int]string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), "SELECT seq::int, payload::text || masked_fields::text FROM trace_events WHERE run_id = $1", mustUUID(t, runID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[int]string{}
+	for rows.Next() {
+		var seq int
+		var text string
+		if err := rows.Scan(&seq, &text); err != nil {
+			t.Fatal(err)
+		}
+		out[seq] = text
+	}
+	return out
+}
+
+func TestALeakedSecretIsReplacedInStoredEventsAndNothingElseIs(t *testing.T) {
+	pool := isolatedAPIPool(t)
+	a := newAPI(t, pool)
+	owner := a.login(t, "trace-redact-owner")
+	runID := seedRun(t, pool, owner.workspaceID, seedSkill(t, pool, owner.workspaceID, "trace-redact-skill"))
+	const secret = `internal-pass"word<1234567890>`
+	quoted, _ := json.Marshal(secret)
+	leaked := event(runID, 1, 1, "tool_call", `{"tool_name":"bash","invocation_id":"c1","arguments":{"command":`+string(quoted)+`},"result_summary":"ok","outcome":"succeeded","duration_ms":1,"truncated":false}`)
+	clean := event(runID, 1, 2, "tool_call", `{"tool_name":"bash","invocation_id":"c2","arguments":{"command":"ls"},"result_summary":"ok","outcome":"succeeded","duration_ms":1,"truncated":false}`)
+	if code, report := a.ingest(t, runID, 1, leaked, clean); code != http.StatusAccepted || report.Stored != 2 {
+		t.Fatalf("store two events: got %d %+v", code, report)
+	}
+	before := storedPayloads(t, pool, runID)
+	if !strings.Contains(before[1], "1234567890") {
+		t.Fatalf("the masker already caught the value, so there is nothing to redact: %s", before[1])
+	}
+
+	redacted, err := trace.RedactLeakedSecret(t.Context(), pool, secret)
+	if err != nil || len(redacted) != 1 || redacted[0].RunID != runID || !slices.Equal(redacted[0].Fields, []string{"/arguments/command"}) {
+		t.Fatalf("redacted %+v, err=%v; want the one event with its command masked", redacted, err)
+	}
+	after := storedPayloads(t, pool, runID)
+	if strings.Contains(after[1], "1234567890") || !strings.Contains(after[1], trace.Placeholder) || !strings.Contains(after[1], `"c1"`) {
+		t.Errorf("the leaked event now reads %s", after[1])
+	}
+	if after[2] != before[2] {
+		t.Errorf("an unrelated event changed from %s to %s", before[2], after[2])
+	}
+	if n := auditActionCount(t, pool, "trace.redacted"); n != 1 {
+		t.Errorf("%d audit events for one redaction, want 1", n)
+	}
+	if again, err := trace.RedactLeakedSecret(t.Context(), pool, secret); err != nil || len(again) != 0 {
+		t.Errorf("a second pass redacted %d events (%v), want none", len(again), err)
+	}
+}
+
+func TestAValueTooShortToBeOneSecretIsNotRedacted(t *testing.T) {
+	pool := requireDB(t)
+	if _, err := trace.RedactLeakedSecret(t.Context(), pool, strings.Repeat("x", 15)); !errors.Is(err, trace.ErrSecretTooShort) {
+		t.Errorf("15 bytes: err=%v, want ErrSecretTooShort", err)
+	}
+	if _, err := trace.RedactLeakedSecret(t.Context(), pool, strings.Repeat("x", 16)); err != nil {
+		t.Errorf("16 bytes: err=%v, want it accepted", err)
 	}
 }

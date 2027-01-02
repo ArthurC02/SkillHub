@@ -197,7 +197,7 @@ queries:
   ListRunAttempts: run
   LockWorkspaceRunSlots: run
   CountActiveRuns: run
-  CountUnfinishedRunsPlatformWide: run
+  SumUnfinishedRunBudgetsPlatformWide: run
   ListUnfinishedRuns: run
   MarkAttemptProviderUnreachable: run
   ClearAttemptProviderUnreachable: run
@@ -284,10 +284,15 @@ queries:
   LockTraceIngestRun: trace
   NextTraceSeq: trace
   CountTraceMaskingInWindow: trace
+  ListTraceEventsHolding: trace
+  RedactTraceEvent: trace
 
 scope:
   IsProviderUnderMaintenance: worker
   GetProviderOpenWork: platform-wide
+  SumUnfinishedRunBudgetsPlatformWide: platform-wide
+  ListTraceEventsHolding: platform-wide
+  RedactTraceEvent: platform-wide
   SuspendSkillVersion: platform-wide
   LiftSkillVersionSuspension: platform-wide
   GetSkillVersionForSuspension: platform-wide
@@ -544,6 +549,7 @@ immutable_allow:
   EraseSkillContent: skill_versions
   DeleteExpiredAuditEvents: audit_events
   DeleteTraceEventsBefore: trace_events
+  RedactTraceEvent: trace_events
   DeleteWorkspaceDownloadRecords: download_records
   DeleteWorkspaceDownloadArtifactDetails: download_artifacts
   DeleteWorkspaceDownloadArtifactMembers: download_artifact_members
@@ -553,6 +559,7 @@ raw_sql_allow:
   apps/platform/internal/creator/workspace/purge.go@purgeAccount: SET LOCAL enables immutable-table purge only inside the account purge transaction
   apps/platform/internal/foundation/observability/audit/purge.go@PurgeExpired: SET LOCAL enables the 400 day audit retention sweep only inside its own transaction
   apps/platform/internal/trial/evidence/partitions.go@purgeStragglersBefore: SET LOCAL enables deleting default-partition trace rows older than every kept month only inside its own transaction
+  apps/platform/internal/trial/evidence/redact.go@redactPage: SET LOCAL enables replacing one leaked value in stored trace payloads only inside its own transaction
   apps/platform/internal/skill/library/purge.go@PurgeDeletedSkills: SET LOCAL enables the WS-005 deletion grace sweep only inside its own transaction
   apps/platform/internal/foundation/messaging/outbox/outbox.go@claim: session advisory lock elects one publisher and must be explicitly unlocked on its connection
   apps/platform/internal/trial/improvement/eval.go@begin: advisory lock serializes supersede-and-create for one run evaluation
